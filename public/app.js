@@ -94,7 +94,7 @@ const DemoAPI = (() => {
   function boot() {
     load(); if (!db.ses || !db.ac[db.ses.aid] || !db.mem.some(m => m.uid === db.ses.uid && m.aid === db.ses.aid && m.role === db.ses.role)) { db.ses = null; save(); return Promise.resolve(null); }
     const a = ac(); const m = db.mem.filter(x => x.uid === db.ses.uid).map(x => ({ aid: x.aid, role: x.role, name: (db.ac[x.aid] || {}).name }));
-    return Promise.resolve(C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }));
+    const bt = C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }); if (bt.plan && meOf(db.ses).role === 'admin') bt.plan.autopay = C.apView(a, db.hq.plans); return Promise.resolve(bt);
   }
   const ok = v => Promise.resolve(v);
   const no = m => Promise.reject(new Error(m));
@@ -112,6 +112,8 @@ const DemoAPI = (() => {
     changePw(oldPw, newPw) { load(); const u = db.users[db.ses.uid]; if (u.pw !== oldPw) return no('Your current password is wrong'); if (String(newPw).length < 8) return no('Use at least 8 characters'); u.pw = newPw; save(); return ok({ msg: 'Password changed' }); },
     activateKey(code) { load(); code = String(code).toUpperCase().trim(); const k = db.hq.keys.find(x => x.code === code); if (!k) return no('This key is not valid. Keys look like VFB-XXXX-XXXX-XXXX'); if (k.used) return no('This key was already used'); if (k.stopped) return no('This key was stopped by Veyra'); const a = ac(); C.applyPlan(a, k.plan, Date.now()); k.used = { aid: a.id, name: a.name, at: Date.now() }; db.hq.activity.unshift({ at: Date.now(), text: `${a.name} activated key ${code}` }); save(); return ok({ msg: 'Key activated. Your plan is on.' }); },
     buyPlan(type) { load(); const a = ac(); const amt = C.planPrice(a, type, db.hq.plans).total; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
+    autopayStart() { load(); const a = ac(); const amt = C.planPrice(a, 'monthly', db.hq.plans).total, first = C.planActive(a, Date.now()) ? a.plan.until : Date.now(); a.autopay = Object.assign(a.autopay && C.apOn(a) ? a.autopay : {}, { subId: 'sub_demo', status: 'authenticated', amount: amt, needAmount: null, chargeAt: first, activatedAt: Date.now(), offAt: null, offBy: null }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} turned on monthly auto-debit (${inr(amt)})` }); save(); return ok({ msg: `Preview: auto-debit is on (${inr(amt)} a month). On the live site this opens Razorpay to approve it.` }); },
+    autopayOff() { load(); const a = ac(); if (!a.autopay) return no('Auto-debit is not on'); Object.assign(a.autopay, { status: 'cancelled', offAt: Date.now(), offBy: 'owner', chargeAt: null }); save(); return ok({ msg: 'Auto-debit is off. No more money will be taken.' }); },
     upload() { return ok({ id: '' }); },
     reset() { reset(); return ok(); },
     subscribe(cb) { window.addEventListener('storage', e => { if (e.key === KEY) cb(); }); }
@@ -139,6 +141,8 @@ const LiveAPI = (() => {
     changePw: (oldPw, newPw) => req('/api/password', { oldPw, newPw }),
     activateKey: code => req('/api/plan/key', { code }),
     buyPlan: type => buyWithRazorpay(type),
+    autopayStart: () => autopayWithRazorpay(),
+    autopayOff: () => req('/api/plan/autopay/off', {}),
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
     subscribe(cb) {
       let es, wait = 1000;
@@ -148,6 +152,16 @@ const LiveAPI = (() => {
     }
   };
   function loadScript(src) { return new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load Razorpay. Check your internet.')); document.head.appendChild(s); }); }
+  async function autopayWithRazorpay() { // monthly auto-debit: Razorpay checkout for a subscription (UPI AutoPay or card)
+    const o = await req('/api/plan/autopay/start', {});
+    await loadScript('https://checkout.razorpay.com/v1/checkout.js');
+    return new Promise((res, rej) => {
+      const rz = new window.Razorpay({ key: o.keyId, subscription_id: o.subscriptionId, name: 'Veyra Academy', description: o.description, prefill: { name: o.name, email: o.email }, theme: { color: '#0B5EAA' },
+        handler: r => req('/api/plan/autopay/verify', r).then(res, rej), modal: { ondismiss: () => rej(new Error('Auto-debit was not set up')) } });
+      rz.on('payment.failed', r => rej(new Error((r.error && r.error.description) || 'Auto-debit was not set up. No money was taken.')));
+      rz.open();
+    });
+  }
   async function buyWithRazorpay(type) {
     const o = await req('/api/plan/order', { plan: type });
     await loadScript('https://checkout.razorpay.com/v1/checkout.js');
@@ -518,6 +532,22 @@ function reportsView() {
   <div class="card"><div class="card-h"><div><h3>Attendance by batch</h3><div class="sub">${T.monthName(B.month)} average</div></div></div><div class="card-b" style="display:grid;gap:16px">${B.batches.length ? B.batches.map(b => { const n = B.players.filter(p => p.batch === b.id && p.att != null); const v = n.length ? Math.round(n.reduce((t, p) => t + p.att, 0) / n.length) : 0; return `<div class="hbar"><span>${esc(b.name)}</span><span class="track"><i style="width:${v}%;background:${TINT[b.tint]}"></i></span><b>${n.length ? v + '%' : '—'}</b></div>`; }).join('') : '<div class="empty">No batches yet.</div>'}</div></div></div>
   <div class="grid g3">${[['Paid on time', B.onTimeRate == null ? '—' : B.onTimeRate + '%', 'Last month, by the late-fee date'], ['Active players', B.players.length, (B.pastPlayers || []).length + ' have left'], ['Trial to joined', B.trialRate == null ? '—' : B.trialRate + '%', 'From the admissions board']].map(([l, v, d]) => `<div class="card kpi"><span class="label">${l}</span><span class="v">${v}</span><span class="d">${d}</span></div>`).join('')}</div>`;
 }
+/* monthly auto-debit box in Settings & plan */
+function apBlock(pm) {
+  const P = B.plan, ap = P.autopay;
+  if (P.suspended) return '';
+  const offBy = { owner: 'by you', 'email link': 'from the email link', 'Veyra HQ': 'by Veyra', razorpay: 'by Razorpay' };
+  if (ap && ap.on) return `<div class="ap-box on"><div class="between"><b>${ic('ok')} Auto-debit is on</b><span class="pill p-ok plain">On</span></div>
+    <p>${inr(ap.amount)} is taken every month by UPI AutoPay or card.${ap.chargeAt ? ` Next debit: <b>${T.full(T.date(ap.chargeAt))}</b>.` : ''} We email you ${ap.remindDays || 3} days before every debit.</p>
+    ${ap.needApprove ? `<p class="ap-warn">You now run ${pm.sports} sports, so your monthly price is ${inr(ap.needAmount)} (${esc(pm.text)}). Approve the new amount once so it's taken from the next debit.</p>` : ap.need !== ap.amount ? `<p class="faint" style="font-size:13px">Your sports changed. From the next debit the amount is ${inr(ap.need)} (${esc(pm.text)}). We email you before.</p>` : ''}
+    ${ap.status === 'pending' ? '<p class="ap-warn">The last debit did not go through. Razorpay will try again in the next few days.</p>' : ''}
+    <div class="hstack" style="flex-wrap:wrap;gap:8px">${ap.needApprove ? `<button class="btn btn-primary btn-sm" type="button" data-act="apStart">Approve ${inr(ap.needAmount)}</button>` : ''}<button class="btn btn-ghost btn-sm" type="button" data-act="apOffAsk">Turn off auto-debit</button></div></div>`;
+  const halted = ap && ap.status === 'halted';
+  return `<div class="ap-box"><div class="between"><b>${ic('clock')} Pay monthly automatically</b><span class="pill plain">Off</span></div>
+    ${halted ? '<p class="ap-warn">Auto-debit stopped because the monthly payment failed a few times. Turn it on again with another UPI app or card, or pay above.</p>' : ''}
+    <p>Turn on auto-debit and ${inr(pm.total)} is taken every month by UPI AutoPay or card${pm.extra ? ` (${esc(pm.text)})` : ''}, so your academy never stops. We email you before every debit, and you can turn it off any time.${ap && ap.offAt && !halted ? ` <span class="faint">Turned off on ${T.full(T.date(ap.offAt))}${offBy[ap.offBy] ? ' ' + offBy[ap.offBy] : ''}.</span>` : ''}</p>
+    <div><button class="btn btn-primary btn-sm" type="button" data-act="apAsk">${ic('clock')}Turn on auto-debit</button></div></div>`;
+}
 function setupView() {
   const y = U.planSel === 'yearly', P = B.plan, pr = CFG.plans;
   const save = pr.monthly * 12 - pr.yearly;
@@ -531,6 +561,7 @@ function setupView() {
     <button class="plan-opt" type="button" data-act="plan" data-v="yearly" aria-pressed="${y}"><span class="between"><span class="label">Yearly</span>${save > 0 ? `<span class="pill p-brand plain">Save ${inr(save)}</span>` : ''}</span><span class="amt">${inr(py.total)}<small>/year</small></span>${sub(py)}<span class="faint" style="font-size:13px">${inr(Math.round(py.total / 12))} a month</span></button></div>
     <div class="note" style="align-items:flex-start">${ic('batch')}<span><b>Your sports: ${esc(C.sportsText(ACX()))}.</b> Your first sport is included. Each extra sport adds ${inr(C.extraFee(pr, 'monthly'))}/month or ${inr(C.extraFee(pr, 'yearly'))}/year.${added ? ` You added ${added} sport${added > 1 ? 's' : ''} since your last payment, so your next payment includes ${added > 1 ? 'them' : 'it'}.` : ''} Sports come from your batches.</span></div>
     <div class="between"><span class="faint" style="font-size:13px">${ic('shield', '')} Secure payment by Razorpay: UPI, cards, net banking. No GST added.${P.active && P.type !== 'trial' ? ' Days are added on top of what you have left.' : ''}</span><button class="btn btn-primary btn-lg" type="button" data-act="buyPlan">Pay ${inr(cur.total)} with Razorpay</button></div>
+    ${apBlock(pm)}
     <div class="divider"></div><div class="between"><label class="field" for="lic" style="flex:1;min-width:220px"><span>Have a licence key from Veyra?</span><input class="input mono" id="lic" placeholder="VFB-XXXX-XXXX-XXXX" autocomplete="off"></label><button class="btn btn-ghost" type="button" data-act="lic" style="align-self:end">${ic('key')}Activate key</button></div></div></section>
   <div class="grid g2 g2-wide" style="align-items:start"><div class="card"><div class="card-h"><h3>Fee collection</h3></div><div class="card-b" style="display:grid;gap:14px">
     <label class="field" for="s-upi"><span>Academy UPI ID</span><input class="input mono" id="s-upi" value="${esc(B.academy.upi)}" placeholder="yourname@okaxis"></label>
@@ -974,6 +1005,10 @@ function modal() {
   if (m.t === 'reject') { title = 'Reject payment'; h = `${F('rj-w', 'Tell the parent why', 'We could not find this ID in our bank. Please check it and send again.')}`; foot = btns('Cancel', 'Reject', 'saveReject', 'x'); }
   if (m.t === 'wa') { title = 'Send on WhatsApp'; h = `<p class="muted" style="font-size:14px">The reminder is in their app${B.academy.settings.chan.email ? ' and email' : ''}. Tap each parent to send it on WhatsApp too.</p><div class="list" style="margin:0 -20px">${m.list.map(x => `<div class="row"><div class="grow"><b style="font-size:14px">${esc(x.name)}</b><small class="faint" style="display:block;font-size:12.5px">${esc(x.phone || 'No phone saved')}</small></div><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${waHref(x.phone, x.text)}">${ic('chat')}Send</a></div>`).join('')}</div>`; foot = `<button class="btn btn-primary" type="button" data-act="close">Done</button>`; }
   if (m.t === 'buy') { title = 'Razorpay checkout (preview)'; const bp = C.planPrice(ACX(), m.plan, CFG.plans), amt = bp.total; h = `<div class="banner">${ic('shield')}<span class="grow">This is the preview, so no money moves. On the live site this opens Razorpay for UPI, cards and net banking.</span></div><dl class="kv"><dt>Plan</dt><dd>${m.plan === 'yearly' ? 'Yearly' : 'Monthly'}</dd><dt>Academy</dt><dd>${esc(B.academy.name)}</dd>${bp.extra ? `<dt>Plan price</dt><dd>${inr(bp.base)}</dd><dt>Extra sports</dt><dd>${bp.extra} × ${inr(bp.fee)} = ${inr(bp.extraAmt)}</dd>` : ''}<dt>Amount</dt><dd><b>${inr(amt)}</b> · no GST</dd></dl>`; foot = btns('Cancel', 'Pay ' + inr(amt) + ' (test)', 'buyTest', 'shield'); }
+  if (m.t === 'apOn') { const pm = C.planPrice(ACX(), 'monthly', CFG.plans), P = B.plan, ap = P.autopay, repl = !!(ap && ap.needApprove); const first = repl ? ap.chargeAt : P.active && P.until > Date.now() + 864e5 ? P.until : 0;
+    title = repl ? 'Approve the new amount' : 'Turn on auto-debit'; h = `<p class="muted" style="margin:0 0 14px">Pay the Monthly plan automatically with UPI AutoPay or a card. You approve it once in your UPI app or bank.</p><dl class="kv"><dt>Amount</dt><dd><b>${inr(pm.total)}</b> every month</dd>${pm.extra ? `<dt>Made of</dt><dd>${esc(pm.text)}</dd>` : ''}<dt>First debit</dt><dd>${first ? T.full(T.date(first)) + (repl ? '' : P.type === 'trial' ? ' (when your trial ends)' : ' (when your plan ends)') : 'Today'}</dd><dt>Reminder</dt><dd>Email ${3} days before every debit</dd><dt>Turn off</dt><dd>Any time, here or from the email</dd></dl>${first ? '<p class="faint" style="font-size:13px;margin:12px 0 0">Razorpay may take a small check amount now to confirm the mandate. It is refunded at once.</p>' : ''}<div class="note" style="margin-top:12px">${ic('shield')}<span>No GST. Yearly stays a one-time payment. If you add a sport later, the amount follows it and we email you first. By setting it up you agree to the <a href="/terms#auto-debit" target="_blank" rel="noopener">auto-debit terms</a>.</span></div>`;
+    foot = btns('Cancel', repl ? 'Approve ' + inr(pm.total) : 'Set up auto-debit', 'apStart', 'ok'); }
+  if (m.t === 'apOff') { const P = B.plan; title = 'Turn off auto-debit?'; h = `<p class="muted" style="margin:0">No more money will be taken. Your plan stays active until <b>${T.full(T.date(P.until))}</b>. After that, you can pay from Settings &amp; plan when you want, or turn auto-debit on again.</p>`; foot = `<button class="btn btn-ghost" type="button" data-act="close">Keep it on</button><button class="btn btn-primary" type="button" data-act="apOff">Turn off auto-debit</button>`; }
   if (m.t === 'more') { const r = route(); const R = ROLES[r.role]; title = 'Menu'; h = `<nav class="nav" style="display:grid;gap:2px">${R.tabs.map(([id, l, i]) => `<a href="#${r.role}-${id}" ${id === r.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}<a href="javascript:void 0" data-act="guide">${ic('spark')}<span>Quick guide</span></a></nav>`; }
   if (m.t === 'bell') { title = 'Notifications'; h = `<div class="list" style="margin:-16px -20px">${B.feed.length ? B.feed.map(feedRow).join('') : '<div class="empty">Nothing yet.</div>'}</div>`; }
   if (m.t === 'account') { title = 'My account'; h = `<div class="who">${av(B.me.name, 'lg')}<div><b style="font-size:18px">${esc(B.me.name)}</b><small>${esc(B.me.email)} · ${ROLES[B.me.role].label} at ${esc(B.academy.name)}</small></div></div>
@@ -1145,6 +1180,10 @@ document.addEventListener('click', async e => {
     saveProg: async () => { readProg(); const s = U.prog[U.progP]; const r = await act('progress.save', { pid: U.progP, scores: s.scores, note: s.note }); if (r) delete U.prog[U.progP]; rerender(); },
     plan: () => { U.planSel = d.v; rerender(); },
     buyPlan: async () => { if (!LIVE) return openModal({ t: 'buy', plan: U.planSel }); a.disabled = true; try { const r = await API.buyPlan(U.planSel); await refresh(); rerender(); toast(r.msg || 'Payment received. Your plan is on.'); } catch (er) { fail(er); } a.disabled = false; },
+    apAsk: () => openModal({ t: 'apOn' }),
+    apOffAsk: () => openModal({ t: 'apOff' }),
+    apStart: async () => { a.disabled = true; try { const r = await API.autopayStart(); U.modal = null; await refresh(); rerender(); toast(r.msg || 'Auto-debit is on'); } catch (er) { fail(er); } a.disabled = false; },
+    apOff: async () => { a.disabled = true; try { const r = await API.autopayOff(); U.modal = null; await refresh(); rerender(); toast(r.msg || 'Auto-debit is off'); } catch (er) { fail(er); } a.disabled = false; },
     buyTest: async () => { const r = await DemoAPI.buyPlan(M.plan); await refresh(); U.modal = null; rerender(); toast(r.msg, CFG.hosted ? undefined : { href: 'hq.html', label: 'See it in HQ' }); },
     lic: async () => { const code = val('lic'); if (!/^VFB-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code)) return toast('Keys look like VFB-XXXX-XXXX-XXXX'); try { const r = await API.activateKey(code); await refresh(); rerender(); toast(r.msg || 'Key activated'); } catch (er) { fail(er); } },
     saveFees: () => act('academy.save', { upi: val('s-upi'), payee: val('s-payee'), dueDay: val('s-due'), lateAfter: val('s-lateafter'), lateFee: val('s-late') }),

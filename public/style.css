@@ -327,3 +327,9 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 /* buttons that sit in one row share a height: header bar 40px, page actions 44px */
 .top-actions .btn,.top-actions .btn-sm{height:40px}
 .page-head .btn-sm{height:44px;padding:0 16px;font-size:14px;border-radius:var(--r)}
+/* monthly auto-debit (Settings & plan) */
+.ap-box{display:grid;gap:10px;padding:14px 16px;border:1.5px solid var(--line);border-radius:14px}
+.ap-box.on{border-color:color-mix(in srgb,var(--ok) 35%,transparent);background:var(--ok-soft)}
+.ap-box p{margin:0;font-size:14px;color:var(--ink-2);line-height:1.5}
+.ap-box b svg{width:16px;height:16px;vertical-align:-3px;color:var(--brand)} .ap-box.on b svg{color:var(--ok)}
+.ap-warn{background:var(--warn-soft);color:var(--warn)!important;border-radius:10px;padding:8px 12px}

@@ -94,7 +94,7 @@ const DemoAPI = (() => {
   function boot() {
     load(); if (!db.ses || !db.ac[db.ses.aid] || !db.mem.some(m => m.uid === db.ses.uid && m.aid === db.ses.aid && m.role === db.ses.role)) { db.ses = null; save(); return Promise.resolve(null); }
     const a = ac(); const m = db.mem.filter(x => x.uid === db.ses.uid).map(x => ({ aid: x.aid, role: x.role, name: (db.ac[x.aid] || {}).name }));
-    return Promise.resolve(C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }));
+    const bt = C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }); if (bt.plan && meOf(db.ses).role === 'admin') bt.plan.autopay = C.apView(a, db.hq.plans); return Promise.resolve(bt);
   }
   const ok = v => Promise.resolve(v);
   const no = m => Promise.reject(new Error(m));
@@ -112,6 +112,8 @@ const DemoAPI = (() => {
     changePw(oldPw, newPw) { load(); const u = db.users[db.ses.uid]; if (u.pw !== oldPw) return no('Your current password is wrong'); if (String(newPw).length < 8) return no('Use at least 8 characters'); u.pw = newPw; save(); return ok({ msg: 'Password changed' }); },
     activateKey(code) { load(); code = String(code).toUpperCase().trim(); const k = db.hq.keys.find(x => x.code === code); if (!k) return no('This key is not valid. Keys look like VFB-XXXX-XXXX-XXXX'); if (k.used) return no('This key was already used'); if (k.stopped) return no('This key was stopped by Veyra'); const a = ac(); C.applyPlan(a, k.plan, Date.now()); k.used = { aid: a.id, name: a.name, at: Date.now() }; db.hq.activity.unshift({ at: Date.now(), text: `${a.name} activated key ${code}` }); save(); return ok({ msg: 'Key activated. Your plan is on.' }); },
     buyPlan(type) { load(); const a = ac(); const amt = C.planPrice(a, type, db.hq.plans).total; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
+    autopayStart() { load(); const a = ac(); const amt = C.planPrice(a, 'monthly', db.hq.plans).total, first = C.planActive(a, Date.now()) ? a.plan.until : Date.now(); a.autopay = Object.assign(a.autopay && C.apOn(a) ? a.autopay : {}, { subId: 'sub_demo', status: 'authenticated', amount: amt, needAmount: null, chargeAt: first, activatedAt: Date.now(), offAt: null, offBy: null }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} turned on monthly auto-debit (${inr(amt)})` }); save(); return ok({ msg: `Preview: auto-debit is on (${inr(amt)} a month). On the live site this opens Razorpay to approve it.` }); },
+    autopayOff() { load(); const a = ac(); if (!a.autopay) return no('Auto-debit is not on'); Object.assign(a.autopay, { status: 'cancelled', offAt: Date.now(), offBy: 'owner', chargeAt: null }); save(); return ok({ msg: 'Auto-debit is off. No more money will be taken.' }); },
     upload() { return ok({ id: '' }); },
     reset() { reset(); return ok(); },
     subscribe(cb) { window.addEventListener('storage', e => { if (e.key === KEY) cb(); }); }
@@ -139,6 +141,8 @@ const LiveAPI = (() => {
     changePw: (oldPw, newPw) => req('/api/password', { oldPw, newPw }),
     activateKey: code => req('/api/plan/key', { code }),
     buyPlan: type => buyWithRazorpay(type),
+    autopayStart: () => autopayWithRazorpay(),
+    autopayOff: () => req('/api/plan/autopay/off', {}),
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
     subscribe(cb) {
       let es, wait = 1000;
@@ -148,6 +152,16 @@ const LiveAPI = (() => {
     }
   };
   function loadScript(src) { return new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load Razorpay. Check your internet.')); document.head.appendChild(s); }); }
+  async function autopayWithRazorpay() { // monthly auto-debit: Razorpay checkout for a subscription (UPI AutoPay or card)
+    const o = await req('/api/plan/autopay/start', {});
+    await loadScript('https://checkout.razorpay.com/v1/checkout.js');
+    return new Promise((res, rej) => {
+      const rz = new window.Razorpay({ key: o.keyId, subscription_id: o.subscriptionId, name: 'Veyra Academy', description: o.description, prefill: { name: o.name, email: o.email }, theme: { color: '#0B5EAA' },
+        handler: r => req('/api/plan/autopay/verify', r).then(res, rej), modal: { ondismiss: () => rej(new Error('Auto-debit was not set up')) } });
+      rz.on('payment.failed', r => rej(new Error((r.error && r.error.description) || 'Auto-debit was not set up. No money was taken.')));
+      rz.open();
+    });
+  }
   async function buyWithRazorpay(type) {
     const o = await req('/api/plan/order', { plan: type });
     await loadScript('https://checkout.razorpay.com/v1/checkout.js');

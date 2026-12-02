@@ -75,6 +75,11 @@ C.planPrice = (ac, type, plans) => {
   const base = Math.round(Number((plans || {})[type])) || 0, sports = C.sportsUsed(ac).length, extra = Math.max(0, sports - 1), fee = C.extraFee(plans, type);
   return { type, base, sports, extra, fee, extraAmt: extra * fee, total: base + extra * fee, text: extra ? `₹${base.toLocaleString('en-IN')} + ${extra} extra sport${extra > 1 ? 's' : ''} × ₹${fee.toLocaleString('en-IN')}` : `₹${base.toLocaleString('en-IN')}` };
 };
+/* monthly auto-debit (Razorpay Subscriptions). The server keeps ac.autopay; this is what the admin and HQ see. */
+C.AP_LIVE = ['authenticated', 'active', 'pending', 'paused'];
+C.apOn = ac => !!(ac && ac.autopay && C.AP_LIVE.includes(ac.autopay.status));
+C.apView = (ac, plans) => { const a = ac && ac.autopay; if (!a) return null; const on = C.apOn(ac), need = C.planPrice(ac, 'monthly', plans).total;
+  return { on, status: a.status, amount: a.amount, chargeAt: on ? a.chargeAt || null : null, startAt: a.startAt || null, paidCount: a.paidCount || 0, since: a.activatedAt || null, offAt: a.offAt || null, offBy: a.offBy || null, need, needApprove: !!(on && a.needAmount && a.needAmount !== a.amount), needAmount: a.needAmount || null, remindDays: 3 }; };
 C.tournSport = (ac, t) => t && t.batch && (ac.batches || []).some(b => b.id === t.batch) ? C.batchSport(ac, t.batch) : (t && C.SPORTS[t.sport] ? t.sport : C.mainSport(ac));
 C.drillSport = (ac, d) => d.sport && C.SPORTS[d.sport] ? d.sport : (C.sportOf(ac).drills.some(x => x[0] === d.name) ? C.mainSport(ac) : '');
 C.drillsForBatch = (ac, drills, bid) => { const k = C.batchSport(ac, bid); return drills.filter(d => { const s = C.drillSport(ac, d); return !s || s === k; }); };

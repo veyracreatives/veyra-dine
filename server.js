@@ -628,7 +628,7 @@ async function apSync(r) {
     }
   }
   a.paidCount = Number(s.paid_count) || a.paidCount || 0;
-  apStatus(r, s.status);
+  if (!(s.status === 'created' && a.status !== 'created')) apStatus(r, s.status); // checkout already confirmed it; Razorpay can lag a few seconds
   save();
 }
 // Turn auto-debit off (owner, HQ, or the link in the reminder email). The time already paid for stays.

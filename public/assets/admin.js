@@ -353,7 +353,7 @@
           <p class="muted" style="margin:0 0 18px">We opened Razorpay in your web browser to set up auto-debit of ${inr(P.monthly)} a month. This screen updates by itself when it's done.</p>
           <div class="pay-wait"><span class="spin"></span> Waiting…</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn" id="pwOpen">Open the page again</button><button class="btn" data-close>Close</button></div></div>`);
-        payWait.querySelector('#pwOpen').onclick = () => window.open(url, '_blank');
+        payWait.ap = true; payWait.querySelector('#pwOpen').onclick = () => window.open(url, '_blank');
         const box = payWait, tick = setInterval(async () => {
           if (!document.body.contains(box)) return clearInterval(tick);
           try { const me = await api('/api/admin/me'); if (me.restaurant.autopay && me.restaurant.autopay.on) { clearInterval(tick); S.me = me; box.close(); payWait = null; toast(`${icon('check', 18)} Auto-debit is on`, 'ok'); renderShell(); } } catch {}
@@ -956,8 +956,13 @@
     });
     es.addEventListener('plan', e => { // a plan payment went through (maybe from another device or the webhook)
       const d = JSON.parse(e.data); if (!d.restaurant) return;
-      S.me.restaurant = d.restaurant; if (payWait) return renderPaid();
-      toast(`${icon('check', 18)} Payment received. Your plan: ${esc(planLine(d.restaurant.access))}`, 'ok');
+      const before = JSON.stringify([S.me.restaurant.access.plan, S.me.restaurant.access.until]), apWas = apOn();
+      S.me.restaurant = d.restaurant;
+      if (payWait && payWait.ap) { if (apOn()) { payWait.close(); payWait = null; toast(`${icon('check', 18)} Auto-debit is on`, 'ok'); renderShell(); } return; }
+      const paid = JSON.stringify([d.restaurant.access.plan, d.restaurant.access.until]) !== before;
+      if (paid && payWait) return renderPaid();
+      if (paid) toast(`${icon('check', 18)} Payment received. Your plan: ${esc(planLine(d.restaurant.access))}`, 'ok');
+      else if (apWas && !apOn()) toast(`Auto-debit is now off. No more money will be taken.`);
       if (S.tab === 'settings') renderShell();
     });
     es.addEventListener('request-done', e => { const { id } = JSON.parse(e.data); S.requests = S.requests.filter(q => q.id !== id); if (S.tab === 'orders') renderOrders(document.getElementById('content')); refreshBadges(); });
@@ -1364,7 +1369,7 @@
       <div class="panel" id="planPanel"><div class="panel-head"><h2>Plan and license</h2>${payOn() ? (a.plan !== 'lifetime' && endingSoon(a) ? `<button class="btn btn-sm btn-primary" data-license>${a.plan === 'trial' ? 'Buy a plan' : 'Renew now'}</button>` : '') : endingSoon(a) || (lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)) ? '<button class="btn btn-sm btn-primary" data-license>Enter license key</button>' : ''}</div><div class="panel-body form">
         <div class="lic-box" style="margin:0"><span>Plan</span><b>${esc(planTxt)}</b>${lic ? `<span>Licensed to</span><b>${esc(lic.to)}</b>${lic.online ? '<span>Bought</span><b>Online (Razorpay)</b>' : `<span>License key</span><b style="font-family:ui-monospace,Consolas,monospace;word-break:break-all">${esc(keyTxt)}</b>`}${lic.at ? `<span>Activated</span><b>${fmtD(lic.at)}</b>` : ''}` : ''}<span>Updates</span><b>${a.plan === 'trial' ? 'Included after you buy' : a.plan === 'lifetime' && lic && lic.updatesUntil ? (lic.updatesUntil >= new Date().toISOString().slice(0, 10) ? 'Included until ' : 'Ended on ') + fmtD(lic.updatesUntil) : 'Included'}</b></div>
         ${a.plan === 'lifetime' && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<p class="muted" style="margin:0">${lic.updatesUntil < new Date().toISOString().slice(0, 10) ? 'Your app keeps working as it is.' : 'Your year of updates ends soon. Your app keeps working after that.'} To keep getting new features, renew updates for one more year${payOn() ? ` for ${inr(S.me.plans.updates)}.` : ` by emailing <a href="mailto:marketing@veyracreatives.com?subject=${encodeURIComponent('Renew Veyra Dine In updates for ' + r.name)}">marketing@veyracreatives.com</a> and enter the new key above.`}</p>` : ''}
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${a.plan === 'lifetime' ? `${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}${payOn() && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<button class="btn btn-primary" data-pay="updates">Renew updates ${inr(S.me.plans.updates)}</button>` : ''}` : `${buyBtn('yearly', 'btn btn-primary', (a.plan === 'yearly' ? 'Renew yearly ' : 'Buy yearly ') + inr(S.me.plans.yearly))}${buyBtn('halfyearly', 'btn', (a.plan === 'halfyearly' ? 'Renew 6 months ' : 'Buy 6 months ') + inr(S.me.plans.halfyearly))}${buyBtn('monthly', 'btn', (a.plan === 'monthly' ? 'Renew monthly ' : 'Buy monthly ') + inr(S.me.plans.monthly))}${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}`}<a class="btn" href="https://dinein.veyracreatives.com/download/Veyra-Dine-In-Setup.exe">${icon('download', 18)} Download Windows app</a></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${a.plan === 'lifetime' ? `${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}${payOn() && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<button class="btn btn-primary" data-pay="updates">Renew updates ${inr(S.me.plans.updates)}</button>` : ''}` : `${buyBtn('yearly', 'btn btn-primary', (a.plan === 'yearly' ? 'Renew yearly ' : 'Buy yearly ') + inr(S.me.plans.yearly))}${buyBtn('halfyearly', 'btn', (a.plan === 'halfyearly' ? 'Renew 6 months ' : 'Buy 6 months ') + inr(S.me.plans.halfyearly))}${apOn() ? '' : buyBtn('monthly', 'btn', (a.plan === 'monthly' ? 'Renew monthly ' : 'Buy monthly ') + inr(S.me.plans.monthly))}${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}`}<a class="btn" href="https://dinein.veyracreatives.com/download/Veyra-Dine-In-Setup.exe">${icon('download', 18)} Download Windows app</a></div>
         ${payOn() && a.plan !== 'lifetime' ? payNote() : ''}
         ${autopayBox()}
         <div id="payHist"></div>

@@ -4,6 +4,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), https = require('https');
 const C = require('./public/core.js');
 require('./public/icons.js'); const L = require('./public/landing.js');
+const WP = require('./lib/push.js');
 const { Analytics } = require('./lib/analytics.js'); const { SEO } = require('./lib/seo.js');
 
 const ROOT = __dirname, PUB = path.join(ROOT, 'public'), DATA = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -24,6 +25,9 @@ if (db.hq && db.hq.plans && !db.hq.plans.extraSport) db.hq.plans.extraSport = { 
 const F0 = fresh(); for (const k of Object.keys(F0)) if (db[k] == null) db[k] = F0[k]; for (const k of Object.keys(F0.hq)) if (db.hq[k] == null) db.hq[k] = F0.hq[k];
 for (const k of Object.keys(F0.hq.settings)) if (db.hq.settings[k] == null) db.hq.settings[k] = F0.hq.settings[k];
 for (const k of Object.keys(F0.hq.settings.seo)) if (db.hq.settings.seo[k] == null) db.hq.settings.seo[k] = F0.hq.settings.seo[k];
+// phone notifications (web push): keys made once, kept with the data so they survive updates (1.8.0)
+if (!db.push || !db.push.pub || !db.push.priv) db.push = Object.assign({ subs: {} }, db.push || {}, WP.makeKeys());
+if (!db.push.subs) db.push.subs = {};
 let saveT = null;
 function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 150); }
 function saveNow() { const tmp = DBF + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, DBF); }
@@ -89,6 +93,14 @@ function planHtml(h, intro, rows, key, btn, steps) {
     + `<p style="margin:18px 0"><a href="${BASE}/#admin-setup" style="display:inline-block;background:#0B5EAA;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">${escH(btn)}</a></p>`
     + `<p style="color:#5b6b7c;font-size:13px">No GST is charged. Need help? Just reply to this email, or write to marketing@veyracreatives.com.<br>Veyra Creative &amp; Digital Lab</p></div>`;
 }
+/* push(uids, {title, body, url, tag}): send a phone notification to every device these people turned on. Never blocks the request. */
+function push(uids, data) {
+  const want = new Set(uids); const list = Object.entries(db.push.subs).filter(([, x]) => want.has(x.uid));
+  if (!list.length) return Promise.resolve(0);
+  return Promise.all(list.map(([k, x]) => WP.sendOne(db.push, x, data, 'mailto:marketing@veyracreatives.com').then(st => { if (st === 404 || st === 410) delete db.push.subs[k]; else if (st >= 200 && st < 300) x.ok = Date.now(); return st >= 200 && st < 300 ? 1 : 0; })))
+    .then(r => { save(); return r.reduce((t, n) => t + n, 0); }, () => 0);
+}
+const pushUids = aid => { const s = new Set(); Object.values(db.push.subs).forEach(x => s.add(x.uid)); return db.mem.filter(m => m.aid === aid && m.role === 'parent' && s.has(m.uid)).map(m => m.uid); };
 const ownerOf = ac => ac && db.users[(ac.admins || [])[0]];
 /* Plan is already on (Razorpay, HQ "mark paid", key used, days added): tell the owner, no key needed. */
 function planOnMail(ac, how, amt, receipt) {
@@ -117,7 +129,8 @@ const env = {
   link(uid, aid, role, sid) { if (!db.mem.some(m => m.uid === uid && m.aid === aid && m.role === role)) db.mem.push({ uid, aid, role, sid: sid || '' }); },
   unlink(uid, aid, role) { db.mem = db.mem.filter(m => !(m.uid === uid && m.aid === aid && m.role === role)); Object.entries(db.sessions).forEach(([t, s]) => { if (s.uid === uid && s.aid === aid && s.role === role) delete db.sessions[t]; }); },
   resetPw(uid) { const t = tempPw(); db.users[uid].pw = hashPw(t); Object.entries(db.sessions).forEach(([k, s]) => { if (s.uid === uid) delete db.sessions[k]; }); return t; },
-  mail
+  mail,
+  push: (uids, data) => { push(uids, data).catch(() => {}); }
 };
 function session(req) { const t = cookies(req).vfs; const s = own(db.sessions, t); if (!s || s.exp < Date.now()) return null; const ok = db.mem.some(m => m.uid === s.uid && m.aid === s.aid && m.role === s.role); if (!ok || !db.users[s.uid] || !db.academies[s.aid]) return null; s.t = t; return s; }
 function startSession(res, uid, pick) {
@@ -132,7 +145,9 @@ function me(s) { const u = db.users[s.uid]; return { uid: u.id, role: s.role, si
 function bootFor(s) {
   const ac = db.academies[s.aid];
   const memberships = db.mem.filter(m => m.uid === s.uid).map(m => ({ aid: m.aid, role: m.role, name: (db.academies[m.aid] || {}).name }));
-  return C.boot(ac, me(s), Date.now(), { memberships });
+  const extra = { memberships, pushKey: db.push.pub };
+  if (s.role === 'admin' || s.role === 'manager') extra.offerPhones = pushUids(ac.id).filter(u => !(ac.offerMute || {})[u]).length;
+  return C.boot(ac, me(s), Date.now(), extra);
 }
 
 /* ---------------- live updates (Server-Sent Events) ---------------- */
@@ -441,6 +456,20 @@ const server = http.createServer(async (req, res) => {
         const ctx = Object.assign(me(s), { now: Date.now() });
         try { const r = C.act(ac, ctx, String(b.type), b.p || {}, env); save(); ping(ac.id); return send(res, 200, { msg: r.msg, data: r.data, boot: bootFor(s) }); }
         catch (e) { return bad(res, e.message, e.code && e.code >= 400 && e.code < 600 ? e.code : 400); }
+      }
+      if (p === '/api/push/sub' && M === 'POST') {
+        if (limited(req, 'push', 30, 60e3)) return bad(res, 'Slow down a little', 429);
+        const x = b.sub || {}; const k = x.keys || {};
+        if (!WP.okEndpoint(x.endpoint) || typeof k.p256dh !== 'string' || typeof k.auth !== 'string' || k.p256dh.length > 120 || k.auth.length > 40) return bad(res, 'This browser cannot get notifications');
+        const id = crypto.createHash('sha256').update(String(x.endpoint)).digest('hex').slice(0, 32);
+        db.push.subs[id] = { uid: s.uid, endpoint: String(x.endpoint).slice(0, 800), keys: { p256dh: k.p256dh, auth: k.auth }, at: Date.now(), ua: String(req.headers['user-agent'] || '').slice(0, 120) };
+        const mine = Object.entries(db.push.subs).filter(([, v]) => v.uid === s.uid).sort((a, b) => b[1].at - a[1].at); mine.slice(10).forEach(([kk]) => delete db.push.subs[kk]);
+        save(); ping(s.aid); return send(res, 200, { ok: true });
+      }
+      if (p === '/api/push/unsub' && M === 'POST') {
+        const id = crypto.createHash('sha256').update(String(b.endpoint || '')).digest('hex').slice(0, 32);
+        const x = own(db.push.subs, id); if (x && x.uid === s.uid) { delete db.push.subs[id]; save(); ping(s.aid); }
+        return send(res, 200, { ok: true });
       }
       if (p === '/api/switch') { const m = db.mem.find(x => x.uid === s.uid && x.aid === b.aid && x.role === b.role); if (!m) return bad(res, 'Not allowed', 403); Object.assign(s, { aid: m.aid, role: m.role, sid: m.sid }); save(); return send(res, 200, { ok: true }); }
       if (p === '/api/password') { const usr = db.users[s.uid]; if (!checkPw(b.oldPw, usr.pw)) return bad(res, 'Your current password is wrong'); if (String(b.newPw || '').length < 8) return bad(res, 'Use at least 8 characters'); usr.pw = hashPw(b.newPw); save(); return send(res, 200, { msg: 'Password changed' }); }

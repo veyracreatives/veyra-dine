@@ -140,6 +140,21 @@ Cancel|रद्द करें|रद्द करा
 Save|सेव करें|सेव्ह करा
 Done|हो गया|झाले
 Notifications|सूचनाएँ|सूचना
+Offers|ऑफ़र|ऑफर
+Offer from the academy|अकादमी का ऑफ़र|अकादमीची ऑफर
+I'm interested|मुझे रुचि है|मला रस आहे
+Interested · undo|रुचि दिखाई · वापस लें|रस दाखवला · रद्द करा
+Turn on|चालू करें|चालू करा
+Turn off|बंद करें|बंद करा
+Not now|अभी नहीं|आता नाही
+Holiday camp|छुट्टी कैंप|सुट्टी कॅम्प
+Fee discount|फीस में छूट|फीमध्ये सूट
+Kit sale|किट सेल|किट सेल
+Bring a friend|दोस्त को लाएँ|मित्राला आणा
+Clinic or event|क्लिनिक या इवेंट|क्लिनिक किंवा इव्हेंट
+Other offer|दूसरा ऑफ़र|इतर ऑफर
+No end date|कोई आख़िरी तारीख नहीं|शेवटची तारीख नाही
+Last day today|आज आख़िरी दिन|आज शेवटचा दिवस
 Mark all read|सब पढ़ा हुआ करें|सगळे वाचले
 No notifications yet|अभी कोई सूचना नहीं|अजून सूचना नाहीत
 Paid|भरा हुआ|भरले

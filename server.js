@@ -178,6 +178,7 @@ function publicRestaurant(r) {
     wifi: r.wifi && r.wifi.on && r.wifi.ssid ? { ssid: r.wifi.ssid, pass: r.wifi.pass || '', open: !r.wifi.pass } : null,
     loyalty: loyaltyOn(r) ? { spend: r.loyalty.spend, value: r.loyalty.value, min: r.loyalty.min } : null,
     games: gamesOn(r) ? { reward: r.games.reward || '', points: loyaltyOn(r) ? (r.games.points || 0) : 0 } : null,
+    geo: geoOn(r) ? { radius: r.geo.radius } : null,
   };
 }
 
@@ -198,6 +199,22 @@ function topScores(list, n = 10) { // best score per player name, highest first
 const pubScore = x => ({ name: x.name, score: x.score, at: x.at });
 // ---------- loyalty points by phone number (owner turns it on in Settings) ----------
 const LOYALTY_DEFAULT = { on: false, spend: 100, value: 1, min: 50 };
+// ---------- order only at the restaurant (owner pins the spot on a map and picks the metres) ----------
+const GEO_DEFAULT = { on: false, lat: null, lng: null, radius: 100 };
+const geoCfg = r => Object.assign({}, GEO_DEFAULT, r.geo || {});
+const geoOn = r => !!(r.geo && r.geo.on && Number.isFinite(r.geo.lat) && Number.isFinite(r.geo.lng)) && !HUB; // the WiFi backup copy only runs on the restaurant's own WiFi
+function metresBetween(a, b) { const R = 6371000, rad = x => x * Math.PI / 180, dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(h))); }
+// restaurant WiFi: the owner saves the internet address of the restaurant's connection, and the Windows app at the counter keeps it fresh.
+// Guests on that WiFi share the address, so they can order without sharing location. Home broadband addresses change, so a stale one just means guests get asked for location.
+const ipKey = ip => { ip = String(ip || '').replace(/^::ffff:/, '').trim(); if (!ip) return ''; if (ip.includes(':')) { const h = ip.split(':'); return h.length >= 4 ? h.slice(0, 4).join(':').toLowerCase() + '::/64' : ip; } return ip; };
+const isPrivateIp = ip => /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|::1$|f[cd][0-9a-f]{2}:|fe80:)/i.test(String(ip).replace(/^::ffff:/, ''));
+function geoWifiKeys(r) { const g = geoCfg(r), t = Date.now(), list = (g.wifiIps || []).map(x => x.ip); if (g.wifiAuto !== false && g.autoIp && t - Date.parse(g.autoIp.at) < 3 * 86400e3) list.push(g.autoIp.ip); return list.filter(Boolean); }
+const onShopWifi = (r, req) => { const k = ipKey(clientIp(req)); return !!k && !isPrivateIp(clientIp(req)) && geoWifiKeys(r).includes(k); };
+function geoCheck(r, loc) { // phones indoors are often 20-50 m out, so up to 50 m of the phone's own accuracy counts in the guest's favour
+  const g = geoCfg(r), lat = Number(loc && loc.lat), lng = Number(loc && loc.lng), acc = Math.max(0, Number(loc && loc.acc) || 0);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return { ok: false, need: true };
+  const d = Math.round(metresBetween(g, { lat, lng })); return { ok: d - Math.min(acc, 50) <= g.radius, d, acc: Math.round(acc) };
+}
 const loyaltyOn = r => !!(r.loyalty && r.loyalty.on);
 function normPhone(v) {
   let d = String(v || '').replace(/\D/g, '');
@@ -804,7 +821,7 @@ function updatesUntilOf(pl) {
   const d = new Date((pl.iat || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10);
 }
 const BILL_DEFAULT = { width: '80', gstin: '', fssai: '', footer: 'Thank you! Please visit again.', autoKot: false, showUpi: true };
-function adminRestaurant(r) { return { ...publicRestaurant(r), listed: r.listed === true, platforms: platformsOf(r), hasWaiterPin: !!r.waiterPin, upiId: r.upiId || '', upiName: r.upiName || '', email: r.email || '', ownerName: r.ownerName || '', access: access(r), license: r.licenseKey ? { code: r.licenseCode || null, key: r.licenseKey, to: r.licensedTo || '', at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.licenseKey && verifyKey(r.licenseKey).ok ? updatesUntilOf(verifyKey(r.licenseKey).payload) : null) } : r.paidVia === 'razorpay' && r.plan !== 'trial' ? { code: null, key: '', online: true, to: r.name, at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.plan === 'lifetime' ? null : r.paidUntil ? r.paidUntil.slice(0, 10) : null) } : null, bill: Object.assign({}, BILL_DEFAULT, r.bill || {}), service: Object.assign({ autoAccept: false, payFirst: false }, r.service || {}), loyaltyCfg: Object.assign({}, LOYALTY_DEFAULT, r.loyalty || {}), wifiCfg: Object.assign({ on: false, ssid: '', pass: '' }, r.wifi || {}), gamesCfg: Object.assign({}, GAMES_DEFAULT, r.games || {}), displayCfg: displayCfg(r), kitchenCfg: kitchenCfg(r), autopay: apView(r) }; }
+function adminRestaurant(r) { return { ...publicRestaurant(r), listed: r.listed === true, platforms: platformsOf(r), hasWaiterPin: !!r.waiterPin, upiId: r.upiId || '', upiName: r.upiName || '', email: r.email || '', ownerName: r.ownerName || '', access: access(r), license: r.licenseKey ? { code: r.licenseCode || null, key: r.licenseKey, to: r.licensedTo || '', at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.licenseKey && verifyKey(r.licenseKey).ok ? updatesUntilOf(verifyKey(r.licenseKey).payload) : null) } : r.paidVia === 'razorpay' && r.plan !== 'trial' ? { code: null, key: '', online: true, to: r.name, at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.plan === 'lifetime' ? null : r.paidUntil ? r.paidUntil.slice(0, 10) : null) } : null, bill: Object.assign({}, BILL_DEFAULT, r.bill || {}), service: Object.assign({ autoAccept: false, payFirst: false }, r.service || {}), loyaltyCfg: Object.assign({}, LOYALTY_DEFAULT, r.loyalty || {}), wifiCfg: Object.assign({ on: false, ssid: '', pass: '' }, r.wifi || {}), gamesCfg: Object.assign({}, GAMES_DEFAULT, r.games || {}), displayCfg: displayCfg(r), kitchenCfg: kitchenCfg(r), geoCfg: geoCfg(r), autopay: apView(r) }; }
 function newRestaurant({ name, slug, password, email, ownerName, phone, plan = 'trial' }) {
   let s = slugify(slug || name), n = 2;
   while (db.restaurants.some(r => r.slug === s)) s = slugify(slug || name) + '-' + n++;
@@ -979,7 +996,7 @@ function kitchenOrders(r) {
     items: (o.items || []).map(l => ({ name: l.name, qty: l.qty, diet: l.diet || '', note: l.note || '' })) });
   const list = db.orders.filter(o => o.restaurantId === r.id && Date.parse(o.createdAt) > since);
   return {
-    cooking: list.filter(o => o.status === 'new' || o.status === 'preparing').sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(row),
+    cooking: list.filter(o => (o.status === 'new' && !(o.geo && o.geo.none)) || o.status === 'preparing').sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(row),
     ready: list.filter(o => o.status === 'ready' && t - Date.parse(o.readyAt || o.updatedAt) < 15 * 60e3).sort((a, b) => (b.readyAt || '').localeCompare(a.readyAt || '')).slice(0, 12).map(row),
   };
 }
@@ -1017,8 +1034,8 @@ function openStream(req, res, map, key) {
   req.on('close', () => { const s = map.get(key); if (s) { s.delete(res); if (!s.size) map.delete(key); } });
 }
 
-const adminOrder = o => ({ ...publicOrder(o), tableId: o.tableId || null, source: o.source || 'qr', waiter: o.waiter || '', offline: !!o.offline, points: o.points || 0, phone: o.loyaltyPhone || '' }); // the counter needs the table to open its bill
-const publicOrder = o => ({ id: o.id, number: o.number, tableName: o.tableName, items: o.items, note: o.note, customerName: o.customerName, total: o.total, subtotal: o.subtotal || o.total, discount: o.discount || 0, coupon: o.coupon || '', status: o.status, createdAt: o.createdAt, updatedAt: o.updatedAt, readyBy: o.readyBy || null, readyAt: o.readyAt || null, ...(o.channel ? { channel: o.channel, platformRef: o.platformRef || '' } : {}) });
+const adminOrder = o => ({ ...publicOrder(o), tableId: o.tableId || null, source: o.source || 'qr', waiter: o.waiter || '', offline: !!o.offline, points: o.points || 0, phone: o.loyaltyPhone || '', ...(o.geo ? { geo: o.geo } : {}) }); // the counter needs the table to open its bill
+const publicOrder = o => ({ id: o.id, number: o.number, tableName: o.tableName, items: o.items, note: o.note, customerName: o.customerName, total: o.total, subtotal: o.subtotal || o.total, discount: o.discount || 0, coupon: o.coupon || '', status: o.status, createdAt: o.createdAt, updatedAt: o.updatedAt, readyBy: o.readyBy || null, readyAt: o.readyAt || null, ...(o.channel ? { channel: o.channel, platformRef: o.platformRef || '' } : {}), ...(o.geo && o.geo.none && o.status === 'new' ? { staffCheck: true } : {}) });
 
 // ---------- wait-time promise: learn how long each dish really takes in this kitchen ----------
 const DEFAULT_PREP = 15; // minutes, until the kitchen has history
@@ -1724,6 +1741,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       if (!o) return fail(res, 404, 'Order not found');
       const ok = { preparing: ['new', 'ready'], ready: ['new', 'preparing'] }[body.status];
       if (!ok) return fail(res, 400, 'Unknown status');
+      if (o.status === 'new' && o.geo && o.geo.none) return fail(res, 409, 'A waiter or the counter must accept this order first.');
       if (!ok.includes(o.status)) return fail(res, 409, o.status === 'cancelled' ? 'This order was cancelled at the counter.' : 'Someone already moved this order.');
       setOrderStatus(r, o, body.status);
       return send(res, 200, kitchenOrders(r));
@@ -1745,6 +1763,10 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     const ph = normPhone(url.searchParams.get('phone')); if (!ph) return fail(res, 400, 'Enter your 10-digit mobile number');
     const c = customerOf(r, ph); return send(res, 200, { points: c ? c.points : 0, worth: Math.round((c ? c.points : 0) * r.loyalty.value), min: r.loyalty.min, spend: r.loyalty.spend, value: r.loyalty.value });
   }
+  if (m === 'GET' && (mt = /^\/api\/menu\/([a-z0-9-]+)\/onsite$/.exec(p))) { // is this phone on the restaurant WiFi? then no location is needed
+    const r = db.restaurants.find(x => x.slug === mt[1]); if (!r) return fail(res, 404, 'Not found');
+    return send(res, 200, { check: geoOn(r), wifi: geoOn(r) && onShopWifi(r, req) });
+  }
   if (m === 'POST' && (mt = /^\/api\/menu\/([a-z0-9-]+)\/orders$/.exec(p))) {
     const r = db.restaurants.find(x => x.slug === mt[1]);
     if (!r) return fail(res, 404, 'Restaurant not found');
@@ -1757,6 +1779,15 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (!kitchenOnline(r)) return fail(res, 409, 'The kitchen is offline right now, so orders from the menu are paused. Please ask a staff member to take your order.');
     const guest = guestOf(req, r);
     if (!HUB && r.guestLogin !== false && !guest) return fail(res, 401, 'Please log in to place your order.');
+    let geoSeen = null;
+    if (geoOn(r)) {
+      const gc = onShopWifi(r, req) ? { wifi: true, ok: true } : geoCheck(r, body.loc);
+      if (gc.wifi) geoSeen = { wifi: true };
+      // no location (turned off, refused or the phone can't tell): the order still goes, but staff must confirm it before it reaches the kitchen
+      else if (gc.need) geoSeen = { none: true };
+      else if (!gc.ok) return send(res, 403, { error: `You need to be at ${r.name} to order. Your phone shows you about ${gc.d >= 1000 ? (gc.d / 1000).toFixed(1) + ' km' : gc.d + ' m'} away. If you are inside, step near a window and try again, or ask a staff member.`, geo: 'far', metres: gc.d });
+      else geoSeen = { d: gc.d, acc: gc.acc };
+    }
     const lines = [];
     const shared = !!body.shared && gidOk(body.gid);
     if (shared) {
@@ -1786,7 +1817,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     }
     const total = money(subtotal - discount);
     const lp = loyaltyOn(r) ? (normPhone(body.phone) || (guest && normPhone(guest.phone)) || '') : '';
-    const auto = !!(r.service && r.service.autoAccept);
+    const auto = !!(r.service && r.service.autoAccept) && !(geoSeen && geoSeen.none);
     r.orderSeq = (r.orderSeq || 100) + 1;
     const order = {
       id: id(16), restaurantId: r.id, number: r.orderSeq, tableId: table.id, tableName: table.name,
@@ -1795,6 +1826,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       ...(okey ? { key: okey } : {}),
       ...(guest ? { guestId: guest.id, customerPhone: guest.phone || guest.email } : {}),
       ...(lp ? { loyaltyPhone: lp } : {}),
+      ...(geoSeen ? { geo: geoSeen } : {}),
     };
     if (lp) customerOf(r, lp, true, body.name);
     if (guest) guest.lastAt = now();
@@ -2147,7 +2179,13 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (m === 'POST' && p === '/api/admin/autopay/off') { try { await apOff(r, 'owner'); return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); } catch (e) { return fail(res, e.status || 400, e.message); } }
     if (m === 'POST' && p === '/api/admin/autopay/refresh') { try { await apSync(r); } catch {} return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); }
     if (m === 'GET' && p === '/api/admin/pay/history') return send(res, 200, (db.payments || []).filter(x => x.rid === r.id && x.status === 'paid').sort((a, b) => b.paidAt.localeCompare(a.paidAt)).map(payView));
-    if (m === 'POST' && p === '/api/admin/ping') return send(res, 200, { ok: true });
+    if (m === 'POST' && p === '/api/admin/ping') {
+      if (r.geo && r.geo.on && r.geo.wifiAuto !== false && /Electron\//.test(req.headers['user-agent'] || '') && !isPrivateIp(clientIp(req))) { // the counter computer is on the restaurant WiFi
+        const k = ipKey(clientIp(req)); if (k && (!r.geo.autoIp || r.geo.autoIp.ip !== k || Date.now() - Date.parse(r.geo.autoIp.at) > 3600e3)) { r.geo.autoIp = { ip: k, at: now() }; save(); }
+      }
+      return send(res, 200, { ok: true });
+    }
+    if (m === 'GET' && p === '/api/admin/geo/here') return send(res, 200, { ip: ipKey(clientIp(req)), private: isPrivateIp(clientIp(req)), saved: geoWifiKeys(r).includes(ipKey(clientIp(req))) });
     if (m === 'GET' && p === '/api/admin/stream') return openStream(req, res, streams, r.id);
 
     // orders
@@ -2624,6 +2662,22 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
           if (body.loyalty.value != null) L.value = n(body.loyalty.value, 0.01, 10000);
           if (body.loyalty.min != null) L.min = Math.round(n(body.loyalty.min, 0, 1000000));
           r.loyalty = L;
+        }
+        if (body.geo && typeof body.geo === 'object') {
+          const Gg = geoCfg(r), num = v => v === '' || v == null ? null : Number(v);
+          if (body.geo.lat !== undefined || body.geo.lng !== undefined) {
+            const la = num(body.geo.lat), ln = num(body.geo.lng);
+            if (la == null && ln == null) { Gg.lat = null; Gg.lng = null; }
+            else if (!Number.isFinite(la) || !Number.isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) throw new Error('Tap the map to place the pin on your restaurant');
+            else { Gg.lat = Math.round(la * 1e6) / 1e6; Gg.lng = Math.round(ln * 1e6) / 1e6; }
+          }
+          if (body.geo.radius != null) { const rd = Math.round(Number(body.geo.radius)); if (!Number.isFinite(rd) || rd < 20 || rd > 5000) throw new Error('Pick a distance between 20 and 5000 metres'); Gg.radius = rd; }
+          if (body.geo.on != null) Gg.on = !!body.geo.on;
+          if (body.geo.wifiAuto != null) Gg.wifiAuto = !!body.geo.wifiAuto;
+          if (body.geo.addWifi) { const k = ipKey(clientIp(req)); if (!k || isPrivateIp(clientIp(req))) throw new Error('Open this page on the restaurant WiFi over the internet, then try again'); const L = (Gg.wifiIps || []).filter(x => x.ip !== k); L.unshift({ ip: k, at: now(), name: str(body.geo.wifiName, 40) || 'Restaurant WiFi' }); Gg.wifiIps = L.slice(0, 4); }
+          if (body.geo.removeWifi != null) Gg.wifiIps = (Gg.wifiIps || []).filter(x => x.ip !== String(body.geo.removeWifi));
+          if (Gg.on && (Gg.lat == null || Gg.lng == null)) throw new Error('Tap the map to place the pin on your restaurant first');
+          r.geo = Gg;
         }
         if (body.games && typeof body.games === 'object') {
           const Gm = Object.assign({}, GAMES_DEFAULT, r.games || {});

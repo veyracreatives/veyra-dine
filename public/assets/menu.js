@@ -299,6 +299,40 @@
     });
   }
 
+  // ---------- order only at the restaurant ----------
+  // On the restaurant WiFi no location is needed. Otherwise ask the phone once per order. If it can't or won't tell us,
+  // the guest can still send: staff confirm it at the table before the kitchen sees it.
+  function phoneSpot() {
+    return new Promise(ok => {
+      if (!navigator.geolocation || !window.isSecureContext) return ok({ why: 'none' });
+      navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) }),
+        e => ok({ why: e && e.code === 1 ? 'denied' : 'none' }), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+    });
+  }
+  function askSendUnchecked(why) {
+    return new Promise(ok => {
+      const o = sheet(`<div class="sheet-head"><h2>Location not shared</h2><button class="icon-btn" data-close aria-label="Close">${icon('x', 20)}</button></div>
+        <div class="sheet-body"><div class="geo-ask">${icon('pin', 28)}<p>${why === 'denied' ? 'Location is turned off for this page.' : 'Your phone could not find your location.'} You can still send the order. A staff member will check you are at ${esc(D.table.name)} and accept it, then it goes to the kitchen.</p>
+        <p class="muted small">${why === 'denied' ? 'To skip this next time, allow location for this site in your browser settings, or join the restaurant WiFi.' : 'Turning on location or joining the restaurant WiFi gets it to the kitchen faster.'}</p></div></div>
+        <div class="sheet-foot"><button class="btn btn-primary btn-lg btn-block" id="gsend">Send for staff to confirm</button><button class="btn btn-ghost btn-block" id="gtry" style="margin-top:8px">Try location again</button></div>`);
+      let done = false; const fin = v => { if (done) return; done = true; o.close(); ok(v); };
+      o.querySelector('#gsend').onclick = () => fin('send'); o.querySelector('#gtry').onclick = () => fin('retry');
+      o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-close]')) fin(null); });
+    });
+  }
+  async function orderSpot(btn) { // returns { loc } to send, or null if the guest stopped
+    if (!D.restaurant.geo) return {};
+    try { const w = await api(`/api/menu/${slug}/onsite`, { timeout: 6000 }); if (!w.check) return {}; if (w.wifi) return { wifi: true }; } catch (e) {}
+    for (;;) {
+      btn.textContent = 'Checking you are at the restaurant…';
+      const p = await phoneSpot();
+      if (!p.why) return { loc: p };
+      const a = await askSendUnchecked(p.why);
+      if (a === 'send') return { loc: null, unchecked: true };
+      if (a !== 'retry') return null;
+    }
+  }
+
   // ---------- the table's shared order ----------
   function openCart() {
     const o = sheet(`<div class="sheet-head"><h2>${esc(D.table.name)}'s order</h2><button class="icon-btn" data-close aria-label="Close">${icon('x', 20)}</button></div>
@@ -313,6 +347,7 @@
           <label class="field"><span>Cooking instructions (optional)</span><textarea class="textarea" id="note" maxlength="300" placeholder="E.g. less spicy, no onion, Jain">${esc(sessionStorage.getItem('vd_note') || '')}</textarea></label>
         </div>
         <div class="bill" id="bill"></div>
+        ${D.restaurant.geo ? `<div class="geo-note">${icon('pin', 16)}<span>Orders from this menu work only at ${esc(D.restaurant.name)}. Your phone may ask to share your location when you send. It is used only to check you are here and is not saved.</span></div>` : ''}
       </div>
       <div class="sheet-foot"><button class="btn btn-primary btn-lg btn-block" id="place"></button><small class="foot-hint" id="fh"></small></div>`);
     let lastSub = null;
@@ -364,13 +399,16 @@
     o.querySelector('#place').onclick = async e => {
       const btn = e.currentTarget;
       if (needLogin()) { if (!(await guestLogin())) return; o.querySelector('#cname').value = myName(); draw(); }
-      btn.disabled = true; btn.textContent = 'Sending to kitchen…';
+      btn.disabled = true;
+      const spot = await orderSpot(btn);
+      if (!spot) { btn.disabled = false; draw(); return; }
+      btn.textContent = spot.unchecked ? 'Sending to staff…' : 'Sending to kitchen…';
       const name = o.querySelector('#cname').value.trim(); localStorage.setItem('vd_name', name);
       try {
         const cph = o.querySelector('#cphone'); if (cph && cph.value.trim()) store('vd_phone', cph.value.trim());
         // one key per tap: if the network is slow and we try again, the server returns the same order instead of a second one
         const key = sendKey || (sendKey = Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-        const body = { table: tableToken, shared: true, gid: GID, name, note: o.querySelector('#note').value, coupon: coupon ? coupon.code : '', phone: cph ? cph.value.trim() : '', key };
+        const body = { table: tableToken, shared: true, gid: GID, name, note: o.querySelector('#note').value, coupon: coupon ? coupon.code : '', phone: cph ? cph.value.trim() : '', key, ...(spot.loc ? { loc: spot.loc } : {}) };
         let order = null;
         for (let tryNo = 1; !order; tryNo++) {
           try { order = await api(`/api/menu/${slug}/orders`, { method: 'POST', body, timeout: 15000 }); }
@@ -719,7 +757,7 @@
     const head = order.status === 'cancelled' ? ['Order cancelled', 'Please speak to our staff if this is a mistake.'] :
       order.status === 'served' ? ['Enjoy your meal!', 'Your order has been served.'] :
       order.status === 'ready' ? ['Your food is ready', 'It is on its way to your table.'] :
-      order.status === 'preparing' ? ['Accepted · being prepared', 'The kitchen has accepted your order and started on it.'] : ['Order sent!', 'Waiting for the kitchen to accept it. This usually takes a minute.'];
+      order.status === 'preparing' ? ['Accepted · being prepared', 'The kitchen has accepted your order and started on it.'] : order.staffCheck ? ['Order sent to staff', `A staff member will come to ${esc(order.tableName)} to confirm it, then it goes to the kitchen.`] : ['Order sent!', 'Waiting for the kitchen to accept it. This usually takes a minute.'];
     const mine = load(ORDERS_KEY, []);
     app.innerHTML = `<div class="status-page">
       <button class="btn btn-ghost btn-sm" id="back">${icon('left', 18)} Back to menu</button>
@@ -730,7 +768,7 @@
       </div>
       <div class="track">
         <div class="track-head"><b>Order #${order.number} · ${esc(order.tableName)}</b><span class="muted">${t}</span></div>
-        ${order.status === 'cancelled' ? '<div class="cancelled-box">This order was cancelled.</div>' : `<div class="steps">${STEPS.map((s, i) => `<div class="step ${i < idx || order.status === 'served' ? 'done' : i === idx ? 'now' : ''}"><span class="b">${i < idx || order.status === 'served' ? icon('check', 15) : ''}</span><span><strong>${s[1]}</strong><small>${s[2]}</small></span></div>`).join('')}</div>`}
+        ${order.status === 'cancelled' ? '<div class="cancelled-box">This order was cancelled.</div>' : `<div class="steps">${STEPS.map((s, i) => `<div class="step ${i < idx || order.status === 'served' ? 'done' : i === idx ? 'now' : ''}"><span class="b">${i < idx || order.status === 'served' ? icon('check', 15) : ''}</span><span><strong>${s[1]}</strong><small>${i === 0 && order.staffCheck ? 'Waiting for staff to confirm at your table' : s[2]}</small></span></div>`).join('')}</div>`}
         <div class="order-lines">${order.items.map(l => `<div><span>${l.qty} × ${esc(l.name)}</span><span>${cur(l.price * l.qty)}</span></div>`).join('')}
           ${order.note ? `<div class="muted"><span>Note: ${esc(order.note)}</span></div>` : ''}
           ${order.discount ? `<div><span>Item total</span><span>${cur(order.subtotal)}</span></div><div class="save"><span>Coupon ${esc(order.coupon)}</span><span>−${cur(order.discount)}</span></div>` : ''}

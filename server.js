@@ -202,7 +202,7 @@ const LOYALTY_DEFAULT = { on: false, spend: 100, value: 1, min: 50 };
 // ---------- order only at the restaurant (owner pins the spot on a map and picks the metres) ----------
 const GEO_DEFAULT = { on: false, lat: null, lng: null, radius: 100 };
 const geoCfg = r => Object.assign({}, GEO_DEFAULT, r.geo || {});
-const geoOn = r => !!(r.geo && r.geo.on && Number.isFinite(r.geo.lat) && Number.isFinite(r.geo.lng)) && !HUB; // the WiFi backup copy only runs on the restaurant's own WiFi
+const geoOn = r => !!(r.geo && r.geo.on && Number.isFinite(r.geo.lat) && Number.isFinite(r.geo.lng)) && !HUB && !process.versions.electron; // the WiFi backup copy and the Windows app's own server only run on the restaurant's WiFi, so guests there are already inside
 function metresBetween(a, b) { const R = 6371000, rad = x => x * Math.PI / 180, dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(h))); }
 // restaurant WiFi: the owner saves the internet address of the restaurant's connection, and the Windows app at the counter keeps it fresh.
 // Guests on that WiFi share the address, so they can order without sharing location. Home broadband addresses change, so a stale one just means guests get asked for location.
@@ -2146,7 +2146,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     const mine = list => list.filter(x => x.restaurantId === r.id);
 
     if (m === 'GET' && p === '/api/admin/me') {
-      return send(res, 200, { restaurant: adminRestaurant(r), hubMode: HUB, baseUrl: baseUrl(req), lan: lanAddresses(), port: PORT, publicUrlSet: !!process.env.PUBLIC_URL, plans: PLANS, buyUrl: BUY_URL, pay: rzpCfg() ? { on: true, mode: rzpCfg().mode, email: !!smtpCfg() } : { on: false } });
+      return send(res, 200, { restaurant: adminRestaurant(r), hubMode: HUB, localApp: !!process.versions.electron && !HUB, baseUrl: baseUrl(req), lan: lanAddresses(), port: PORT, publicUrlSet: !!process.env.PUBLIC_URL, plans: PLANS, buyUrl: BUY_URL, pay: rzpCfg() ? { on: true, mode: rzpCfg().mode, email: !!smtpCfg() } : { on: false } });
     }
     if (m === 'POST' && p === '/api/admin/activate') {
       const code = normShort(body.key);

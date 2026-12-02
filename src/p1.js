@@ -30,7 +30,13 @@ const coachName = b => b.coach ? staff(b.coach).name : 'No coach yet';
 const waHref = (phone, text) => `https://wa.me/${!LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}?text=${encodeURIComponent(text)}`;
 const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
 const mapUrl = g => !g || !g.map ? '' : /^https?:\/\//i.test(g.map) ? g.map : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(g.map);
-const SP = () => C.sportOf(B && B.academy);
+const ACX = () => ({ sport: B && B.academy.sport, batches: (B && B.batches) || [] });
+const SPK = bid => C.batchSport(ACX(), bid); // sport key of a batch (its own, or the academy's main sport)
+const SPB = bid => C.SPORTS[SPK(bid)];
+const SPT = t => C.SPORTS[C.tournSport(ACX(), t)];
+const MULTI = () => !!B && C.sportsUsed(ACX()).length > 1;
+const SP = () => B ? C.venueSport(ACX()) : C.sportOf(null); // venue words: neutral when the academy runs more than one sport
+const ASSISTS = k => /^(football|basketball)$/.test(k);
 const VN = (pl, low) => { const w = SP().vn + (pl ? 's' : ''); return low ? w.toLowerCase() : w; };
 const navL = l => l === 'Grounds' ? VN(1) : l;
 const jersey = (p, cls) => `<span class="jersey ${cls || ''}" style="background:${tintBg(batch(p.batch).tint)}">${p.no || initials(p.name)}</span>`;

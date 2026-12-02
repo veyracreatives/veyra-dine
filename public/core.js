@@ -465,6 +465,7 @@ def('fee.pay', ['parent'], (ac, ctx, p) => {
   const utr = String(p.utr || '').replace(/\s/g, ''); const shot = !utr && /^([a-f0-9]{24}|demo)$/.test(String(p.shot || '')) ? String(p.shot) : '';
   if (!shot && !/^\d{12}$/.test(utr)) err(`The transaction ID has 12 digits. You typed ${utr.length}.`);
   if (utr && (ac.queue.some(q => q.utr === utr) || ac.payments.some(x => x.utr === utr))) err('This transaction ID was already sent');
+  if (!/^\d{4}-\d{2}$/.test(String(p.m || ''))) err('Pick the month to pay');
   const today = T.date(ctx.now); const bill = C.billFor(ac, pl, p.m, today);
   if (!C.billMonths(ac, pl, today).includes(p.m) || !['due', 'overdue'].includes(bill.st)) err('This bill is not open');
   pl.fees[p.m] = { st: 'verify', amt: bill.amt, utr, shot };

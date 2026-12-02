@@ -65,8 +65,8 @@
   function guide() {
     if (!window.VTour || !S) return;
     VTour.start([
-      { el: ['.tickets .t', '.tickets'], title: 'Every order is a ticket', text: 'Each ticket shows the table, the dishes, notes like less spicy, and a timer that turns amber, then red, when an order is waiting too long.' },
-      { el: ['.tickets .t-go', '.tickets'], title: 'Start cooking, then Ready', text: 'Tap Start cooking when you begin and Ready when the food is done. The owner and waiters see it at once, and guests see their order move.' },
+      { el: ['.tickets .t', '.tickets'], title: 'Every order is a ticket', text: ((S.cooking || []).length ? '' : 'New orders appear here with a bell. ') + 'Each ticket shows the table, the dishes, notes like less spicy, and a timer that turns amber, then red, when an order is waiting too long.' },
+      { el: ['.tickets .t-go', '.tickets'], title: 'Start cooking, then Ready', text: 'On each ticket, tap Start cooking when you begin and Ready when the food is done. The owner and waiters see it at once, and guests see their order move.' },
       { el: ['.allday:not(:empty)', '.k-stat'], title: 'What to make', text: 'The top line adds up every dish across all open orders, so you can cook in batches.' },
       { el: '.k-ready', title: 'Ready by mistake?', text: 'Orders marked ready stay here for 15 minutes. Tap one twice to send it back to cooking.' },
       { el: '#snd', title: 'Keep this screen on', text: 'A bell rings for every new order. Keep this screen open while you are open: guests can order from their table only while the kitchen is online. Tap ? to see this guide again.' }

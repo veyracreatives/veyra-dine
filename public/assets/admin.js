@@ -1727,7 +1727,7 @@
     VTour.flag.set('dine_setup_hide_' + S.me.restaurant.slug, '');
     const demo = S.me.restaurant.demo;
     VTour.start([
-      { title: 'Welcome to Veyra Dine In', text: demo ? 'This is a demo restaurant. In 1 minute, see the buttons a restaurant uses on day one.' : 'In 1 minute, see the 5 things to set up before your first guest. Tap Start.' },
+      { title: 'Welcome to Veyra Dine In', text: demo ? 'This is a demo restaurant. In 1 minute, see the buttons a restaurant uses on day one.' : 'In 1 minute, see where everything is before your first guest: menu, tables, payments, staff and live orders. Tap Start.' },
       { go: () => go('menu'), el: par('addCat'), title: '1. Add your menu', text: 'Tap Add to make a category like Starters, then Add dish with price and photo. Have a list already? Import adds many dishes at once.' },
       { go: () => go('tables'), el: par('addMany'), title: '2. Tables and QR cards', text: 'Add your tables. Each one gets its own QR code. Print the cards and stick one on each table: guests scan it to see the menu and order.' },
       { go: () => go('settings'), el: fieldOf('#upf [name=upiId]'), title: '3. Your UPI ID', text: 'Type your UPI ID so guests can pay from the table and bills print a UPI QR. Cash still works.' },

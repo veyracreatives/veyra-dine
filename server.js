@@ -334,7 +334,7 @@ function applyPayment(pay, info = {}) {
   const t = now(), today = t.slice(0, 10);
   if (TERM_PLANS.includes(pay.plan)) {
     const cur = TERM_PLANS.includes(r.plan) && r.paidUntil && Date.parse(r.paidUntil) > Date.now() ? r.paidUntil : t; // renewing early adds on to the end
-    r.paidUntil = pay.plan === 'monthly' ? new Date(Date.parse(cur) + 30 * DAY).toISOString() : pay.plan === 'halfyearly' ? addMonths(cur, 6) : addYear(cur);
+    r.paidUntil = pay.plan === 'monthly' ? (pay.auto ? addMonths(cur, 1) : new Date(Date.parse(cur) + 30 * DAY).toISOString()) : pay.plan === 'halfyearly' ? addMonths(cur, 6) : addYear(cur);
     if (!(cur !== t && (PLAN_RANK[r.plan] || 0) > PLAN_RANK[pay.plan])) r.plan = pay.plan; // a shorter plan added to a running longer one keeps the longer name
   } else if (pay.plan === 'lifetime') { // not sold any more; kept so an old unpaid lifetime order that still gets paid is honoured
     r.plan = 'lifetime'; r.paidUntil = null; r.updatesUntil = addYear(today + 'T00:00:00Z').slice(0, 10);
@@ -355,7 +355,7 @@ function applyPayment(pay, info = {}) {
 const fmtDate = iso => iso ? new Date(String(iso).length === 10 ? iso + 'T00:00:00Z' : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '';
 const inrTxt = n => '₹' + Number(n).toLocaleString('en-IN');
 function payLines(pay) {
-  return [['Receipt', pay.receipt], ['Date', fmtDate(pay.paidAt)], ['Plan', PLAN_NAMES[pay.plan]], ['Amount paid', inrTxt(pay.amount)],
+  return [['Receipt', pay.receipt], ['Date', fmtDate(pay.paidAt)], ['Plan', PLAN_NAMES[pay.plan] + (pay.auto ? ' (auto-debit)' : '')], ['Amount paid', inrTxt(pay.amount)],
     pay.plan === 'lifetime' ? ['Valid', 'Lifetime'] : pay.until && pay.plan !== 'updates' ? ['Active until', fmtDate(pay.until)] : null,
     pay.updatesUntil && (pay.plan === 'lifetime' || pay.plan === 'updates') ? ['Updates until', fmtDate(pay.updatesUntil)] : null,
     pay.mode === 'manual' ? (pay.paymentId ? ['Reference', pay.paymentId] : null) : ['Razorpay payment ID', pay.paymentId || '-'], pay.method ? ['Paid by', pay.method === 'netbanking' ? 'Netbanking' : pay.method.length <= 4 ? pay.method.toUpperCase() : pay.method[0].toUpperCase() + pay.method.slice(1)] : null].filter(Boolean);
@@ -404,7 +404,7 @@ function payVerify(r, b) {
   applyPayment(pay, { paymentId: str(b.razorpay_payment_id, 60), via: 'checkout' });
   return pay;
 }
-const payView = x => ({ id: x.id, plan: x.plan, planName: PLAN_NAMES[x.plan], amount: x.amount, status: x.status, receipt: x.receipt || '', paidAt: x.paidAt || null, createdAt: x.createdAt, paymentId: x.paymentId || '', orderId: x.orderId, method: x.method || '', mode: x.mode, until: x.until || null, updatesUntil: x.updatesUntil || null, emailed: !!x.emailed });
+const payView = x => ({ id: x.id, plan: x.plan, planName: PLAN_NAMES[x.plan] + (x.auto ? ' (auto-debit)' : ''), auto: !!x.auto, amount: x.amount, status: x.status, receipt: x.receipt || '', paidAt: x.paidAt || null, createdAt: x.createdAt, paymentId: x.paymentId || '', orderId: x.orderId, method: x.method || '', mode: x.mode, until: x.until || null, updatesUntil: x.updatesUntil || null, emailed: !!x.emailed });
 // Pay link for the Windows app: payment opens in the normal browser (no login there), signed and valid for 2 hours.
 const payToken = (r, plan) => sign(['pay', r.id, plan, Date.now() + 2 * 3600000].join('|'));
 function payTokenOf(t) {
@@ -480,7 +480,7 @@ function hqUsers() {
       source: ft ? { src: ft.src, ref: ft.ref, utm: ft.utm, city: ft.ct, device: ft.dv, page: ft.p, first: ft.f } : null }; }).sort((x, y) => y.createdAt - x.createdAt) };
 }
 function reminderDue(r) {
-  if (r.suspended || r.demo || !r.email) return null;
+  if (r.suspended || r.demo || !r.email || apOn(r)) return null; // auto-debit sends its own reminder before each debit
   const a = access(r);
   let until, stages, kind;
   if (a.plan === 'lifetime') { until = r.updatesUntil ? r.updatesUntil + 'T23:59:59Z' : null; stages = [7, 0]; kind = 'updates'; }
@@ -537,6 +537,164 @@ async function sendReminders() {
 }
 if (!HUB && !process.versions.electron && process.env.REMINDERS !== '0') { setTimeout(() => sendReminders().catch(() => {}), 60000).unref(); setInterval(() => sendReminders().catch(() => {}), 60 * 60000).unref(); }
 
+// ---------- Auto-debit for the Monthly plan (Razorpay Subscriptions: UPI AutoPay or card e-mandate) ----------
+// The owner turns it on once; Razorpay then takes the Monthly price every month. 6 months and Yearly stay one-time payments.
+// We email the owner AP_REMIND_DAYS days before every debit with a "turn this off" link. The owner (Settings), Veyra HQ, or that link can turn it off.
+// Works without webhooks too: every few hours we read the subscription and its paid invoices from Razorpay.
+const AP_LIVE = ['authenticated', 'active', 'pending', 'paused'];
+const AP_REMIND_DAYS = 3;
+const apOn = r => !!(r && r.autopay && AP_LIVE.includes(r.autopay.status));
+const secIso = s => s ? new Date(Number(s) * 1000).toISOString() : null;
+const apErr = (msg, status = 400) => Object.assign(new Error(msg), { status });
+function apView(r) {
+  const a = r.autopay; if (!a) return null;
+  return { on: apOn(r), status: a.status, amount: a.amount, chargeAt: apOn(r) ? a.chargeAt || null : null, startAt: a.startAt || null, paidCount: a.paidCount || 0, since: a.activatedAt || null, createdAt: a.createdAt, offAt: a.offAt || null, offBy: a.offBy || null, remindDays: AP_REMIND_DAYS, lastReminder: a.remindedAt || null, mode: a.mode || '' };
+}
+function apCheck(r) {
+  if (r.suspended) return 'This account is paused. Please email Veyra at ' + CONTACT_EMAIL + '.';
+  if (access(r).plan === 'lifetime') return 'You already have a lifetime license';
+  if (apOn(r)) return 'Auto-debit is already on';
+  if (!(Number(PLANS.monthly) > 0)) return 'The Monthly plan has no price yet';
+  return null;
+}
+async function apPlanId(cfg, amount) {
+  db.config.rzpPlans = db.config.rzpPlans || {};
+  const k = cfg.keyId + ':' + amount; if (db.config.rzpPlans[k]) return db.config.rzpPlans[k];
+  const pl = await rzp.call(cfg, 'POST', '/v1/plans', { period: 'monthly', interval: 1, item: { name: 'Veyra Dine In Monthly', amount: Math.round(amount * 100), currency: 'INR', description: 'Monthly plan with auto-debit' }, notes: { product: 'dinein' } });
+  db.config.rzpPlans[k] = pl.id; save(); return pl.id;
+}
+// Step 1: make the subscription. The first debit is when the trial or current plan ends (if that is more than a day away), otherwise right now.
+async function apStart(r) {
+  const cfg = rzpCfg(); if (!cfg) throw apErr('Online payment is not set up yet');
+  const why = apCheck(r); if (why) throw apErr(why);
+  const amount = Number(PLANS.monthly), a = access(r);
+  const until = a.active && a.until ? Date.parse(a.until) : 0;
+  const startAt = until > Date.now() + DAY ? Math.floor(until / 1000) : null;
+  const old = r.autopay;
+  if (old && old.status === 'created' && old.amount === amount && old.subId && Date.now() - Date.parse(old.createdAt) < 6 * 3600000 && (old.startAt || null) === secIso(startAt)) return apCheckout(r, cfg); // reuse an unfinished one
+  const planId = await apPlanId(cfg, amount);
+  const s = await rzp.call(cfg, 'POST', '/v1/subscriptions', Object.assign({ plan_id: planId, total_count: 120, quantity: 1, customer_notify: 1, notes: { restaurant: r.name.slice(0, 200), restaurant_id: r.id, slug: r.slug, product: 'dinein' } }, startAt ? { start_at: startAt } : {}));
+  r.autopay = { subId: s.id, status: s.status || 'created', amount, planId, startAt: secIso(startAt), chargeAt: secIso(s.charge_at) || secIso(startAt), paidCount: 0, applied: [], createdAt: now(), mode: cfg.mode, log: [{ at: now(), what: 'created' }].concat(old && old.log ? old.log : []).slice(0, 30) };
+  save();
+  return apCheckout(r, cfg);
+}
+const apCheckout = (r, cfg) => ({ keyId: cfg.keyId, subscriptionId: r.autopay.subId, mode: cfg.mode, amount: r.autopay.amount, startAt: r.autopay.startAt, name: 'Veyra Dine In', description: `Monthly plan, auto-debit ${inrTxt(r.autopay.amount)} a month for ${r.name}`, prefill: { name: r.ownerName || '', email: r.email || '', contact: (r.ownerPhone || '').replace(/[^\d+]/g, '') } });
+// Step 2: checkout finished. Signature = HMAC_SHA256(payment_id + "|" + subscription_id, key_secret)
+async function apVerify(r, b) {
+  const cfg = rzpCfg(); if (!cfg) throw apErr('Online payment is not set up');
+  const a = r.autopay; if (!a || a.subId !== b.razorpay_subscription_id) throw apErr('Auto-debit not found. Please try again.', 404);
+  if (!rzp.checkPayment(cfg, b.razorpay_payment_id, a.subId, b.razorpay_signature)) throw apErr('We could not confirm the auto-debit. If money was taken, it is applied automatically within a few minutes, or refunded.');
+  if (a.status === 'created') apStatus(r, 'authenticated');
+  try { await apSync(r); } catch (e) { console.log('[autopay] sync after checkout failed:', e.message); }
+  return r.autopay;
+}
+// Status change, with the emails that go with it
+function apStatus(r, st, by) {
+  const a = r.autopay; if (!a || !st || a.status === st) return;
+  const was = a.status; a.status = st; a.log = [{ at: now(), what: st, by: by || '' }].concat(a.log || []).slice(0, 30);
+  if ((st === 'authenticated' || st === 'active') && !a.activatedAt) { a.activatedAt = now(); apMail(r, 'on').catch(e => console.log('[autopay] mail failed:', e.message)); }
+  if (st === 'halted' && was !== 'halted') apMail(r, 'halted').catch(e => console.log('[autopay] mail failed:', e.message));
+  if (st === 'cancelled' && !a.offAt) { a.offAt = now(); a.offBy = by || 'razorpay'; }
+  save(); emit(r.id, 'plan', { restaurant: adminRestaurant(r) });
+}
+// One monthly debit went through: add a month to the plan (same as paying by hand), receipt + email as usual
+function apCharge(r, pe, nextChargeSec) {
+  const a = r.autopay, pid = str(pe.id, 60); if (!a || !pid) return false;
+  a.applied = a.applied || [];
+  if (a.applied.includes(pid) || (db.payments || []).some(x => x.paymentId === pid && x.status === 'paid')) return false;
+  const amount = Math.round(Number(pe.amount) || 0) / 100; if (!(amount > 0)) return false;
+  db.payments = db.payments || [];
+  const pay = { id: id(12), rid: r.id, name: r.name, plan: 'monthly', amount, orderId: str(pe.order_id, 60), subId: a.subId, auto: true, status: 'created', mode: a.mode || (rzpCfg() || {}).mode || 'live', createdAt: now() };
+  db.payments.push(pay);
+  a.applied = [pid].concat(a.applied).slice(0, 200);
+  applyPayment(pay, { paymentId: pid, method: str(pe.method, 20), via: 'autopay' });
+  const nx = nextChargeSec ? Number(nextChargeSec) * 1000 : 0;
+  if (nx && r.paidUntil && nx + DAY > Date.parse(r.paidUntil)) r.paidUntil = new Date(nx + DAY).toISOString(); // never ends before the next debit
+  a.lastChargeAt = now(); a.remindedFor = null; save();
+  return true;
+}
+// Read the subscription and its paid invoices from Razorpay (works even if webhooks are not set up)
+async function apSync(r) {
+  const cfg = rzpCfg(), a = r.autopay; if (!cfg || !a || !a.subId) return;
+  const s = await rzp.call(cfg, 'GET', '/v1/subscriptions/' + encodeURIComponent(a.subId));
+  a.lastSync = now();
+  if (s.charge_at) a.chargeAt = secIso(s.charge_at);
+  if ((Number(s.paid_count) || 0) > (a.applied || []).length) {
+    const inv = await rzp.call(cfg, 'GET', '/v1/invoices?subscription_id=' + encodeURIComponent(a.subId) + '&count=100');
+    for (const v of (inv.items || []).filter(x => x.status === 'paid' && x.payment_id).sort((x, y) => (x.paid_at || 0) - (y.paid_at || 0))) {
+      let pe = { id: v.payment_id, amount: v.amount_paid || v.amount, order_id: v.order_id, method: '' };
+      try { const pp = await rzp.call(cfg, 'GET', '/v1/payments/' + encodeURIComponent(v.payment_id)); if (pp.status === 'captured') pe = pp; else continue; } catch {}
+      apCharge(r, pe, s.charge_at);
+    }
+  }
+  a.paidCount = Number(s.paid_count) || a.paidCount || 0;
+  apStatus(r, s.status);
+  save();
+}
+// Turn auto-debit off (owner, HQ, or the link in the reminder email). The time already paid for stays.
+async function apOff(r, by) {
+  const a = r.autopay; if (!a || !a.subId) throw apErr('Auto-debit is not on', 404);
+  if (!['cancelled', 'completed', 'expired'].includes(a.status)) {
+    const cfg = rzpCfg(); if (!cfg) throw apErr('Online payment is not set up, so auto-debit cannot be changed here. Email ' + CONTACT_EMAIL + '.');
+    try { const s = await rzp.call(cfg, 'POST', '/v1/subscriptions/' + encodeURIComponent(a.subId) + '/cancel', { cancel_at_cycle_end: 0 }); a.status = s.status || 'cancelled'; }
+    catch (e) { let s = null; try { s = await rzp.call(cfg, 'GET', '/v1/subscriptions/' + encodeURIComponent(a.subId)); } catch {} if (!s || !['cancelled', 'completed', 'expired'].includes(s.status)) throw apErr('Razorpay did not turn it off: ' + e.message, e.status || 502); a.status = s.status; }
+  }
+  const wasOn = !a.offAt;
+  a.status = a.status === 'completed' || a.status === 'expired' ? a.status : 'cancelled';
+  if (wasOn) { a.offAt = now(); a.offBy = by; a.log = [{ at: now(), what: 'off', by }].concat(a.log || []).slice(0, 30); }
+  a.chargeAt = null; save(); emit(r.id, 'plan', { restaurant: adminRestaurant(r) });
+  if (wasOn && a.activatedAt) apMail(r, 'off').catch(e => console.log('[autopay] mail failed:', e.message));
+  console.log(`[autopay] ${r.name}: turned off by ${by}`);
+  return a;
+}
+const apOffLink = r => `${SITE_URL}/autopay/off?t=${encodeURIComponent(sign('apoff|' + r.id + '|' + r.autopay.subId))}`;
+function apOffToken(t) { const v = unsign(String(t || '')); if (!v) return null; const [k, rid, sub] = v.split('|'); const r = k === 'apoff' && db.restaurants.find(x => x.id === rid); return r ? { r, sub } : null; }
+// Emails: before each debit, when it is turned on, off, or stopped because debits failed
+async function apMail(r, kind) {
+  const cfg = smtpCfg(), a = r.autopay; if (!cfg || !r.email || !a) return false;
+  const admin = `${SITE_URL}/admin/${encodeURIComponent(r.slug)}`, amt = inrTxt(a.amount), when = a.chargeAt ? fmtDate(a.chargeAt) : '';
+  let subject, lead, off = false, extra = '';
+  if (kind === 'remind') { subject = `${amt} will be auto-debited on ${when}: Veyra Dine In`; lead = `This is a reminder that your Veyra Dine In Monthly plan for ${r.name} renews automatically. ${amt} will be debited on ${when} by the UPI AutoPay or card you set up. You don't need to do anything.`; off = true; }
+  else if (kind === 'on') { subject = 'Auto-debit is on: Veyra Dine In Monthly plan'; lead = `Auto-debit is now on for ${r.name}. ${amt} is debited every month${when ? `, next on ${when}` : ''}. We email you ${AP_REMIND_DAYS} days before every debit.`; off = true; }
+  else if (kind === 'off') { subject = 'Auto-debit is off: Veyra Dine In'; lead = `Auto-debit for ${r.name} is now off. No more money will be taken. Your plan stays active until ${r.paidUntil ? fmtDate(r.paidUntil) : r.trialEnds ? fmtDate(r.trialEnds) : 'the end of the time already paid for'}. To keep taking orders after that, pay from your admin or turn auto-debit on again.`; }
+  else if (kind === 'halted') { subject = 'Auto-debit failed: Veyra Dine In'; lead = `We could not take the monthly payment for ${r.name} after a few tries, so auto-debit has stopped. Please open your admin and pay, or turn auto-debit on again with another UPI app or card.`; }
+  else return false;
+  const offUrl = off ? apOffLink(r) : '';
+  const rows = [['Restaurant', r.name], ['Plan', 'Monthly, auto-debit'], ['Amount', amt + ' a month']].concat(kind === 'remind' || (kind === 'on' && when) ? [['Next debit', when]] : []);
+  if (off) extra = `If you want to turn this off, click here: ${offUrl}`;
+  const text = `Hi ${r.ownerName || r.name},\n\n${lead}\n\n${rows.map(([x, y]) => x + ': ' + y).join('\n')}\n\n${extra ? extra + '\n\n' : ''}Open your admin: ${admin}\n\nNo GST is charged. Questions? Write to ${CONTACT_EMAIL}.\n\nVeyra Creative & Digital Lab`;
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;color:#1f1a14"><h2 style="margin:0 0 10px">${escH(subject.replace(/: Veyra Dine In.*$/, '').replace(/^Auto-debit is (on|off).*/, m => m.split(':')[0]))}</h2><p>Hi ${escH(r.ownerName || r.name)},</p><p style="line-height:1.5">${escH(lead)}</p>
+<table style="border-collapse:collapse;width:100%;font-size:14px">${rows.map(([x, y], i) => `<tr><td style="padding:6px 0;color:#7a6f63;${i ? 'border-top:1px solid #eee' : ''}">${escH(x)}</td><td style="padding:6px 0;font-weight:bold;${i ? 'border-top:1px solid #eee' : ''}">${escH(y)}</td></tr>`).join('')}</table>
+<p style="margin:18px 0"><a href="${escH(admin)}" style="display:inline-block;background:#E4572E;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Open my admin</a></p>
+${off ? `<p style="background:#FBF6EE;border-radius:10px;padding:12px 14px;font-size:14px">If you want to turn this off, <a href="${escH(offUrl)}" style="color:#C2410C;font-weight:bold">click here</a>. You can also turn it off in your admin: Settings › Plan and license.</p>` : ''}
+<p style="color:#7a6f63;font-size:13px">No GST is charged. Questions? Write to ${escH(CONTACT_EMAIL)}.<br>Veyra Creative &amp; Digital Lab</p></div>`;
+  await mailer.send(cfg, { to: r.email, replyTo: CONTACT_EMAIL, subject, text, html });
+  a.mails = [{ at: now(), kind }].concat(a.mails || []).slice(0, 30); save();
+  return true;
+}
+// Hourly: refresh live subscriptions every 6 hours and send the reminder AP_REMIND_DAYS days before each debit
+let apBusy = false;
+async function apTick() {
+  if (apBusy || HUB || !rzpCfg()) return; apBusy = true;
+  try {
+    for (const r of db.restaurants) {
+      const a = r.autopay; if (!a || !a.subId || ['cancelled', 'completed', 'expired'].includes(a.status)) continue;
+      if (a.status === 'created' && Date.now() - Date.parse(a.createdAt) > 3 * DAY) continue; // never finished checkout
+      if (!a.lastSync || Date.now() - Date.parse(a.lastSync) > 6 * 3600000) { try { await apSync(r); } catch (e) { console.log('[autopay] sync failed for', r.name, e.message); } }
+      if (!apOn(r) || !a.chargeAt || r.suspended) continue;
+      const left = Date.parse(a.chargeAt) - Date.now();
+      if (left > 0 && left <= AP_REMIND_DAYS * DAY && a.remindedFor !== a.chargeAt) {
+        try { if (await apMail(r, 'remind')) { a.remindedFor = a.chargeAt; a.remindedAt = now(); save(); console.log(`[autopay] reminder sent to ${r.name} for ${a.chargeAt}`); } } catch (e) { console.log('[autopay] reminder failed for', r.name, e.message); }
+      }
+    }
+  } finally { apBusy = false; }
+}
+if (!HUB && !process.versions.electron && process.env.REMINDERS !== '0') { const ms = Number(process.env.AP_TICK_MS) || 0; setTimeout(() => apTick().catch(() => {}), ms || 90000).unref(); setInterval(() => apTick().catch(() => {}), ms || 60 * 60000).unref(); }
+function apPage(title, body) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escH(title)} · Veyra Dine In</title>
+<style>body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#FBF6EE;color:#1f1a14;margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;box-sizing:border-box}.c{width:100%;max-width:460px;background:#fff;border-radius:22px;padding:32px 28px;box-shadow:0 20px 60px rgba(60,40,20,.12);box-sizing:border-box}.b{font-weight:800;margin-bottom:20px;display:flex;gap:10px;align-items:center}.b i{width:32px;height:32px;border-radius:10px;background:#E4572E;color:#fff;display:grid;place-items:center;font-style:normal}h1{font-size:24px;margin:0 0 8px}p{color:#4B443C;margin:0 0 18px}.box{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;background:#FBF6EE;border-radius:14px;padding:14px 16px;margin-bottom:20px;font-size:15px}.box span{color:#8A8580}.box b{word-break:break-word}button,.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;border-radius:14px;background:#E4572E;color:#fff;font:inherit;font-weight:800;cursor:pointer;text-decoration:none;box-sizing:border-box}.btn.l{background:#fff;color:#1f1a14;border:1.5px solid #E7E5E1;margin-top:10px}small{display:block;color:#8A8580;margin-top:14px;text-align:center;font-size:13.5px}</style></head><body><div class="c"><div class="b"><i>V</i> Veyra Dine In</div>${body}</div></body></html>`;
+}
+
 // Lifetime keys include 1 year of updates (payload.u, or 1 year from the issue date for older keys). Yearly plans get updates while paid.
 function updatesUntilOf(pl) {
   if (!pl) return null;
@@ -545,7 +703,7 @@ function updatesUntilOf(pl) {
   const d = new Date((pl.iat || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10);
 }
 const BILL_DEFAULT = { width: '80', gstin: '', fssai: '', footer: 'Thank you! Please visit again.', autoKot: false, showUpi: true };
-function adminRestaurant(r) { return { ...publicRestaurant(r), listed: r.listed === true, platforms: platformsOf(r), hasWaiterPin: !!r.waiterPin, upiId: r.upiId || '', upiName: r.upiName || '', email: r.email || '', ownerName: r.ownerName || '', access: access(r), license: r.licenseKey ? { code: r.licenseCode || null, key: r.licenseKey, to: r.licensedTo || '', at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.licenseKey && verifyKey(r.licenseKey).ok ? updatesUntilOf(verifyKey(r.licenseKey).payload) : null) } : r.paidVia === 'razorpay' && r.plan !== 'trial' ? { code: null, key: '', online: true, to: r.name, at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.plan === 'lifetime' ? null : r.paidUntil ? r.paidUntil.slice(0, 10) : null) } : null, bill: Object.assign({}, BILL_DEFAULT, r.bill || {}), service: Object.assign({ autoAccept: false, payFirst: false }, r.service || {}), loyaltyCfg: Object.assign({}, LOYALTY_DEFAULT, r.loyalty || {}), wifiCfg: Object.assign({ on: false, ssid: '', pass: '' }, r.wifi || {}), gamesCfg: Object.assign({}, GAMES_DEFAULT, r.games || {}), displayCfg: displayCfg(r), kitchenCfg: kitchenCfg(r) }; }
+function adminRestaurant(r) { return { ...publicRestaurant(r), listed: r.listed === true, platforms: platformsOf(r), hasWaiterPin: !!r.waiterPin, upiId: r.upiId || '', upiName: r.upiName || '', email: r.email || '', ownerName: r.ownerName || '', access: access(r), license: r.licenseKey ? { code: r.licenseCode || null, key: r.licenseKey, to: r.licensedTo || '', at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.licenseKey && verifyKey(r.licenseKey).ok ? updatesUntilOf(verifyKey(r.licenseKey).payload) : null) } : r.paidVia === 'razorpay' && r.plan !== 'trial' ? { code: null, key: '', online: true, to: r.name, at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.plan === 'lifetime' ? null : r.paidUntil ? r.paidUntil.slice(0, 10) : null) } : null, bill: Object.assign({}, BILL_DEFAULT, r.bill || {}), service: Object.assign({ autoAccept: false, payFirst: false }, r.service || {}), loyaltyCfg: Object.assign({}, LOYALTY_DEFAULT, r.loyalty || {}), wifiCfg: Object.assign({ on: false, ssid: '', pass: '' }, r.wifi || {}), gamesCfg: Object.assign({}, GAMES_DEFAULT, r.games || {}), displayCfg: displayCfg(r), kitchenCfg: kitchenCfg(r), autopay: apView(r) }; }
 function newRestaurant({ name, slug, password, email, ownerName, phone, plan = 'trial' }) {
   let s = slugify(slug || name), n = 2;
   while (db.restaurants.some(r => r.slug === s)) s = slugify(slug || name) + '-' + n++;
@@ -1135,6 +1293,17 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   if (m === 'GET' && p === '/platform') return serveFile(res, path.join(PUBLIC_DIR, 'platform.html'));
   if (m === 'GET' && p === '/print-qr') return serveFile(res, path.join(PUBLIC_DIR, 'print-qr.html'));
   if (m === 'GET' && p === '/pay') return serveFile(res, path.join(PUBLIC_DIR, 'pay.html'));
+  if ((m === 'GET' || m === 'POST') && p === '/autopay/off') { // "If you want to turn this off, click here" in the auto-debit emails. GET only asks; the button POSTs (so mail scanners can't turn it off).
+    const html = (t, b) => send(res, 200, apPage(t, b), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    const tk = url.searchParams.get('t') || '', T = apOffToken(tk);
+    if (!T) return html('Link not valid', '<h1>This link is not valid</h1><p>Open your Veyra Dine In admin and go to Settings › Plan and license to turn auto-debit off, or email ' + CONTACT_EMAIL + '.</p>');
+    const { r } = T, a = r.autopay, admin = `${SITE_URL}/admin/${encodeURIComponent(r.slug)}`;
+    const box = `<div class="box"><span>Restaurant</span><b>${escH(r.name)}</b><span>Auto-debit</span><b>${a ? inrTxt(a.amount) + ' a month' : '-'}</b>${a && apOn(r) && a.chargeAt ? `<span>Next debit</span><b>${escH(fmtDate(a.chargeAt))}</b>` : ''}</div>`;
+    if (!a || a.subId !== T.sub || !apOn(r)) return html('Auto-debit is off', `<h1>Auto-debit is already off</h1><p>No more money will be taken for ${escH(r.name)}.</p>${box}<a class="btn" href="${escH(admin)}">Open my admin</a>`);
+    if (m === 'GET') return html('Turn off auto-debit', `<h1>Turn off auto-debit?</h1><p>No more money will be taken. Your plan stays active until ${escH(fmtDate(r.paidUntil || r.trialEnds))}. After that, you can pay from your admin when you want.</p>${box}<form method="post" action="/autopay/off?t=${encodeURIComponent(tk)}"><button>Turn off auto-debit</button></form><a class="btn l" href="${escH(admin)}">Keep it on</a>`);
+    try { await apOff(r, 'email link'); } catch (e) { return html('Could not turn off', `<h1>We could not turn it off</h1><p>${escH(e.message)}</p><p>Please try again in a minute, or email ${CONTACT_EMAIL} and we will do it for you.</p>`); }
+    return html('Auto-debit is off', `<h1>Auto-debit is off</h1><p>Done. No more money will be taken for ${escH(r.name)}. Your plan stays active until ${escH(fmtDate(r.paidUntil || r.trialEnds))}. We sent you an email to confirm.</p><a class="btn" href="${escH(admin)}">Open my admin</a>`);
+  }
   if (m === 'GET' && /^\/receipt\/[A-Za-z0-9]+$/.test(p)) { // plan payment receipt: for the restaurant's admin, the platform, or the pay page (signed link)
     const pay = (db.payments || []).find(x => x.id === p.slice(9) && x.status === 'paid');
     const me = adminOf(req), r = pay && db.restaurants.find(x => x.id === pay.rid);
@@ -1151,6 +1320,17 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     const raw = Buffer.concat(chunks), cfg = rzpCfg();
     if (!cfg || !rzp.checkWebhook(cfg.webhookSecret, raw, req.headers['x-razorpay-signature'])) return fail(res, 400, 'Bad signature');
     let ev = {}; try { ev = JSON.parse(raw.toString('utf8')); } catch {}
+    if (/^subscription\./.test(ev.event || '')) { // monthly auto-debit
+      const se = ev.payload && ev.payload.subscription && ev.payload.subscription.entity, pe2 = ev.payload && ev.payload.payment && ev.payload.payment.entity;
+      const r = se && db.restaurants.find(x => x.autopay && x.autopay.subId === se.id);
+      if (r) {
+        if (se.charge_at) r.autopay.chargeAt = secIso(se.charge_at);
+        if (ev.event === 'subscription.charged' && pe2 && pe2.status === 'captured') apCharge(r, pe2, se.charge_at);
+        if (se.paid_count != null) r.autopay.paidCount = Number(se.paid_count) || 0;
+        apStatus(r, se.status); save();
+      }
+      return send(res, 200, { ok: true });
+    }
     const pe = ev.payload && ev.payload.payment && ev.payload.payment.entity, oe = ev.payload && ev.payload.order && ev.payload.order.entity;
     const orderId = (oe && oe.id) || (pe && pe.order_id);
     const pay = orderId && (db.payments || []).find(x => x.orderId === orderId);
@@ -1178,6 +1358,11 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   if (m === 'POST' && (p === '/api/pay/info' || p === '/api/pay/order' || p === '/api/pay/verify')) { // pay page opened from the Windows app (signed link, no login)
     const t = payTokenOf(body.t); if (!t) return fail(res, 401, 'This payment link has expired. Go back to the app and tap Buy again.');
     const { r, plan } = t;
+    if (plan === 'autopay') try { // monthly auto-debit, set up in the browser
+      if (p === '/api/pay/info') { const a = access(r), until = a.active && a.until && Date.parse(a.until) > Date.now() + DAY ? a.until : null; return send(res, 200, { autopay: true, restaurant: r.name, plan, planName: 'Monthly plan with auto-debit', amount: PLANS.monthly, firstDebit: until, on: !!rzpCfg(), why: apCheck(r), access: a }); }
+      if (p === '/api/pay/order') return send(res, 200, await apStart(r));
+      const ap = await apVerify(r, body); return send(res, 200, { ok: true, autopay: apView(r), access: access(r), ap: !!ap });
+    } catch (e) { return fail(res, e.status || 400, e.message); }
     try {
       if (p === '/api/pay/info') { const a = access(r); return send(res, 200, { restaurant: r.name, plan, planName: PLAN_NAMES[plan], amount: PLANS[plan], on: !!rzpCfg(), why: payCheck(r, plan), access: a }); }
       if (p === '/api/pay/order') return send(res, 200, await payOrder(r, plan, req));
@@ -1627,7 +1812,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     catch (e) { if (e.status === 404) failCount(tk); return fail(res, e.status || 400, e.message); }
   }
   // ---- Veyra HQ only: every request is signed with Veyra's private license key ----
-  if (m === 'POST' && (p.startsWith('/api/licenses/') || p.startsWith('/api/hq/')) && ['/api/licenses/status', '/api/licenses/reset', '/api/licenses/revoke', '/api/licenses/unrevoke', '/api/hq/overview', '/api/hq/restaurant', '/api/hq/payment', '/api/hq/lead', '/api/hq/site', '/api/hq/site/save', '/api/hq/site/preview', '/api/hq/site/media', '/api/hq/analytics', '/api/hq/users', '/api/hq/seo', '/api/hq/seo-run', '/api/hq/license-email'].includes(p)) {
+  if (m === 'POST' && (p.startsWith('/api/licenses/') || p.startsWith('/api/hq/')) && ['/api/licenses/status', '/api/licenses/reset', '/api/licenses/revoke', '/api/licenses/unrevoke', '/api/hq/overview', '/api/hq/restaurant', '/api/hq/payment', '/api/hq/lead', '/api/hq/site', '/api/hq/site/save', '/api/hq/site/preview', '/api/hq/site/media', '/api/hq/analytics', '/api/hq/users', '/api/hq/seo', '/api/hq/seo-run', '/api/hq/license-email', '/api/hq/autopay'].includes(p)) {
     const ts = Number(body.ts), raw = String(body.code || '');
     const { code: _c, ts: _t, sig: _s, ...rest } = body;
     const bh = crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex');
@@ -1694,6 +1879,11 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       applyPayment(pay, { paymentId: str(body.reference, 80), method, via: 'hq' });
       return send(res, 200, { ok: true, payment: { ...payView(pay), rid: r.id, restaurant: r.name }, access: access(r), emailed: !!(smtpCfg() && r.email), receiptUrl: baseUrl(req) + '/receipt/' + pay.id + '?t=' + encodeURIComponent(sign('rcpt|' + pay.id)) });
     }
+    if (p === '/api/hq/autopay') { // Veyra HQ: turn a restaurant's monthly auto-debit off, or refresh it from Razorpay (code = restaurant id)
+      const r = db.restaurants.find(x => x.id === raw); if (!r) return fail(res, 404, 'Restaurant not found');
+      try { if (body.off) await apOff(r, 'Veyra HQ'); else await apSync(r); } catch (e) { return fail(res, e.status && e.status < 500 ? e.status : 502, e.message); }
+      return send(res, 200, { ok: true, autopay: apView(r), access: access(r) });
+    }
     if (p === '/api/hq/restaurant') {
       const r = db.restaurants.find(x => x.id === raw); if (!r) return fail(res, 404, 'Restaurant not found');
       if (Number(body.extendTrialDays) > 0) { const base = Math.max(Date.now(), Date.parse(r.trialEnds || 0) || 0); if (r.plan !== 'lifetime' && !TERM_PLANS.includes(r.plan)) { r.plan = 'trial'; r.trialEnds = new Date(base + Number(body.extendTrialDays) * DAY).toISOString(); } }
@@ -1704,7 +1894,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     // overview: restaurants on the online server, activations and installer downloads
     const lastOrder = {}, orders = {};
     for (const o of db.orders) { orders[o.restaurantId] = (orders[o.restaurantId] || 0) + 1; if (!lastOrder[o.restaurantId] || o.createdAt > lastOrder[o.restaurantId]) lastOrder[o.restaurantId] = o.createdAt; }
-    const restaurants = db.restaurants.map(r => ({ id: r.id, slug: r.slug, name: r.name, ownerName: r.ownerName || '', phone: r.ownerPhone || r.phone || '', email: r.email || '', createdAt: r.createdAt, access: access(r), suspended: !!r.suspended, licenseCode: r.licenseCode || null, licensedTo: r.licensedTo || '', updatesUntil: r.updatesUntil || null, google: !!r.google, items: db.items.filter(i => i.restaurantId === r.id).length, tables: db.tables.filter(t => t.restaurantId === r.id).length, orders: orders[r.id] || 0, lastOrderAt: lastOrder[r.id] || null, hqNote: r.hqNote || '', lastReminder: (r.reminders || [])[0] || null, kitchenOnline: kitchenOnline(r), seenAt: adminSeen.get(r.id) ? new Date(adminSeen.get(r.id)).toISOString() : null, waiterPin: !!r.waiterPin, wifiBackupAt: r.hubAt || null, loyalty: !!(r.loyalty && r.loyalty.on), games: !!(r.games && r.games.on), guestWifi: !!(r.wifi && r.wifi.on) }));
+    const restaurants = db.restaurants.map(r => ({ id: r.id, slug: r.slug, name: r.name, ownerName: r.ownerName || '', phone: r.ownerPhone || r.phone || '', email: r.email || '', createdAt: r.createdAt, access: access(r), suspended: !!r.suspended, licenseCode: r.licenseCode || null, licensedTo: r.licensedTo || '', updatesUntil: r.updatesUntil || null, google: !!r.google, items: db.items.filter(i => i.restaurantId === r.id).length, tables: db.tables.filter(t => t.restaurantId === r.id).length, orders: orders[r.id] || 0, lastOrderAt: lastOrder[r.id] || null, hqNote: r.hqNote || '', lastReminder: (r.reminders || [])[0] || null, kitchenOnline: kitchenOnline(r), seenAt: adminSeen.get(r.id) ? new Date(adminSeen.get(r.id)).toISOString() : null, waiterPin: !!r.waiterPin, wifiBackupAt: r.hubAt || null, loyalty: !!(r.loyalty && r.loyalty.on), games: !!(r.games && r.games.on), guestWifi: !!(r.wifi && r.wifi.on), autopay: apView(r) }));
     const codes = {}; for (const [c, x] of Object.entries(db.licenseCodes)) codes[c] = codeView(c, x);
     const A = db.analytics || {}, analytics = {}; for (const k of Object.keys(A).sort().slice(-120)) analytics[k] = A[k];
     let appVersion = null; try { appVersion = (/^version:\s*(\S+)/m.exec(fs.readFileSync(path.join(DL_DIR, 'latest.yml'), 'utf8')) || [])[1] || null; } catch {}
@@ -1797,9 +1987,14 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (m === 'POST' && p === '/api/admin/pay/verify') { try { payVerify(r, body); return send(res, 200, { ok: true, restaurant: adminRestaurant(r), payment: payView((db.payments || []).find(x => x.orderId === body.razorpay_order_id)) }); } catch (e) { return fail(res, e.status || 400, e.message); } }
     if (m === 'POST' && p === '/api/admin/pay/link') { // Windows app: open the payment in the normal browser
       if (!rzpCfg()) return fail(res, 400, 'Online payment is not set up yet');
-      const why = payCheck(r, str(body.plan, 20)); if (why) return fail(res, 400, why);
+      const why = body.plan === 'autopay' ? apCheck(r) : payCheck(r, str(body.plan, 20)); if (why) return fail(res, 400, why);
       return send(res, 200, { url: baseUrl(req) + '/pay?t=' + encodeURIComponent(payToken(r, str(body.plan, 20))) });
     }
+    // ---- monthly auto-debit ----
+    if (m === 'POST' && p === '/api/admin/autopay/start') { try { return send(res, 200, await apStart(r)); } catch (e) { return fail(res, e.status || 400, e.message); } }
+    if (m === 'POST' && p === '/api/admin/autopay/verify') { try { await apVerify(r, body); return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); } catch (e) { return fail(res, e.status || 400, e.message); } }
+    if (m === 'POST' && p === '/api/admin/autopay/off') { try { await apOff(r, 'owner'); return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); } catch (e) { return fail(res, e.status || 400, e.message); } }
+    if (m === 'POST' && p === '/api/admin/autopay/refresh') { try { await apSync(r); } catch {} return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); }
     if (m === 'GET' && p === '/api/admin/pay/history') return send(res, 200, (db.payments || []).filter(x => x.rid === r.id && x.status === 'paid').sort((a, b) => b.paidAt.localeCompare(a.paidAt)).map(payView));
     if (m === 'POST' && p === '/api/admin/ping') return send(res, 200, { ok: true });
     if (m === 'GET' && p === '/api/admin/stream') return openStream(req, res, streams, r.id);

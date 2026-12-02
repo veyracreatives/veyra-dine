@@ -325,10 +325,87 @@
     finally { if (btn) setTimeout(() => { btn.disabled = false; }, 1500); }
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-pay]'); if (b) { e.preventDefault(); const o = b.closest('.overlay'); if (o) o.remove(); startPay(b.dataset.pay, b); } });
+  // ---------- monthly auto-debit (UPI AutoPay or card) ----------
+  const apOn = () => !!(S.me && S.me.restaurant && S.me.restaurant.autopay && S.me.restaurant.autopay.on);
+  // when the first debit will be: when the trial or current plan ends (if more than a day away), else today
+  const apFirst = () => { const a = S.me.restaurant.access || {}; return a.active && a.until && Date.parse(a.until) > Date.now() + 864e5 ? a.until : null; };
+  async function startAutopay(btn) {
+    if (!payOn()) return;
+    const first = apFirst(), P = S.me.plans;
+    const ok = await new Promise(res => {
+      const o = modal(`<div class="sheet-head"><h3>Turn on auto-debit</h3><button class="icon-btn" data-close>${icon('x', 20)}</button></div><div class="sheet-body">
+        <p class="muted" style="margin:0 0 14px">Pay the Monthly plan automatically with UPI AutoPay or a card. You approve it once in your UPI app or bank.</p>
+        <div class="lic-box" style="margin:0 0 14px"><span>Amount</span><b>${inr(P.monthly)} every month</b><span>First debit</span><b>${first ? fmtD(first) + (S.me.restaurant.access.plan === 'trial' ? ' (when your trial ends)' : ' (when your current plan ends)') : 'Today'}</b><span>Reminder</span><b>Email ${(S.me.restaurant.autopay && S.me.restaurant.autopay.remindDays) || 3} days before every debit</b><span>Turn off</span><b>Any time, here or from the email</b></div>
+        ${first ? `<p class="muted" style="margin:0 0 14px;font-size:14px">Razorpay may take a small check amount now to confirm the mandate. It is refunded at once.</p>` : ''}
+        <p class="pay-note" style="margin:0 0 16px">${icon('check', 16)}<span>No GST. 6 months and Yearly plans stay one-time payments. By setting it up you agree to the <a href="/terms#auto-debit" target="_blank">auto-debit terms</a>.</span></p>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-close>Cancel</button><button class="btn btn-primary" id="apGo">${icon('refresh', 16)} Set up auto-debit</button></div></div>`);
+      o.querySelector('#apGo').onclick = () => { o.close(); res(true); };
+      o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-close]')) res(false); });
+    });
+    if (!ok) return;
+    if (btn) btn.disabled = true;
+    try {
+      if (window.vdDesktop) { // the Windows app sets it up in the normal browser
+        const { url } = await api('/api/admin/pay/link', { method: 'POST', body: { plan: 'autopay' } });
+        window.open(url, '_blank');
+        if (payWait) payWait.close();
+        payWait = modal(`<div class="sheet-head"><h3>Finish in your browser</h3><button class="icon-btn" data-close>${icon('x', 20)}</button></div><div class="sheet-body">
+          <p class="muted" style="margin:0 0 18px">We opened Razorpay in your web browser to set up auto-debit of ${inr(P.monthly)} a month. This screen updates by itself when it's done.</p>
+          <div class="pay-wait"><span class="spin"></span> Waiting…</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn" id="pwOpen">Open the page again</button><button class="btn" data-close>Close</button></div></div>`);
+        payWait.querySelector('#pwOpen').onclick = () => window.open(url, '_blank');
+        const box = payWait, tick = setInterval(async () => {
+          if (!document.body.contains(box)) return clearInterval(tick);
+          try { const me = await api('/api/admin/me'); if (me.restaurant.autopay && me.restaurant.autopay.on) { clearInterval(tick); S.me = me; box.close(); payWait = null; toast(`${icon('check', 18)} Auto-debit is on`, 'ok'); renderShell(); } } catch {}
+        }, 5000);
+        return;
+      }
+      const [o] = await Promise.all([api('/api/admin/autopay/start', { method: 'POST' }), loadRazorpay()]);
+      const rz = new window.Razorpay({
+        key: o.keyId, subscription_id: o.subscriptionId, name: o.name, description: o.description, prefill: o.prefill, theme: { color: '#E4572E' },
+        handler: async resp => {
+          try { const r = await api('/api/admin/autopay/verify', { method: 'POST', body: resp }); S.me.restaurant = r.restaurant; toast(`${icon('check', 18)} Auto-debit is on. We'll email you before every debit.`, 'ok'); if (S.me.restaurant.access && S.me.restaurant.access.active) renderShell(); else boot(); }
+          catch (err) { toast(esc(err.message), 'error'); }
+        },
+        modal: { ondismiss: () => { if (btn) btn.disabled = false; } },
+      });
+      rz.on('payment.failed', resp => toast(esc((resp.error && resp.error.description) || 'Auto-debit was not set up. No money was taken. Please try again.'), 'error'));
+      rz.open();
+      if (o.mode === 'test') toast('Test mode: no real money is taken.');
+    } catch (err) { toast(esc(err.message), 'error'); }
+    finally { if (btn) setTimeout(() => { btn.disabled = false; }, 1500); }
+  }
+  function autopayOff() {
+    const ap = S.me.restaurant.autopay || {}, a = S.me.restaurant.access || {};
+    const o = modal(`<div class="sheet-head"><h3>Turn off auto-debit?</h3><button class="icon-btn" data-close>${icon('x', 20)}</button></div><div class="sheet-body">
+      <p class="muted" style="margin:0 0 16px">No more money will be taken. ${a.until ? `Your plan stays active until <b>${fmtD(a.until)}</b>.` : ''} After that, you can pay from here when you want, or turn auto-debit on again.</p>
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-close>Keep it on</button><button class="btn btn-danger" id="apOffGo">Turn off auto-debit</button></div></div>`);
+    o.querySelector('#apOffGo').onclick = async e => {
+      e.currentTarget.disabled = true;
+      try { const r = await api('/api/admin/autopay/off', { method: 'POST' }); S.me.restaurant = r.restaurant; o.close(); toast(`${icon('check', 18)} Auto-debit is off. No more money will be taken.`, 'ok'); renderTab(); }
+      catch (err) { toast(esc(err.message), 'error'); e.currentTarget.disabled = false; }
+    };
+  }
+  // the box in Settings › Plan and license
+  function autopayBox() {
+    const r = S.me.restaurant, ap = r.autopay, a = r.access || {};
+    if (!payOn() || a.plan === 'lifetime' || a.plan === 'suspended') return '';
+    if (ap && ap.on) return `<div class="ap-box on"><div class="ap-h">${icon('refresh', 18)}<b>Auto-debit is on</b><span class="ap-pill">On</span></div>
+      <p>${inr(ap.amount)} is taken every month by UPI AutoPay or card.${ap.chargeAt ? ` Next debit: <b>${fmtD(ap.chargeAt)}</b>.` : ap.status === 'authenticated' && apFirst() ? ` First debit: <b>${fmtD(apFirst())}</b>.` : ''} We email you ${ap.remindDays || 3} days before every debit.</p>
+      ${ap.status === 'pending' ? `<p class="ap-warn">The last debit did not go through. Razorpay will try again in the next few days.</p>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm" id="apOff">Turn off auto-debit</button></div></div>`;
+    const halted = ap && ap.status === 'halted';
+    return `<div class="ap-box"><div class="ap-h">${icon('refresh', 18)}<b>Auto-debit for the Monthly plan</b><span class="ap-pill off">Off</span></div>
+      ${halted ? `<p class="ap-warn">Auto-debit stopped because the monthly payment failed a few times. Turn it on again with another UPI app or card, or pay below.</p>` : ''}
+      <p>Pay ${inr(S.me.plans.monthly)} every month automatically by UPI AutoPay or card, so orders never stop. We email you before every debit, and you can turn it off any time.${ap && ap.offAt && !halted ? ` <span class="muted">Turned off on ${fmtD(ap.offAt)}${ap.offBy === 'Veyra HQ' ? ' by Veyra' : ''}.</span>` : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sm btn-primary" data-autopay>${icon('refresh', 16)} Turn on auto-debit</button></div></div>`;
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-autopay]'); if (b) { e.preventDefault(); const o = b.closest('.overlay'); if (o) o.remove(); startAutopay(b); } });
   // A paid plan is 'ending soon' 7 days before a monthly plan ends, 30 days before a yearly one. A trial always shows the bar.
-  const endingSoon = a => a.plan === 'trial' || (a.plan === 'monthly' && a.daysLeft <= 7) || ((a.plan === 'yearly' || a.plan === 'halfyearly') && a.daysLeft <= 30);
+  const endingSoon = a => (a.plan === 'trial' && !apOn()) || (a.plan === 'monthly' && a.daysLeft <= 7) || ((a.plan === 'yearly' || a.plan === 'halfyearly') && a.daysLeft <= 30);
   function trialBar() {
     const a = S.me.restaurant.access;
+    if (a && a.plan === 'trial' && apOn()) { const ap = S.me.restaurant.autopay; return `<div class="trial-bar">${icon('clock', 18)} Free trial <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left</span> Auto-debit is on${ap.chargeAt || a.until ? `: the first ${inr(ap.amount)} is taken on ${fmtD(ap.chargeAt || a.until)}` : ''}.</div>`; }
     if (!a || a.plan === 'lifetime' || !endingSoon(a)) return '';
     const label = a.plan === 'trial' ? `Free trial <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left</span> Everything you set up stays when you buy.` : `Your ${a.plan === 'monthly' ? 'monthly' : a.plan === 'halfyearly' ? '6-month' : 'yearly'} plan ends in <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}</span>`;
     return payOn() ? `<div class="trial-bar">${icon('clock', 18)} ${label}<button class="btn btn-sm btn-primary" data-license>${a.plan === 'trial' ? 'Buy a plan' : 'Renew now'}</button></div>`
@@ -348,7 +425,7 @@
     const P = S.me.plans;
     const card = (plan, best, sub) => payOn() ? `<button type="button" class="buy${best ? ' best' : ''}" data-pay="${plan}"><b>${PLAN_LABEL[plan]}</b><div class="pr">${inr(P[plan])}</div><small>${sub}</small><span class="buy-go">Pay ${inr(P[plan])}</span></button>`
       : `<a class="buy${best ? ' best' : ''}" href="${esc(buyLink(plan))}" target="_blank"><b>${PLAN_LABEL[plan]}</b><div class="pr">${inr(P[plan])}</div><small>${sub}</small></a>`;
-    return `<div class="buy-row">${card('yearly', true, 'per year. Best value')}${card('halfyearly', false, 'for 6 months')}${card('monthly', false, 'per month')}</div>`;
+    return `<div class="buy-row">${card('yearly', true, 'per year. Best value')}${card('halfyearly', false, 'for 6 months')}${card('monthly', false, 'per month')}</div>${payOn() && !apOn() ? `<button type="button" class="ap-cta" data-autopay>${icon('refresh', 18)}<span><b>Or pay ${inr(P.monthly)} every month automatically</b><small>UPI AutoPay or card. Email before every debit. Turn off any time.</small></span></button>` : ''}`;
   }
   const payNote = () => `<p class="pay-note">${icon('check', 16)}<span>Pay by UPI, card or netbanking. Your plan starts the moment you pay, with no key to enter. No GST.${S.me.pay && S.me.pay.mode === 'test' ? ' <b>(Test mode: no real money is taken.)</b>' : ''}</span></p>`;
   function buyOptions() {
@@ -1289,6 +1366,7 @@
         ${a.plan === 'lifetime' && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<p class="muted" style="margin:0">${lic.updatesUntil < new Date().toISOString().slice(0, 10) ? 'Your app keeps working as it is.' : 'Your year of updates ends soon. Your app keeps working after that.'} To keep getting new features, renew updates for one more year${payOn() ? ` for ${inr(S.me.plans.updates)}.` : ` by emailing <a href="mailto:marketing@veyracreatives.com?subject=${encodeURIComponent('Renew Veyra Dine In updates for ' + r.name)}">marketing@veyracreatives.com</a> and enter the new key above.`}</p>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap">${a.plan === 'lifetime' ? `${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}${payOn() && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<button class="btn btn-primary" data-pay="updates">Renew updates ${inr(S.me.plans.updates)}</button>` : ''}` : `${buyBtn('yearly', 'btn btn-primary', (a.plan === 'yearly' ? 'Renew yearly ' : 'Buy yearly ') + inr(S.me.plans.yearly))}${buyBtn('halfyearly', 'btn', (a.plan === 'halfyearly' ? 'Renew 6 months ' : 'Buy 6 months ') + inr(S.me.plans.halfyearly))}${buyBtn('monthly', 'btn', (a.plan === 'monthly' ? 'Renew monthly ' : 'Buy monthly ') + inr(S.me.plans.monthly))}${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}`}<a class="btn" href="https://dinein.veyracreatives.com/download/Veyra-Dine-In-Setup.exe">${icon('download', 18)} Download Windows app</a></div>
         ${payOn() && a.plan !== 'lifetime' ? payNote() : ''}
+        ${autopayBox()}
         <div id="payHist"></div>
       </div></div>
       <div class="panel" id="phonePanel"></div>
@@ -1444,6 +1522,7 @@
     }).catch(() => {});
     const ck = document.getElementById('cpyKey'); if (ck) ck.onclick = async () => { const k = lic.code || lic.key; try { await navigator.clipboard.writeText(k); toast('License key copied'); } catch { prompt('Your license key', k); } };
     c.querySelectorAll('[data-license]').forEach(b => b.onclick = licenseModal);
+    const apb = document.getElementById('apOff'); if (apb) apb.onclick = autopayOff;
     document.getElementById('ideaF').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); try { await api('/api/requests', { method: 'POST', body: { type: f.get('type'), message: f.get('message') } }); e.target.reset(); toast(`${icon('check', 18)} Sent. Thank you!`, 'ok'); } catch (err) { toast(esc(err.message), 'error'); } };
     document.getElementById('cpy').onclick = async () => { try { await navigator.clipboard.writeText(menuUrl); toast('Link copied'); } catch { prompt('Copy this link', menuUrl); } };
     document.getElementById('toHist').onclick = () => go('history');

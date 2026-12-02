@@ -119,3 +119,16 @@ html, body { overflow-x: hidden; }
 @keyframes updIn { from { opacity: 0; } }
 @media (max-width: 860px) { .upd-bar { padding: 10px 16px; } }
 .auth-lang { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+/* monthly auto-debit */
+.ap-box { border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 10px; }
+.ap-box.on { border-color: color-mix(in srgb, var(--green) 35%, #fff); background: var(--green-soft); }
+.ap-box p { margin: 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
+.ap-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ap-h svg { color: var(--brand); flex: none; } .ap-box.on .ap-h svg { color: var(--green); }
+.ap-pill { margin-left: auto; font-size: 12px; font-weight: 800; border-radius: 99px; padding: 2px 10px; background: var(--green); color: #fff; }
+.ap-pill.off { background: var(--line-2); color: var(--ink-2); }
+.ap-warn { background: var(--amber-soft); color: var(--amber) !important; border-radius: 10px; padding: 8px 12px; }
+.ap-cta { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 14px 16px; border: 1.5px dashed var(--brand-line); border-radius: 14px; background: var(--brand-soft); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ap-cta:hover { border-style: solid; }
+.ap-cta svg { color: var(--brand); flex: none; }
+.ap-cta span { display: grid; gap: 2px; } .ap-cta small { color: var(--ink-2); font-size: 13px; }

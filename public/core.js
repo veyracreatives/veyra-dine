@@ -100,7 +100,7 @@ C.newAcademy = ({ name, place, now, trialDays, sport }) => {
     admins: [], batches: [], staff: [], players: [], grounds: [{ id: 'g1', name: 'Main ground' }], bookings: [],
     att: {}, staffAtt: {}, queue: [], payments: [], receiptSeq: 0, notices: [], adm: [], tournaments: [],
     drills: C.drillsFor(sport), plans: {}, progress: {}, injuries: [],
-    kit: [], kitGiven: {}, expenses: [], salaries: {}, feed: [], seen: {}, reminded: {}
+    kit: [], kitGiven: {}, expenses: [], salaries: {}, feed: [], seen: {}, reminded: {}, offers: [], offerMute: {}
   };
 };
 
@@ -545,6 +545,53 @@ def('notice.post', STAFF, (ac, ctx, p, env) => {
 });
 def('notice.delete', AM, (ac, ctx, p) => { ac.notices = ac.notices.filter(n => n.id !== p.id); return { msg: 'Notice removed' }; });
 
+/* offers: the owner or manager sends an offer (fee discount, holiday camp, kit sale...) to parents.
+   Parents see it in Offers and get a phone notification (web push), unless they turned offer notifications off. */
+C.OFFER_KINDS = [['fee', 'Fee discount'], ['camp', 'Holiday camp'], ['kit', 'Kit sale'], ['friend', 'Bring a friend'], ['event', 'Clinic or event'], ['other', 'Other offer']];
+C.offerKind = k => (C.OFFER_KINDS.find(x => x[0] === k) || C.OFFER_KINDS[5])[1];
+const offersOf = ac => { if (!Array.isArray(ac.offers)) ac.offers = []; if (!ac.offerMute || typeof ac.offerMute !== 'object') ac.offerMute = {}; return ac.offers; };
+C.offerLive = (o, today) => !o.ended && (!o.until || o.until >= today);
+// to = 'all' | batch id | 'sport:<key>' (an academy that runs more than one sport)
+const offerPids = (ac, to) => active(ac).filter(x => to === 'all' || x.batch === to || (to.startsWith('sport:') && C.batchSport(ac, x.batch) === to.slice(6))).map(x => x.id);
+C.offerTo = (ac, to) => to === 'all' ? 'All parents' : to.startsWith('sport:') ? ((C.SPORTS[to.slice(6)] || {}).name || 'Sport') + ' parents' : ((batch(ac, to) || {}).name || 'Batch') + ' parents';
+def('offer.post', AM, (ac, ctx, p, env) => {
+  offersOf(ac);
+  const title = need(str(p.title, 80), 'Add a title for the offer'); const body = str(p.body, 1000);
+  const kind = C.OFFER_KINDS.some(x => x[0] === p.kind) ? p.kind : 'other';
+  const to = str(p.to, 40) || 'all';
+  if (to !== 'all' && !(to.startsWith('sport:') && C.sportsUsed(ac).includes(to.slice(6))) && !batch(ac, to)) err('Pick who gets the offer');
+  const price = p.price === '' || p.price == null ? null : num(p.price, 0, 1e7), was = p.was === '' || p.was == null ? null : num(p.was, 0, 1e7);
+  if (price != null && was != null && was <= price) err('The regular price should be more than the offer price');
+  const today = T.date(ctx.now); let until = isDate(p.until) ? p.until : '';
+  if (until && until < today) err('Pick a last day from today on');
+  const pids = offerPids(ac, to); if (!pids.length) err('No players there yet, so no parent would get it');
+  const uids = [...new Set(active(ac).filter(x => pids.includes(x.id) && x.parentUid).map(x => x.parentUid))];
+  const on = uids.filter(u => !ac.offerMute[u]);
+  const o = { id: C.id('o'), kind, title, body, price, was, until, to, at: ctx.now, by: ctx.name, reach: pids.length, apps: uids.length, int: {} };
+  ac.offers.unshift(o); if (ac.offers.length > 100) ac.offers.length = 100;
+  const pidsOn = pids.filter(id => { const x = playerOf(ac, id); return !(x && x.parentUid && ac.offerMute[x.parentUid]); });
+  const priceTxt = price != null ? `₹${price.toLocaleString('en-IN')}${was != null ? ` (was ₹${was.toLocaleString('en-IN')})` : ''}` : '';
+  const sub = [priceTxt, until ? 'till ' + T.short(until) : '', body].filter(Boolean).join(' · ').slice(0, 110);
+  post(ac, ctx, { ico: 'gift', title: `Offer: ${title}`, sub, aud: { roles: ['admin', 'manager'], pids: pidsOn }, href: { parent: 'offers', admin: 'offers', manager: 'offers' } });
+  if (env && env.push && on.length) env.push(on, { title: `${ac.name}: ${title}`, body: sub || C.offerKind(kind), url: '/#parent-offers', tag: 'offer-' + o.id });
+  return { msg: `Offer sent to ${C.offerTo(ac, to).replace(' parents', '')} parents${uids.length - on.length ? ` (${uids.length - on.length} turned offer notifications off, they still see it in Offers)` : ''}`, data: { id: o.id } };
+});
+def('offer.end', AM, (ac, ctx, p) => { const o = offersOf(ac).find(x => x.id === p.id) || err('Offer not found'); o.ended = ctx.now; return { msg: 'Offer ended. Parents no longer see it.' }; });
+def('offer.delete', AM, (ac, ctx, p) => { offersOf(ac); ac.offers = ac.offers.filter(x => x.id !== p.id); return { msg: 'Offer removed' }; });
+def('offer.interest', ['parent'], (ac, ctx, p) => {
+  const o = offersOf(ac).find(x => x.id === p.id) || err('This offer has ended');
+  if (!C.offerLive(o, T.date(ctx.now))) err('This offer has ended');
+  const kids = myKids(ac, ctx); const pids = offerPids(ac, o.to).filter(id => kids.includes(id)); if (!pids.length) err('This offer is not for your child');
+  o.int = o.int || {};
+  if (o.int[ctx.uid]) { delete o.int[ctx.uid]; return { msg: 'Removed. The academy will not call you about it.' }; }
+  const names = pids.map(id => playerOf(ac, id).name);
+  o.int[ctx.uid] = { at: ctx.now, name: ctx.name, pids };
+  post(ac, ctx, { ico: 'gift', title: `${ctx.name} is interested: ${o.title}`, sub: 'Parent of ' + names.join(', '), aud: { roles: ['admin', 'manager'] }, href: { admin: 'offers', manager: 'offers' } });
+  return { msg: 'Sent. The academy will get in touch with you.' };
+});
+// parent opt-out: no phone notifications and no bell entry for offers (offers still show in Offers)
+def('offer.mute', ['parent'], (ac, ctx, p) => { offersOf(ac); if (p.off) ac.offerMute[ctx.uid] = ctx.now; else delete ac.offerMute[ctx.uid]; return { msg: p.off ? 'Offer notifications are off' : 'Offer notifications are on' }; });
+
 /* admissions */
 def('adm.add', AM, (ac, ctx, p) => {
   const n = need(str(p.n, 60), 'Add the child\'s name');
@@ -698,7 +745,7 @@ C.canDo = (type, role) => !!A[type] && A[type].roles.includes(role);
 C.act = (ac, ctx, type, payload, env) => {
   const a = A[type]; if (!a) err('Unknown action');
   if (!a.roles.includes(ctx.role)) err('Your login cannot do this', 403);
-  if (!C.planActive(ac, ctx.now) && type !== 'feed.seen') err(ac.suspended ? 'This academy is paused. Contact marketing@veyracreatives.com' : 'Your plan has ended. Pick a plan in Settings & plan to keep going.', 402);
+  if (!C.planActive(ac, ctx.now) && type !== 'feed.seen' && type !== 'offer.mute') err(ac.suspended ? 'This academy is paused. Contact marketing@veyracreatives.com' : 'Your plan has ended. Pick a plan in Settings & plan to keep going.', 402);
   const r = a.fn(ac, ctx, payload || {}, env) || {};
   ac.v = (ac.v || 0) + 1; ac.updatedAt = ctx.now;
   return r;
@@ -770,6 +817,17 @@ C.boot = (ac, me, now, extra) => {
     B.reminded = ac.reminded;
   }
   if (role === 'parent') B.payments = ac.payments.filter(x => kids.includes(x.pid));
+  { const offs = offersOf(ac);
+    if (role === 'parent') {
+      const mine = new Set(kids.map(id => (ac.players.find(x => x.id === id) || {}).batch));
+      B.offers = offs.filter(o => C.offerLive(o, today) && (o.to === 'all' || mine.has(o.to) || (o.to.startsWith('sport:') && [...mine].some(b => C.batchSport(ac, b) === o.to.slice(6)))))
+        .map(o => ({ id: o.id, kind: o.kind, title: o.title, body: o.body, price: o.price, was: o.was, until: o.until, at: o.at, by: o.by, mine: !!(o.int || {})[me.uid] }));
+      B.offerMuted = !!ac.offerMute[me.uid];
+    } else if (role === 'admin' || role === 'manager') {
+      B.offers = offs.map(o => ({ ...o, live: C.offerLive(o, today), toName: C.offerTo(ac, o.to), int: Object.entries(o.int || {}).map(([uid, x]) => { const kid = ac.players.find(p => (x.pids || []).includes(p.id)) || {}; return { uid, at: x.at, name: x.name, kids: (x.pids || []).map(id => (ac.players.find(p => p.id === id) || {}).name).filter(Boolean), phone: kid.parentPhone || '', email: kid.parentEmail || '' }; }).sort((a, b) => b.at - a.at) }));
+      B.offerMutedN = Object.keys(ac.offerMute).length;
+    } else B.offers = [];
+  }
   if (role === 'parent' || role === 'coach') B.queueMine = role === 'parent' ? ac.queue.filter(q => kids.includes(q.pid)) : [];
   return Object.assign(B, extra || {});
 };
@@ -832,6 +890,14 @@ C.demo = (env, now) => {
     { id: 'n1', title: 'Friendly vs Thane Tigers on Sunday', body: 'U-12 Squad play on Sunday at 8:00 AM on Ground 2. Report by 7:30 AM in the white kit.', to: 'b3', tag: 'Fixture', at: now - 5 * 3600e3, by: 'Priya Menon' },
     { id: 'n2', title: 'Ground maintenance next Thursday', body: 'Ground 2 is closed for maintenance next Thursday. Sessions move to Saturday, same time.', to: 'all', tag: 'Schedule', at: now - 26 * 3600e3, by: 'Nikhil Deshpande' },
     { id: 'n3', title: 'Fees open for next month', body: `Fees are due by the ${ac.dueDay}th. Pay by UPI in the app and paste the transaction ID.`, to: 'all', tag: 'Fees', at: now - 3 * DAY, by: 'Nikhil Deshpande' }];
+  // offers
+  ac.offers = [
+    { id: 'o1', kind: 'camp', title: 'Christmas holiday camp, 5 days', body: 'Two sessions a day from 22 to 26 Dec for ages 6 to 14. Lunch and a camp T-shirt included. Only 30 places.', price: 3500, was: 4500, until: T.add(today, 12), to: 'all', at: now - 20 * 3600e3, by: 'Nikhil Deshpande', reach: 0, apps: 0, int: {} },
+    { id: 'o2', kind: 'fee', title: '10% off when you pay 3 months together', body: 'Pay January, February and March fees in one go before the 5th and get 10% off.', price: null, was: null, until: T.add(today, 25), to: 'all', at: now - 3 * DAY, by: 'Nikhil Deshpande', reach: 0, apps: 0, int: {} },
+    { id: 'o3', kind: 'kit', title: 'Academy kit at a special price', body: 'Jersey, shorts and socks set. Collect at the office after any session.', price: 1200, was: 1500, until: T.add(today, -2), to: 'all', at: now - 20 * DAY, by: 'Priya Menon', reach: 0, apps: 0, int: {} }];
+  ac.offers.forEach(o => { o.reach = active(ac).length; o.apps = new Set(active(ac).map(x => x.parentUid).filter(Boolean)).size; });
+  ac.offers[0].int[parentUids['Imtiaz Shaikh']] = { at: now - 6 * 3600e3, name: 'Imtiaz Shaikh', pids: ['p2'] };
+  ac.offers[0].int[parentUids['Divya Nair']] = { at: now - 2 * 3600e3, name: 'Divya Nair', pids: ['p3'] };
   // tournaments
   const sun = k => { let d = today; while (T.dow(d) !== 0) d = T.add(d, 1); return T.add(d, 7 * k); };
   ac.tournaments = [

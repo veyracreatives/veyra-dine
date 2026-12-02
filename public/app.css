@@ -92,6 +92,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .price.best{border:1px solid color-mix(in srgb,var(--brand) 60%,transparent);box-shadow:var(--glow);background:linear-gradient(180deg,var(--panel-hi),var(--surface))}
 .price .amt{font:900 56px/1 var(--f-display);font-stretch:75%;font-variant-numeric:tabular-nums}
 .price .amt small{font:500 15px/1 var(--f-body);color:var(--ink-3);margin-left:6px;font-stretch:100%}
+.price .xsport{display:flex;gap:8px;align-items:flex-start;margin:-4px 0 0;padding:10px 12px;border-radius:12px;background:var(--brand-soft,rgba(11,94,170,.08));color:var(--ink-2,inherit);font-size:13.5px;line-height:1.4}.price .xsport svg{flex:none;width:16px;height:16px;margin-top:1px;color:var(--brand)}.price .xsport b{color:var(--ink,inherit);white-space:nowrap}
 .price ul{margin:0;padding:0;list-style:none;display:grid;gap:10px;font-size:14.5px}
 .price li{display:flex;gap:10px}
 .price li svg{width:18px;height:18px;color:var(--brand);flex:none;margin-top:1px}

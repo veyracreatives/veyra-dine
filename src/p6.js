@@ -179,6 +179,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'feeMonth') { U.feeMonth = t.value; rerender(); }
   if (t.id === 'sday') { U.sday = t.value; rerender(); }
   if (t.id === 'progP') { readProg(); U.progP = t.value; rerender(); }
+  if (t.id === 'b-sp') { const n = $('#b-sp-note'); if (n) n.innerHTML = sportNote(t.value, U.modal && U.modal.b ? batch(U.modal.b) : null); }
   if (t.id === 'c-p') { $('#c-months').innerHTML = cashMonths(t.value); }
   if (t.dataset.rule) act('reminders.save', { rules: { [t.dataset.rule]: t.checked } }, { quiet: true }).then(() => toast(t.checked ? 'Reminder on' : 'Reminder off'));
   if (t.dataset.chan) act('reminders.save', { chan: { [t.dataset.chan]: t.checked } }, { quiet: true });

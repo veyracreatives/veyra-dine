@@ -44,6 +44,7 @@
   post('/api/pay/info').then(info => {
     if (!info.on) return fail('Online payment is not switched on yet. Please contact Veyra.');
     if (info.why) return fail(info.why);
+    if (info.autopay) return autopay(info);
     c.innerHTML = head + `<h1>${esc(info.planName)}</h1><p class="muted">Pay by UPI, card or netbanking. Your plan starts the moment you pay. There is no key to enter.</p>
       <div class="err" id="er"></div>
       <div class="box"><span>Restaurant</span><b>${esc(info.restaurant)}</b><span>Plan</span><b>${esc(info.planName)}</b><span>Amount</span><b>${inr(info.amount)}</b></div>
@@ -72,6 +73,33 @@
       } catch (e) { showErr(e.message); go.disabled = false; }
     };
   }, e => fail(e.message));
+  function autopay(info) { // monthly auto-debit (UPI AutoPay or card)
+    c.innerHTML = head + `<h1>Turn on auto-debit</h1><p class="muted">Pay the Monthly plan automatically with UPI AutoPay or a card. You approve it once in your UPI app or bank.</p>
+      <div class="err" id="er"></div>
+      <div class="box"><span>Restaurant</span><b>${esc(info.restaurant)}</b><span>Amount</span><b>${inr(info.amount)} every month</b><span>First debit</span><b>${info.firstDebit ? fmtD(info.firstDebit) : 'Today'}</b><span>Reminder</span><b>Email before every debit</b></div>
+      <button class="btn" id="go">Set up auto-debit</button><p class="note">Secure by Razorpay. Turn it off any time in your admin or from the email. No GST. By setting it up you agree to the <a href="/terms#auto-debit" target="_blank">auto-debit terms</a>.${info.firstDebit ? ' A small check amount may be taken now and refunded at once.' : ''}</p>`;
+    const go = document.getElementById('go'), er = document.getElementById('er');
+    const showErr = m => { er.textContent = m; er.style.display = 'block'; };
+    go.onclick = async () => {
+      go.disabled = true; er.style.display = 'none';
+      try {
+        for (let i = 0; !window.Razorpay && i < 50; i++) await new Promise(r => setTimeout(r, 200));
+        if (!window.Razorpay) throw new Error('Could not load Razorpay. Check the internet and try again.');
+        const o = await post('/api/pay/order');
+        const rz = new window.Razorpay({ key: o.keyId, subscription_id: o.subscriptionId, name: o.name, description: o.description, prefill: o.prefill, theme: { color: '#E4572E' },
+          handler: async resp => {
+            try {
+              const v = await post('/api/pay/verify', resp), a = v.autopay || {};
+              c.innerHTML = head + `<div class="ok">✓</div><h1>Auto-debit is on</h1><p class="muted">Thank you. Go back to the Veyra Dine In app: it updates by itself in a few seconds. You can close this tab.</p>
+                <div class="box"><span>Amount</span><b>${inr(a.amount || info.amount)} every month</b>${a.chargeAt || info.firstDebit ? `<span>Next debit</span><b>${fmtD(a.chargeAt || info.firstDebit)}</b>` : ''}<span>Reminder</span><b>Email ${a.remindDays || 3} days before</b></div>`;
+            } catch (e) { showErr(e.message); go.disabled = false; }
+          },
+          modal: { ondismiss: () => { go.disabled = false; } } });
+        rz.on('payment.failed', r => showErr((r.error && r.error.description) || 'Auto-debit was not set up. No money was taken. Please try again.'));
+        rz.open();
+      } catch (e) { showErr(e.message); go.disabled = false; }
+    };
+  }
 })();
 </script>
 </body>

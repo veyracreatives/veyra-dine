@@ -572,12 +572,13 @@
 
   // ---------- sections: Menu, Game Zone, Rewards, Info (bottom bar) ----------
   function initials(n) { const w = String(n).replace(/\(.*?\)/g, '').trim().split(/[\s\-–]+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : (w[0] || '').slice(1, 2))).toUpperCase(); }
+  const hasRewards = () => !!(D.restaurant.loyalty || (D.offers && D.offers.length) || (D.restaurant.guestLogin && D.table));
   function renderNav(active) {
     let n = document.getElementById('gnav');
     if (!active) { if (n) n.remove(); document.body.classList.remove('has-gnav'); return; }
     const r = D.restaurant, tabs = [['menu', '#', 'book', 'Menu']];
     if (r.games) tabs.push(['games', '#games', 'game', 'Game Zone']);
-    if (r.loyalty || (D.offers && D.offers.length)) tabs.push(['rewards', '#rewards', 'gift', 'Rewards']);
+    if (hasRewards()) tabs.push(['rewards', '#rewards', 'gift', 'Rewards']);
     tabs.push(['info', '#info', 'info', r.wifi ? 'WiFi & info' : 'Info']);
     if (!n) { n = document.createElement('nav'); n.id = 'gnav'; n.className = 'gnav'; document.body.appendChild(n); }
     document.body.classList.add('has-gnav');
@@ -664,11 +665,64 @@
           <form id="pf" class="pts-form"><input class="input" id="pph" inputmode="tel" maxlength="14" placeholder="Your mobile number" value="${esc(ph)}"><button class="btn btn-primary">Check</button></form>
           <div id="pres"></div><p class="muted" style="margin:10px 0 0;font-size:13.5px">Give your mobile number when you order and the points are added once your food is served.</p></section>` : ''}
         ${D.offers && D.offers.length ? `<section class="card-s"><h2>${icon('gift', 20)} Offers</h2><div class="offers flat">${D.offers.map(o => `<button class="offer" data-offer="${esc(o.code)}"><span class="tag">${icon('star', 15)}</span><span><b>${esc(o.label)}</b><small>Use code <code>${esc(o.code)}</code>${o.note ? ' · ' + esc(o.note) : ''}</small></span></button>`).join('')}</div></section>` : ''}
+        ${r.guestLogin ? '<section class="card-s oa" id="oaBox"></section>' : ''}
         ${r.games ? `<a class="gz-promo" href="#games" id="gzPromo">${gzPromoInner(GS)}</a>` : ''}
       </div>`;
+    offerAlerts(document.getElementById('oaBox'));
     const f = document.getElementById('pf');
     if (f) f.onsubmit = async e => { e.preventDefault(); const v = document.getElementById('pph').value; try { const x = await api(`/api/menu/${slug}/points?phone=${encodeURIComponent(v)}`); store('vd_phone', v); document.getElementById('pres').innerHTML = `<div class="pts-card"><b>${x.points}</b><span>points</span><small>${x.points >= x.min ? `Worth ${cur(x.worth)} off. Ask the counter to use them on your bill.` : `${x.min - x.points} more to go before you can use them.`}</small></div>`; } catch (err) { toast(esc(err.message), 'error'); } };
     renderCartBar();
+  }
+  // ---------- new offers: notifications on this phone + emails (only for this restaurant) ----------
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+  const iosBrowser = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
+  async function offerReg() {
+    const reg = await navigator.serviceWorker.register('/m/offers-sw.js', { scope: '/m/' });
+    const w = reg.installing || reg.waiting;
+    if (!reg.active && w) await new Promise(ok => { const t = setTimeout(ok, 8000); w.addEventListener('statechange', () => { if (w.state === 'activated') { clearTimeout(t); ok(); } }); });
+    return reg;
+  }
+  async function mySub() { try { const reg = await navigator.serviceWorker.getRegistration('/m/'); return reg && reg.scope.endsWith('/m/') ? await reg.pushManager.getSubscription() : null; } catch { return null; } }
+  const keyBytes = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+  async function offerState() { const s = pushOk() ? await mySub() : null; return api(`/api/menu/${slug}/guest/offers${s ? '?ep=' + encodeURIComponent(s.endpoint) : ''}`); }
+  async function pushOn(st) { // asks the phone for permission and saves this phone for this restaurant's offers
+    if (!pushOk()) throw new Error(iosBrowser() ? 'On iPhone: tap Share, then "Add to Home Screen". Open the menu from your home screen and turn this on there.' : 'This browser cannot show notifications. Try Chrome.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings (tap the lock next to the address), then try again.' : 'Tap "Allow" to get offers on this phone.');
+    const reg = await offerReg();
+    let s = await reg.pushManager.getSubscription();
+    if (!s) try { s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(st.vapid) }); } catch (e) { throw new Error('This phone could not turn on notifications. They do not work in a private (incognito) tab: open the menu in a normal Chrome tab and try again.'); }
+    return api(`/api/menu/${slug}/guest/offers`, { method: 'POST', body: { sub: s.toJSON() } });
+  }
+  async function pushOff() { const s = await mySub(); return api(`/api/menu/${slug}/guest/offers`, { method: 'POST', body: { push: false, endpoint: s ? s.endpoint : '' } }); }
+  function offerAlerts(el) { // the "Get new offers" card: two switches, notifications on this phone and emails
+    if (!el) return;
+    if (!D.restaurant.guestLogin) { el.remove(); return; }
+    if (!G) {
+      el.innerHTML = `<h2>${icon('bell', 20)} Get new offers first</h2><p class="muted oa-p">Log in and ${esc(D.restaurant.name)} can tell you about new offers by notification or email.</p><button class="btn btn-primary" id="oaLog">${icon('user', 18)} Log in</button>`;
+      el.querySelector('#oaLog').onclick = async () => { if (await guestLogin()) offerAlerts(el); };
+      return;
+    }
+    el.innerHTML = `<h2>${icon('bell', 20)} Get new offers</h2><div class="muted oa-p">Loading…</div>`;
+    let st = null, busy = false;
+    const draw = (msg = '') => {
+      const pushRow = `<label class="oa-row"><span class="oa-ic">${icon('bell', 20)}</span><span class="oa-t"><b>Notifications on this phone</b><small>${st.push ? 'On. New offers pop up on this phone.' : pushOk() ? 'Off. Turn on to get new offers on this phone.' : iosBrowser() ? 'On iPhone, add this menu to your home screen first (Share, Add to Home Screen).' : 'This browser cannot show notifications.'}</small></span><input type="checkbox" class="oa-sw" id="oaPush" ${st.push ? 'checked' : ''} ${busy ? 'disabled' : ''} aria-label="Notifications on this phone"></label>`;
+      const mailRow = st.email ? `<label class="oa-row"><span class="oa-ic">${icon('mail', 20)}</span><span class="oa-t"><b>Emails</b><small>${st.mail ? 'On. Offers go to ' + esc(st.email) + '.' : 'Off. You will not get offer emails.'}</small></span><input type="checkbox" class="oa-sw" id="oaMail" ${st.mail ? 'checked' : ''} ${busy ? 'disabled' : ''} aria-label="Offer emails"></label>` : '';
+      el.innerHTML = `<h2>${icon('bell', 20)} Get new offers</h2><p class="muted oa-p">Only from ${esc(D.restaurant.name)}. Turn off any time.</p>${pushRow}${mailRow}${msg ? `<div class="oa-msg" role="alert">${esc(msg)}</div>` : ''}`;
+      const ps = el.querySelector('#oaPush'), ms = el.querySelector('#oaMail');
+      if (ps) ps.onchange = async () => { busy = true; draw(); let m = ''; try { st = ps.checked ? await pushOn(st) : await pushOff(); if (st.push) toast(`${icon('check', 18)} Done. New offers will pop up on this phone.`, 'ok'); } catch (err) { m = err.message; } busy = false; draw(m); };
+      if (ms) ms.onchange = async () => { busy = true; draw(); let m = ''; try { st = await api(`/api/menu/${slug}/guest/offers`, { method: 'POST', body: { mail: ms.checked } }); } catch (err) { m = err.message; } busy = false; draw(m); };
+    };
+    offerState().then(x => { st = x; draw(); }).catch(err => { el.innerHTML = `<h2>${icon('bell', 20)} Get new offers</h2><p class="muted oa-p">${esc(err.message)}</p>`; });
+  }
+  async function offerNudge(el) { // after an order: one tap to get offers on this phone
+    if (!el || !G || !D.restaurant.guestLogin || !pushOk() || load('vd_oa_skip_' + slug, false)) return;
+    let st; try { st = await offerState(); } catch { return; }
+    if (st.push || !el.isConnected) return;
+    el.hidden = false;
+    el.innerHTML = `<span class="oa-ic">${icon('bell', 22)}</span><span class="oa-t"><b>Get ${esc(D.restaurant.name)}'s new offers</b><small>A notification on this phone when there is a new offer. Turn off any time.</small></span><span class="oa-btns"><button class="btn btn-primary btn-sm" id="onY">Turn on</button><button class="btn btn-ghost btn-sm" id="onN">No thanks</button></span>`;
+    el.querySelector('#onN').onclick = () => { store('vd_oa_skip_' + slug, true); el.remove(); };
+    el.querySelector('#onY').onclick = async e => { e.currentTarget.disabled = true; try { await pushOn(st); el.innerHTML = `<span class="oa-ic ok">${icon('check', 22)}</span><span class="oa-t"><b>You're in</b><small>New offers from ${esc(D.restaurant.name)} will pop up on this phone.</small></span>`; } catch (err) { toast(esc(err.message), 'error'); e.currentTarget.disabled = false; } };
   }
   function renderInfo() {
     const r = D.restaurant, w = r.wifi;
@@ -727,6 +781,7 @@
         <button class="btn btn-block" id="ipaid1">${icon('check', 18)} I've paid</button></div>`) : ''}
       ${r.loyalty && load('vd_phone', '') && Math.floor(order.total / r.loyalty.spend) && order.status !== 'cancelled' ? `<div class="pts-earn">${icon('star', 18)}<span>You earn <b>${Math.floor(order.total / r.loyalty.spend)} points</b> on this order${order.status === 'served' ? '' : ' when it is served'}.</span></div>` : ''}
       ${r.games && order.status !== 'served' && order.status !== 'cancelled' ? `<button class="gm-cta" id="gcta">${icon('game', 26)}<span><b>Waiting for your food? Play and win</b><small>${r.games.reward ? 'Top scorer this week wins ' + esc(r.games.reward) : 'Beat the top score at ' + esc(r.name)}</small></span></button>` : ''}
+      ${order.status !== 'cancelled' ? '<div class="oa-nudge" id="oaNudge" hidden></div>' : ''}
       <div class="stack">
         ${canOrder() ? `<button class="btn btn-primary btn-lg btn-block" id="more">${icon('plus', 20)} Order more</button>` : ''}
         ${D.table ? `<a class="btn btn-lg btn-block" href="#bill">${icon('list', 20)} Split the bill and pay</a>` : ''}
@@ -738,6 +793,7 @@
     const back = () => { location.hash = ''; };
     document.getElementById('back').onclick = back;
     const gc = document.getElementById('gcta'); if (gc) gc.onclick = () => { location.hash = '#games'; };
+    offerNudge(document.getElementById('oaNudge'));
     const more = document.getElementById('more'); if (more) more.onclick = back;
     const h2 = document.getElementById('help2'); if (h2) h2.onclick = openHelp;
     const ip1 = document.getElementById('ipaid1'); if (ip1) ip1.onclick = async () => {
@@ -786,7 +842,7 @@
     const h = location.hash;
     if (h === '#bill' && D.table) { window.scrollTo(0, 0); renderNav('menu'); renderCartBar(); return renderBill(); }
     if (h === '#games' && D.restaurant.games) { window.scrollTo(0, 0); renderNav('games'); return renderGames(); }
-    if (h === '#rewards' && (D.restaurant.loyalty || (D.offers && D.offers.length))) { window.scrollTo(0, 0); renderNav('rewards'); return renderRewards(); }
+    if (h === '#rewards' && hasRewards()) { window.scrollTo(0, 0); renderNav('rewards'); return renderRewards(); }
     if (h === '#info') { window.scrollTo(0, 0); renderNav('info'); return renderInfo(); }
     renderNav('menu'); renderMenu();
   }

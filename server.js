@@ -264,6 +264,107 @@ const resetCodes = new Map(); // restaurant id -> { hash, exp, tries }
 const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const maskEmail = e => String(e || '').replace(/^(.)(.*?)(.)?@/, (m, a, b, c) => a + '•'.repeat(Math.min(6, Math.max(2, b.length))) + (c || '') + '@');
 const codeHash = (rid, code) => crypto.createHash('sha256').update(rid + '|' + code + '|' + db.config.secret).digest('hex');
+// ---- New offers to diners: phone notification (web push) + email, each restaurant only reaches its own guests ----
+// A guest gets an offer when they have an account at that restaurant and either turned on notifications on a phone
+// (g.push) or have an email and did not stop offer emails (g.mailOff). Owner sends from Offers; jobs survive a restart.
+const webpush = require('./lib/webpush');
+const OFFER_MAIL_DAY = Number(process.env.OFFER_MAIL_DAY) || 1500; // stays under Google Workspace's 2,000 a day, leaves room for other mail
+const OFFER_SENDS_DAY = 3; // per restaurant, so guests are not flooded
+const vapidKeys = () => { if (!db.config.vapid) { db.config.vapid = webpush.generateKeys(); save(); } return db.config.vapid; };
+const offerSig = gid => crypto.createHmac('sha256', db.config.secret).update('offers|' + gid).digest('base64url').slice(0, 24);
+const offerSigOk = (gid, s) => { const a = Buffer.from(offerSig(String(gid || ''))), b = Buffer.from(String(s || '')); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+const istDay = (t = Date.now()) => new Date(t + 330 * 60000).toISOString().slice(0, 10);
+const couponLive = c => c.active && (!c.expires || c.expires >= istDay()) && !(c.maxUses && (c.uses || 0) >= c.maxUses);
+const reachable = (g, mail) => (g.push && g.push.length) || (mail && g.email && !g.mailOff);
+function offerAudience(r) {
+  const list = db.guests.filter(g => g.restaurantId === r.id), mail = !!smtpCfg();
+  return { guests: list.length, push: list.filter(g => g.push && g.push.length).length, mail: list.filter(g => g.email && !g.mailOff).length, mailOff: list.filter(g => g.email && g.mailOff).length, phoneOnly: list.filter(g => !g.email && !(g.push && g.push.length)).length, reach: list.filter(g => reachable(g, mail)).length, emailReady: mail };
+}
+function offerWhy(r, c) { // reason it can't be sent now, or ''
+  if (!couponLive(c)) return 'Turn this coupon on (and check its end date) before sending it.';
+  const last = c.announce && Date.parse(c.announce.at);
+  if (last && Date.now() - last < 20 * 3600000) return 'This offer was already sent today. You can send it again tomorrow.';
+  const today = (r.offerSends || []).filter(x => istDay(Date.parse(x)) === istDay()).length;
+  if (today >= OFFER_SENDS_DAY) return `You have sent ${OFFER_SENDS_DAY} offers today. Send the next one tomorrow, so customers keep their notifications on.`;
+  if (!offerAudience(r).reach) return 'No customers can get offers yet. They appear here after they log in on your menu and turn on offers.';
+  return '';
+}
+function startOffer(r, c, base) {
+  const mail = !!smtpCfg(), left = db.guests.filter(g => g.restaurantId === r.id && reachable(g, mail)).map(g => g.id);
+  c.announce = { at: now(), total: left.length, push: 0, pushFail: 0, mail: 0, mailFail: 0, mailSkipped: 0, status: 'sending', emailReady: mail };
+  r.offerSends = [now(), ...(r.offerSends || [])].slice(0, 20);
+  db.offerJobs = (db.offerJobs || []).filter(j => j.cid !== c.id);
+  db.offerJobs.push({ id: id(10), cid: c.id, rid: r.id, base: String(base || SITE_URL).replace(/\/$/, ''), left });
+  save(); runOfferJobs();
+  return c.announce;
+}
+function offerMail(r, c, g, base) {
+  const label = couponLabel(c, r), menu = `${base}/m/${r.slug}`, stop = `${base}/offers/stop?g=${g.id}&s=${offerSig(g.id)}`;
+  const color = /^#[0-9a-f]{6}$/i.test(r.brandColor || '') ? r.brandColor : '#E4572E';
+  const until = c.expires ? new Date(c.expires + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+  const logo = r.logo && /^\/uploads\/[\w.-]+$/.test(r.logo) ? base + r.logo : '';
+  const subject = `${r.name}: ${label}`;
+  const lines = [c.note, until && `Valid till ${until}.`, c.maxUses && 'Limited number of uses.'].filter(Boolean);
+  const text = `Hi ${g.name || 'there'},\n\n${r.name} has a new offer for you: ${label}.\nUse code ${c.code} when you order from the menu.\n${lines.join('\n')}\n\nSee the menu: ${menu}\n\nYou get this because you have an account at ${r.name}. Stop offer emails: ${stop}`;
+  const html = `<div style="background:#FBF6EE;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#2b211b"><div style="max-width:480px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #eee3d3">
+<div style="background:${color};padding:22px 24px;color:#fff">${logo ? `<img src="${escH(logo)}" alt="" width="44" height="44" style="border-radius:12px;background:#fff;vertical-align:middle;margin-right:10px">` : ''}<span style="font-size:18px;font-weight:bold;vertical-align:middle">${escH(r.name)}</span></div>
+<div style="padding:24px"><p style="margin:0 0 6px;color:#7a6f63;font-size:14px">Hi ${escH(g.name || 'there')}, a new offer for you</p>
+<h1 style="margin:0 0 16px;font-size:26px;line-height:1.2">${escH(label)}</h1>
+<div style="border:2px dashed ${color};border-radius:14px;padding:14px;text-align:center;margin:0 0 16px"><div style="font-size:12px;letter-spacing:.12em;color:#7a6f63">USE CODE</div><div style="font-size:26px;font-weight:bold;letter-spacing:.06em;font-family:'Courier New',monospace">${escH(c.code)}</div></div>
+${lines.map(l => `<p style="margin:0 0 6px;font-size:14px">${escH(l)}</p>`).join('')}
+<p style="margin:18px 0 0"><a href="${escH(menu)}" style="display:inline-block;background:${color};color:#fff;padding:13px 22px;border-radius:12px;text-decoration:none;font-weight:bold">See the menu</a></p></div></div>
+<p style="max-width:480px;margin:14px auto 0;font-size:12px;color:#8a8178;text-align:center">You get this because you have an account at ${escH(r.name)}.<br><a href="${escH(stop)}" style="color:#8a8178">Stop offer emails from ${escH(r.name)}</a> · Sent with Veyra Dine In</p></div>`;
+  const cfg = smtpCfg(), addr = (/<([^>]+)>/.exec(cfg.from || '') || [])[1] || cfg.from || cfg.user;
+  return { cfg: { ...cfg, from: `"${String(r.name).replace(/["\\\r\n]/g, '').slice(0, 60)} via Veyra Dine In" <${addr}>` }, to: g.email, subject, text, html, headers: { 'List-Unsubscribe': `<${stop}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } };
+}
+let offerBusy = false;
+async function runOfferJobs() {
+  if (offerBusy) return; offerBusy = true;
+  try {
+    while ((db.offerJobs || []).length) {
+      const j = db.offerJobs[0], r = db.restaurants.find(x => x.id === j.rid), c = r && db.coupons.find(x => x.id === j.cid && x.restaurantId === r.id);
+      if (!r || !c || !c.announce) { db.offerJobs.shift(); save(); continue; }
+      const A = c.announce, cfg = smtpCfg(), keys = vapidKeys();
+      let n = 0;
+      while (j.left.length) {
+        const g = db.guests.find(x => x.id === j.left[0] && x.restaurantId === r.id);
+        if (g) {
+          const subs = (g.push || []).slice();
+          if (subs.length) {
+            const icon = r.logo && /^\/uploads\/[\w.-]+$/.test(r.logo) ? j.base + r.logo : j.base + '/icon-192.png';
+            const payload = { title: `${r.name}: new offer`, body: `${couponLabel(c, r)}. Use code ${c.code}${c.note ? '. ' + c.note : ''}`, url: `${j.base}/m/${r.slug}#rewards`, icon, tag: 'offer-' + c.id, g: g.id, s: offerSig(g.id), rid: r.slug };
+            let ok = false;
+            await Promise.all(subs.map(async s => {
+              try { const x = await webpush.send(s, payload, keys, { subject: 'mailto:' + CONTACT_EMAIL });
+                if (x.status === 404 || x.status === 410) g.push = (g.push || []).filter(y => y.endpoint !== s.endpoint);
+                else if (x.status >= 200 && x.status < 300) ok = true; else console.log('[offers] push', x.status, x.text.slice(0, 120));
+              } catch (e) { console.log('[offers] push failed', e.message); }
+            }));
+            if (ok) A.push++; else A.pushFail++;
+          }
+          if (g.email && !g.mailOff && cfg) {
+            const day = db.config.offerMail && db.config.offerMail.day === istDay() ? db.config.offerMail : (db.config.offerMail = { day: istDay(), n: 0 });
+            if (day.n >= OFFER_MAIL_DAY) A.mailSkipped++;
+            else {
+              try { const mm = offerMail(r, c, g, j.base); await mailer.send(mm.cfg, mm); A.mail++; day.n++; }
+              catch (e) { A.mailFail++; A.mailError = str(e.message, 160); console.log('[offers] email failed', e.message); }
+              await new Promise(z => setTimeout(z, Number(process.env.OFFER_MAIL_GAP_MS) || 1200)); // gentle pace for the mail server
+            }
+          }
+        }
+        j.left.shift();
+        if (++n % 10 === 0) save();
+      }
+      A.status = 'done'; A.doneAt = now();
+      db.offerJobs.shift(); save();
+      console.log(`[offers] ${r.name} ${c.code}: ${A.push} phones, ${A.mail} emails`);
+    }
+  } finally { offerBusy = false; }
+}
+setTimeout(() => runOfferJobs().catch(e => console.log('[offers]', e.message)), 5000).unref(); // pick up a send that was running when the server restarted
+const stopPage = (title, msg, btn) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escH(title)}</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FBF6EE;color:#2b211b;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px;box-sizing:border-box}.b{background:#fff;border:1px solid #eee3d3;border-radius:20px;padding:30px 26px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(43,33,27,.06)}h1{font-size:22px;margin:0 0 8px}p{margin:0 0 18px;color:#5f554b}button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 22px;background:#E4572E;color:#fff;cursor:pointer;min-height:48px}button.g{background:#f1e9de;color:#2b211b}</style></head>
+<body><div class="b"><h1>${escH(title)}</h1><p>${msg}</p>${btn || ''}</div></body></html>`;
 // ---- Short license keys: VEYRA-XXXX-XXXX-XXXX ----
 // Veyra HQ makes a normal signed key that carries the short code (payload.s) and registers it on the online
 // server. Restaurants type the short code; the server (or the local app, through the online server) swaps it
@@ -924,6 +1025,7 @@ function serveMenuPage(req, res, url, slug) {
     const head = `<title>${e(title)}</title>
 <meta name="description" content="${e(desc.slice(0, 300))}">
 <link rel="canonical" href="${e(canon)}">
+<link rel="manifest" href="/m/${e(r.slug)}/app.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="${e(r.logo && /^\/uploads\//.test(r.logo) ? r.logo : '/icon-192.png')}">
 <meta name="robots" content="${url.searchParams.get('t') || !menuIndexable(r) ? 'noindex, follow' : 'index, follow, max-image-preview:large'}">
 <meta property="og:type" content="restaurant.restaurant"><meta property="og:url" content="${e(canon)}"><meta property="og:title" content="${e(r.name + ' · Menu')}"><meta property="og:description" content="${e(desc.slice(0, 200))}">${img ? `<meta property="og:image" content="${e(img)}"><meta name="twitter:card" content="summary_large_image">` : ''}
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
@@ -1109,6 +1211,27 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => { const w = l.find(c => c.url.includes('/admin')); return w ? w.focus() : self.clients.openWindow('/admin'); }));
 });
 `, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
+  const mt0 = m === 'GET' && /^\/m\/([a-z0-9-]+)\/app\.webmanifest$/.exec(p);
+  if (mt0) { // lets iPhone guests add the menu to the home screen (needed there for offer notifications)
+    const r = db.restaurants.find(x => x.slug === mt0[1]); if (!r) return fail(res, 404, 'Not found');
+    return send(res, 200, JSON.stringify({ name: r.name, short_name: String(r.name).slice(0, 12), id: '/m/' + r.slug, start_url: '/m/' + r.slug, scope: '/m/', display: 'standalone', background_color: '#ffffff', theme_color: /^#[0-9a-f]{6}$/i.test(r.brandColor || '') ? r.brandColor : '#E4572E',
+      icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] }), { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' });
+  }
+  if (m === 'GET' && p === '/m/offers-sw.js') return send(res, 200, `// Veyra Dine In menu: shows new-offer notifications from the restaurant. It never stores pages or data.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'New offer', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'New offer', { body: d.body || '', icon: d.icon || '/icon-192.png', badge: '/icon-192.png', tag: d.tag || 'offer', data: d,
+    actions: [{ action: 'open', title: 'See offer' }, { action: 'stop', title: 'Stop offers' }] }));
+});
+self.addEventListener('notificationclick', e => {
+  const d = e.notification.data || {}; e.notification.close();
+  if (e.action === 'stop') return e.waitUntil(self.registration.pushManager.getSubscription().then(s => fetch('/api/offers/push-off', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ g: d.g, s: d.s, endpoint: s ? s.endpoint : '' }) })).catch(() => {}));
+  const url = d.url || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => { const w = l.find(c => d.rid && c.url.includes('/m/' + d.rid)); if (w) { w.navigate(url).catch(() => {}); return w.focus(); } return self.clients.openWindow(url); }));
+});
+`, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/m/' });
   if (m === 'GET' && p === '/favicon.ico') return serveFile(res, path.join(SITE_DIR, 'favicon-32.png'), 'public, max-age=86400');
   if (m === 'GET' && /^\/m\/[a-z0-9-]+\/?$/.test(p)) return serveMenuPage(req, res, url, p.split('/')[2]);
   if (m === 'GET' && p === '/robots.txt') return send(res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /platform\nDisallow: /api/\nDisallow: /print-qr\nDisallow: /display/\nDisallow: /kitchen/\nAllow: /m/\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1161,6 +1284,18 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   if (m === 'GET' && p.startsWith('/uploads/')) { const f = safeJoin(UPLOAD_DIR, p.slice(9)); return f ? serveFile(res, f, 'public, max-age=31536000, immutable') : fail(res, 404, 'Not found'); }
   if (m === 'GET' && p.startsWith('/assets/')) { const f = safeJoin(PUBLIC_DIR, p); return f ? serveFile(res, f) : fail(res, 404, 'Not found'); }
 
+  if ((p === '/offers/stop' || p === '/offers/start') && (m === 'GET' || m === 'POST')) { // link in offer emails (also Gmail's one-click unsubscribe)
+    if (m === 'POST') req.resume();
+    const gid = str(url.searchParams.get('g'), 20), sg = str(url.searchParams.get('s'), 40), g = offerSigOk(gid, sg) && db.guests.find(x => x.id === gid);
+    const r = g && db.restaurants.find(x => x.id === g.restaurantId);
+    const H = { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' };
+    if (!g || !r) return send(res, 404, stopPage('Link not valid', 'This link is not valid any more. Write to ' + escH(CONTACT_EMAIL) + ' and we will help.'), H);
+    const q = `?g=${encodeURIComponent(gid)}&s=${encodeURIComponent(sg)}`;
+    if (m === 'POST') { g.mailOff = p === '/offers/stop'; g.mailOffAt = now(); save(); }
+    if (g.mailOff) return send(res, 200, stopPage(m === 'POST' ? 'Done. No more offer emails' : 'Offer emails are off', `${escH(r.name)} will not email you offers any more. Your account and points stay as they are.`, `<form method="post" action="/offers/start${q}"><button class="g">Turn offer emails back on</button></form>`), H);
+    if (m === 'POST') return send(res, 200, stopPage('Offer emails are on again', `You will get new offers from ${escH(r.name)} at ${escH(maskEmail(g.email))}.`), H);
+    return send(res, 200, stopPage('Stop offer emails?', `You will stop getting new offers from ${escH(r.name)} at ${escH(maskEmail(g.email))}. Your account and points stay as they are.`, `<form method="post" action="/offers/stop${q}"><button>Stop offer emails</button></form>`), H);
+  }
   if (!p.startsWith('/api/')) return fail(res, 404, 'Not found');
   if (m === 'POST' && p === '/api/razorpay/webhook') { // Razorpay calls this when a payment is captured, so the plan starts even if the buyer closed the window
     const chunks = []; let size = 0;
@@ -1179,6 +1314,11 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   let body = {};
   if (m === 'POST' || m === 'PUT' || m === 'PATCH') {
     try { body = await readBody(req); } catch (e) { return fail(res, 400, e.message); }
+  }
+  if (m === 'POST' && p === '/api/offers/push-off') { // "Stop offers" button on an offer notification
+    const g = offerSigOk(body.g, body.s) && db.guests.find(x => x.id === str(body.g, 20));
+    if (g && body.endpoint) { g.push = (g.push || []).filter(x => x.endpoint !== str(body.endpoint, 800)); save(); }
+    return send(res, 200, { ok: true });
   }
   if (m === 'POST' && p === '/api/requests') { // "Suggest a feature" and "Custom build" from the website and the admin
     const ip = clientIp(req), tk = 'req|' + ip;
@@ -1206,11 +1346,22 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   let mt;
 
   // ===== guest accounts (log in before ordering) =====
-  if ((mt = /^\/api\/menu\/([a-z0-9-]+)\/guest\/(me|signup|login|logout|google)$/.exec(p))) {
+  if ((mt = /^\/api\/menu\/([a-z0-9-]+)\/guest\/(me|signup|login|logout|google|offers)$/.exec(p))) {
     const r = db.restaurants.find(x => x.slug === mt[1]);
     if (!r) return fail(res, 404, 'Restaurant not found');
     const act = mt[2];
     if (m === 'GET' && act === 'me') { const g = guestOf(req, r); return send(res, 200, { guest: g ? publicGuest(g) : null }); }
+    if (act === 'offers') { // the diner's own offer settings at this restaurant: notifications on this phone + emails
+      const g = guestOf(req, r); if (!g) return fail(res, 401, 'Please log in first.');
+      const view = ep => ({ email: g.email ? maskEmail(g.email) : '', mail: !!(g.email && !g.mailOff), push: !!(ep && (g.push || []).some(x => x.endpoint === ep)), devices: (g.push || []).length, vapid: vapidKeys().publicKey });
+      if (m === 'GET') return send(res, 200, view(str(url.searchParams.get('ep'), 800)));
+      if (m !== 'POST') return fail(res, 404, 'Not found');
+      if (body.mail != null) { if (!g.email) return fail(res, 400, 'Add an email to your account to get offers by email.'); g.mailOff = !body.mail; g.mailOffAt = now(); }
+      let ep = str(body.endpoint, 800);
+      if (body.sub) { const s = webpush.validSub(body.sub); if (!s) return fail(res, 400, 'This phone could not turn on notifications. Try Chrome, or add the menu to your home screen.'); ep = s.endpoint; g.push = [s, ...(g.push || []).filter(x => x.endpoint !== s.endpoint)].slice(0, 5); }
+      else if (body.push === false && ep) g.push = (g.push || []).filter(x => x.endpoint !== ep);
+      save(); return send(res, 200, view(ep));
+    }
     if (m !== 'POST') return fail(res, 404, 'Not found');
     if (act === 'logout') { setCookie(res, 'vd_guest_' + r.id, '', 0); return send(res, 200, { ok: true }); }
     if (act === 'google') {
@@ -1847,7 +1998,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (m === 'GET' && p === '/api/admin/guests') {
       const stats = {};
       for (const o of db.orders) if (o.restaurantId === r.id && o.guestId && o.status !== 'cancelled') { const x = stats[o.guestId] || (stats[o.guestId] = { orders: 0, spent: 0 }); x.orders++; x.spent += o.total; }
-      return send(res, 200, db.guests.filter(g => g.restaurantId === r.id).map(g => ({ id: g.id, name: g.name, phone: g.phone, email: g.email, createdAt: g.createdAt, lastAt: g.lastAt, orders: (stats[g.id] || {}).orders || 0, spent: money((stats[g.id] || {}).spent || 0) })).sort((a, b) => b.lastAt.localeCompare(a.lastAt)));
+      return send(res, 200, db.guests.filter(g => g.restaurantId === r.id).map(g => ({ id: g.id, name: g.name, phone: g.phone, email: g.email, createdAt: g.createdAt, lastAt: g.lastAt, orders: (stats[g.id] || {}).orders || 0, spent: money((stats[g.id] || {}).spent || 0), offers: { push: (g.push || []).length, mail: !!(g.email && !g.mailOff) } })).sort((a, b) => b.lastAt.localeCompare(a.lastAt)));
     }
     if (m === 'POST' && (mt = /^\/api\/admin\/guests\/([A-Za-z0-9]+)\/password$/.exec(p))) {
       const g = db.guests.find(x => x.id === mt[1] && x.restaurantId === r.id);
@@ -1934,6 +2085,12 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     }
     // service requests
     if (m === 'GET' && p === '/api/admin/requests') return send(res, 200, mine(db.requests).filter(q => !q.done).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
+    if (m === 'GET' && p === '/api/admin/offers/audience') return send(res, 200, { ...offerAudience(r), guestLogin: r.guestLogin !== false, perDay: OFFER_SENDS_DAY });
+    if (m === 'POST' && (mt = /^\/api\/admin\/coupons\/([A-Za-z0-9]+)\/announce$/.exec(p))) {
+      const c = db.coupons.find(x => x.id === mt[1] && x.restaurantId === r.id); if (!c) return fail(res, 404, 'Coupon not found');
+      const why = offerWhy(r, c); if (why) return fail(res, 400, why);
+      return send(res, 200, { ok: true, announce: startOffer(r, c, baseUrl(req)) });
+    }
     if (p === '/api/admin/coupons' || /^\/api\/admin\/coupons\/[A-Za-z0-9]+$/.test(p)) {
       const cid = p.split('/')[4];
       const view = c => ({ ...c, label: couponLabel(c, r) });
@@ -1956,7 +2113,10 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
         if (m === 'POST' && !cid) {
           const c = { id: id(), restaurantId: r.id, code: '', type: 'percent', value: 10, minOrder: null, maxOff: null, maxUses: null, expires: null, active: true, showOnMenu: true, note: '', uses: 0, createdAt: now() };
           fill(c, { type: 'percent', ...body }); if (!c.code) throw new Error('Please type a coupon code');
-          db.coupons.push(c); save(); return send(res, 201, view(c));
+          db.coupons.push(c); save();
+          let sent = null, notSent = '';
+          if (body.announce) { notSent = offerWhy(r, c); if (!notSent) sent = startOffer(r, c, baseUrl(req)); }
+          return send(res, 201, { ...view(c), sent, notSent });
         }
         const c = db.coupons.find(x => x.id === cid && x.restaurantId === r.id);
         if (!c) return fail(res, 404, 'Coupon not found');

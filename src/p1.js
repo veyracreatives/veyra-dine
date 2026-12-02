@@ -36,6 +36,10 @@ const SPB = bid => C.SPORTS[SPK(bid)];
 const SPT = t => C.SPORTS[C.tournSport(ACX(), t)];
 const MULTI = () => !!B && C.sportsUsed(ACX()).length > 1;
 const SP = () => B ? C.venueSport(ACX()) : C.sportOf(null); // venue words: neutral when the academy runs more than one sport
+// batch form: what picking this sport does to the plan price
+const sportNote = (k, b) => { const others = C.sportsUsed({ sport: B.academy.sport, batches: B.batches.filter(x => !b || x.id !== b.id) }); const pr = CFG.plans;
+  if (others.includes(k)) return 'Each batch can have its own sport. Skills, drills and match words follow it.';
+  return `${esc(C.SPORTS[k].name)} is a new sport for your academy: +${inr(C.extraFee(pr, 'monthly'))}/month or +${inr(C.extraFee(pr, 'yearly'))}/year, added to your ${B.plan.type === 'trial' ? 'plan when you buy it' : 'next payment'}. Your first sport is included.`; };
 const ASSISTS = k => /^(football|basketball)$/.test(k);
 const VN = (pl, low) => { const w = SP().vn + (pl ? 's' : ''); return low ? w.toLowerCase() : w; };
 const navL = l => l === 'Grounds' ? VN(1) : l;
@@ -107,7 +111,7 @@ const DemoAPI = (() => {
     resetPw() { return no('Reset links work on the live site'); },
     changePw(oldPw, newPw) { load(); const u = db.users[db.ses.uid]; if (u.pw !== oldPw) return no('Your current password is wrong'); if (String(newPw).length < 8) return no('Use at least 8 characters'); u.pw = newPw; save(); return ok({ msg: 'Password changed' }); },
     activateKey(code) { load(); code = String(code).toUpperCase().trim(); const k = db.hq.keys.find(x => x.code === code); if (!k) return no('This key is not valid. Keys look like VFB-XXXX-XXXX-XXXX'); if (k.used) return no('This key was already used'); if (k.stopped) return no('This key was stopped by Veyra'); const a = ac(); C.applyPlan(a, k.plan, Date.now()); k.used = { aid: a.id, name: a.name, at: Date.now() }; db.hq.activity.unshift({ at: Date.now(), text: `${a.name} activated key ${code}` }); save(); return ok({ msg: 'Key activated. Your plan is on.' }); },
-    buyPlan(type) { load(); const a = ac(); const amt = db.hq.plans[type]; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
+    buyPlan(type) { load(); const a = ac(); const amt = C.planPrice(a, type, db.hq.plans).total; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
     upload() { return ok({ id: '' }); },
     reset() { reset(); return ok(); },
     subscribe(cb) { window.addEventListener('storage', e => { if (e.key === KEY) cb(); }); }

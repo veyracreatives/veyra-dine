@@ -16,10 +16,11 @@ fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true }); fs.mkdirSync(path
 /* ---------------- storage ---------------- */
 const DBF = path.join(DATA, 'db.json');
 let db;
-function fresh() { return { users: {}, mem: [], academies: {}, sessions: {}, resets: {}, files: {}, payments: {}, hq: { pw: null, plans: { monthly: 1450, yearly: 8500, trial: 10 }, sales: [], keys: [], activity: [], seq: 0, settings: { razorpay: { keyId: '', keySecret: '', webhookSecret: '' }, googleClientId: '', smtp: { host: '', port: 465, user: '', pass: '', from: '' }, seo: { gsc: { sa: '', site: '' }, bing: { key: '' }, psi: { key: '' }, verify: { google: '', bing: '' } } }, hqSessions: {} } }; }
+function fresh() { return { users: {}, mem: [], academies: {}, sessions: {}, resets: {}, files: {}, payments: {}, hq: { pw: null, plans: { monthly: 1450, yearly: 8500, trial: 10, extraSport: { monthly: 500, yearly: 3000 } }, sales: [], keys: [], activity: [], seq: 0, settings: { razorpay: { keyId: '', keySecret: '', webhookSecret: '' }, googleClientId: '', smtp: { host: '', port: 465, user: '', pass: '', from: '' }, seo: { gsc: { sa: '', site: '' }, bing: { key: '' }, psi: { key: '' }, verify: { google: '', bing: '' } } }, hqSessions: {} } }; }
 try { db = JSON.parse(fs.readFileSync(DBF, 'utf8')); } catch (e) { if (fs.existsSync(DBF)) { console.error('db.json could not be read. Not starting, so nothing is overwritten. Restore from data/backups.'); process.exit(1); } db = fresh(); }
 // 2026-11-26: Veyra set new prices (₹1,450 a month, ₹8,500 a year). Applied once; later changes in HQ are kept.
 if (db.hq && !db.hq.priceV) { db.hq.plans = Object.assign({}, db.hq.plans, { monthly: 1450, yearly: 8500 }); db.hq.priceV = 2; }
+if (db.hq && db.hq.plans && !db.hq.plans.extraSport) db.hq.plans.extraSport = { monthly: 500, yearly: 3000 }; // extra sport fee (1.6.0)
 const F0 = fresh(); for (const k of Object.keys(F0)) if (db[k] == null) db[k] = F0[k]; for (const k of Object.keys(F0.hq)) if (db.hq[k] == null) db.hq[k] = F0.hq[k];
 for (const k of Object.keys(F0.hq.settings)) if (db.hq.settings[k] == null) db.hq.settings[k] = F0.hq.settings[k];
 for (const k of Object.keys(F0.hq.settings.seo)) if (db.hq.settings.seo[k] == null) db.hq.settings.seo[k] = F0.hq.settings.seo[k];
@@ -144,6 +145,7 @@ setInterval(() => { for (const s of subs.values()) for (const r of s) { try { r.
 function recordSale(ac, plan, amt, via, ref) {
   db.hq.seq = (db.hq.seq || 0) + 1;
   const sale = { id: `VFR-${C.T.date().slice(0, 4)}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), aid: ac ? ac.id : '', academy: ac ? ac.name : '', plan, amt, via, ref: ref || '' };
+  if (ac && C.PLAN_DAYS[plan]) { const pr = C.planPrice(ac, plan, db.hq.plans); sale.sports = pr.sports; if (pr.extra) sale.academy += ` (${pr.sports} sports)`; }
   db.hq.sales.unshift(sale); return sale;
 }
 function applyPaid(aid, plan, amt, paymentId, orderId) {
@@ -211,7 +213,7 @@ function daily() {
       try { C.act(ac, ctx, 'fee.remind', { pid: p.id }, env); } catch (_) {}
     });
     const owner = db.users[(ac.admins || [])[0]]; const left = Math.ceil((ac.plan.until - now) / DAY);
-    if (owner && [3, 1, 0].includes(left)) mail(owner.email, left ? `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends in ${left} day${left === 1 ? '' : 's'}` : `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends today`, `Hi ${owner.name},\n\nPick a plan to keep ${ac.name} running: ${BASE}/#admin-setup\nMonthly ₹${db.hq.plans.monthly.toLocaleString('en-IN')} or yearly ₹${db.hq.plans.yearly.toLocaleString('en-IN')}. No GST. Your data is always kept.\n`);
+    if (owner && [3, 1, 0].includes(left)) mail(owner.email, left ? `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends in ${left} day${left === 1 ? '' : 's'}` : `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends today`, `Hi ${owner.name},\n\nPick a plan to keep ${ac.name} running: ${BASE}/#admin-setup\nMonthly ₹${C.planPrice(ac, 'monthly', db.hq.plans).total.toLocaleString('en-IN')} or yearly ₹${C.planPrice(ac, 'yearly', db.hq.plans).total.toLocaleString('en-IN')}${C.planPrice(ac, 'monthly', db.hq.plans).extra ? ` (includes your ${C.sportsUsed(ac).length} sports)` : ''}. No GST. Your data is always kept.\n`);
     ping(ac.id);
   }
   save();
@@ -223,7 +225,7 @@ function hqToken(req) { return String(req.headers['x-hq-token'] || '') || cookie
 function hqSession(req) { const t = hqToken(req); const s = own(db.hq.hqSessions, t); if (!s || s.exp < Date.now()) return null; s.exp = Date.now() + 30 * 60 * 1000; return s; }
 function hqState() {
   const now = Date.now();
-  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt }; }).sort((a, b) => b.createdAt - a.createdAt);
+  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt }; }).sort((a, b) => b.createdAt - a.createdAt);
   const s = db.hq.settings;
   return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
     settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo'] };
@@ -231,7 +233,7 @@ function hqState() {
 function hqAct(p) {
   const T = C.T; const ac = p.aid && own(db.academies, p.aid);
   switch (p.type) {
-    case 'plans.save': { const m = +p.monthly, y = +p.yearly, t = +p.trial; if (!(m > 0 && y > 0 && t >= 1 && t <= 60)) throw new Error('Check the prices'); const pts = Object.assign({}, (db.hq.plans || {}).points || {}); if (p.mPoints != null) pts.monthly = C.cleanPoints(p.mPoints); if (p.yPoints != null) pts.yearly = C.cleanPoints(p.yPoints); db.hq.plans = { monthly: Math.round(m), yearly: Math.round(y), trial: Math.round(t), points: pts }; hqLog(`Prices changed: ₹${m}/month, ₹${y}/year, ${t}-day trial`); return 'Prices saved. The website shows them now.'; }
+    case 'plans.save': { const m = +p.monthly, y = +p.yearly, t = +p.trial; if (!(m > 0 && y > 0 && t >= 1 && t <= 60)) throw new Error('Check the prices'); const pts = Object.assign({}, (db.hq.plans || {}).points || {}); if (p.mPoints != null) pts.monthly = C.cleanPoints(p.mPoints); if (p.yPoints != null) pts.yearly = C.cleanPoints(p.yPoints); const ex = Object.assign({}, C.EXTRA_SPORT, (db.hq.plans || {}).extraSport || {}); if (p.extraMonthly != null && +p.extraMonthly >= 0) ex.monthly = Math.round(+p.extraMonthly); if (p.extraYearly != null && +p.extraYearly >= 0) ex.yearly = Math.round(+p.extraYearly); db.hq.plans = { monthly: Math.round(m), yearly: Math.round(y), trial: Math.round(t), points: pts, extraSport: ex }; hqLog(`Prices changed: ₹${m}/month, ₹${y}/year, ${t}-day trial`); return 'Prices saved. The website shows them now.'; }
     case 'key.make': { if (!C.PLAN_DAYS[p.plan]) throw new Error('Pick a plan'); const forName = String(p.forName || '').slice(0, 80);
       let email = String(p.email || '').trim().toLowerCase().slice(0, 120);
       if (email && !okEmail(email)) throw new Error('Check the email address');
@@ -248,8 +250,8 @@ function hqAct(p) {
       k.email = email; return keyMail(email, k).then(ok => { if (!ok) throw new Error(`Email to ${email} failed. Check Settings > Email.`); k.emailed = Date.now(); hqLog(`Key ${k.code} emailed to ${email}`); save(); return `Key emailed to ${email}`; }); }
     case 'key.stop': { const k = db.hq.keys.find(x => x.code === p.code); if (!k) throw new Error('Key not found'); k.stopped = !k.stopped; hqLog(`Key ${k.code} ${k.stopped ? 'stopped' : 'restarted'}`); return k.stopped ? 'Key stopped. It cannot be used now.' : 'Key works again'; }
     case 'academy.extend': { if (!ac) throw new Error('Academy not found'); const d = Math.max(1, Math.min(365, +p.days || 10)); ac.plan.until = Math.max(Date.now(), ac.plan.until) + d * DAY; ac.v++; hqLog(`${ac.name}: added ${d} days`); ping(ac.id); return planOnMail(ac, 'days').then(ok => `Added ${d} days to ${ac.name}${ok ? '. Owner emailed.' : ''}`); }
-    case 'academy.paid': { if (!ac) throw new Error('Academy not found'); if (!C.PLAN_DAYS[p.plan]) throw new Error('Pick a plan'); const amt = Math.round(+p.amount || db.hq.plans[p.plan]); C.applyPlan(ac, p.plan, Date.now()); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt }); const sale = recordSale(ac, p.plan, amt, 'Manual · ' + (p.via || 'UPI')); hqLog(`${ac.name} marked paid (${p.plan})`); ping(ac.id);
-      return planOnMail(ac, 'paid', amt, sale.id).then(ok => `${ac.name} is on the ${p.plan} plan${ok ? '. Owner emailed the receipt.' : mailOn() ? '. Email to the owner failed (see Activity).' : '. No email sent: fill in Settings > Email.'}`); }
+    case 'academy.paid': { if (!ac) throw new Error('Academy not found'); if (!C.PLAN_DAYS[p.plan]) throw new Error('Pick a plan'); const pr = C.planPrice(ac, p.plan, db.hq.plans), amt = Math.round(+p.amount || pr.total); C.applyPlan(ac, p.plan, Date.now()); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt }); const sale = recordSale(ac, p.plan, amt, 'Manual · ' + (p.via || 'UPI')); hqLog(`${ac.name} marked paid (${p.plan})`); ping(ac.id);
+      return planOnMail(ac, 'paid', amt, sale.id).then(ok => `${ac.name} is on the ${p.plan} plan for ₹${amt.toLocaleString('en-IN')}${pr.extra ? ` (${pr.text})` : ''}${ok ? '. Owner emailed the receipt.' : mailOn() ? '. Email to the owner failed (see Activity).' : '. No email sent: fill in Settings > Email.'}`); }
     case 'academy.suspend': { if (!ac) throw new Error('Academy not found'); ac.suspended = !ac.suspended; ac.v++; hqLog(`${ac.name} ${ac.suspended ? 'paused' : 'restored'}`); ping(ac.id); return ac.suspended ? `${ac.name} is paused` : `${ac.name} is back on`; }
     case 'sale.manual': { const amt = Math.round(+p.amount); if (!amt) throw new Error('Add the amount'); recordSale(ac || null, p.plan || 'other', amt, 'Manual · ' + (p.via || 'UPI')); if (!ac) db.hq.sales[0].academy = String(p.forName || 'Other'); hqLog(`Manual sale ₹${amt}`); return 'Sale added'; }
     case 'settings.save': { const s = db.hq.settings;
@@ -461,9 +463,9 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/plan/order') {
         if (s.role !== 'admin') return bad(res, 'Only the academy admin can buy a plan', 403);
         const R = db.hq.settings.razorpay; if (!R.keyId || !R.keySecret) return bad(res, 'Online payment is not switched on yet. Email marketing@veyracreatives.com for a licence key.');
-        const plan = b.plan === 'monthly' ? 'monthly' : 'yearly'; const amt = db.hq.plans[plan]; const usr = db.users[s.uid];
-        const o = await rzp('POST', '/orders', { amount: amt * 100, currency: 'INR', receipt: 'vf-' + Date.now(), notes: { aid: ac.id, plan, academy: ac.name } });
-        return send(res, 200, { orderId: o.id, amount: o.amount, keyId: R.keyId, description: `${plan === 'yearly' ? 'Yearly' : 'Monthly'} plan · ${ac.name}`, name: usr.name, email: usr.email });
+        const plan = b.plan === 'monthly' ? 'monthly' : 'yearly'; const pr = C.planPrice(ac, plan, db.hq.plans), amt = pr.total; const usr = db.users[s.uid];
+        const o = await rzp('POST', '/orders', { amount: amt * 100, currency: 'INR', receipt: 'vf-' + Date.now(), notes: { aid: ac.id, plan, academy: ac.name, sports: String(pr.sports), extra: String(pr.extraAmt) } });
+        return send(res, 200, { orderId: o.id, amount: o.amount, keyId: R.keyId, description: `${plan === 'yearly' ? 'Yearly' : 'Monthly'} plan${pr.extra ? ` + ${pr.extra} extra sport${pr.extra > 1 ? 's' : ''}` : ''} · ${ac.name}`, name: usr.name, email: usr.email });
       }
       if (p === '/api/plan/verify') {
         const R = db.hq.settings.razorpay; const exp = crypto.createHmac('sha256', R.keySecret).update(b.razorpay_order_id + '|' + b.razorpay_payment_id).digest('hex');

@@ -62,14 +62,24 @@ C.sportOf = ac => C.SPORTS[(ac && ac.sport) || 'football'] || C.SPORTS.football;
 /* multi-sport: the academy sport is the main sport; a batch can pick its own (b.sport). One plan covers every sport. */
 C.mainSport = ac => (ac && C.SPORTS[ac.sport]) ? ac.sport : 'football';
 C.batchSport = (ac, bid) => { const b = ac && (ac.batches || []).find(x => x.id === bid); return b && b.sport && C.SPORTS[b.sport] ? b.sport : C.mainSport(ac); };
-C.sportsUsed = ac => [...new Set([C.mainSport(ac), ...((ac && ac.batches) || []).map(b => C.batchSport(ac, b.id))])];
+// sports the academy really runs: one per batch sport (the main sport alone counts only when there are no batches yet)
+C.sportsUsed = ac => { const bs = ((ac && ac.batches) || []).map(b => C.batchSport(ac, b.id)); return bs.length ? [...new Set(bs)] : [C.mainSport(ac)]; };
 C.sportsText = ac => C.sportsUsed(ac).map(k => C.SPORTS[k].name).join(', ');
 C.venueSport = ac => C.sportsUsed(ac).length > 1 ? Object.assign({}, C.SPORTS.other, { name: C.sportsText(ac) }) : C.sportOf(ac);
+/* extra sports: the first sport is in the plan; each extra sport adds a fee (HQ can change it in db.hq.plans.extraSport).
+   A sport added mid-plan is charged with the NEXT payment, combined into one bill. Use C.planPrice for every amount
+   (checkout, HQ mark paid, emails, and subscriptions). */
+C.EXTRA_SPORT = { monthly: 500, yearly: 3000 };
+C.extraFee = (plans, type) => { const e = (plans && plans.extraSport) || {}; const v = Number(e[type]); return e[type] != null && e[type] !== '' && v >= 0 ? Math.round(v) : (C.EXTRA_SPORT[type] || 0); };
+C.planPrice = (ac, type, plans) => {
+  const base = Math.round(Number((plans || {})[type])) || 0, sports = C.sportsUsed(ac).length, extra = Math.max(0, sports - 1), fee = C.extraFee(plans, type);
+  return { type, base, sports, extra, fee, extraAmt: extra * fee, total: base + extra * fee, text: extra ? `₹${base.toLocaleString('en-IN')} + ${extra} extra sport${extra > 1 ? 's' : ''} × ₹${fee.toLocaleString('en-IN')}` : `₹${base.toLocaleString('en-IN')}` };
+};
 C.tournSport = (ac, t) => t && t.batch && (ac.batches || []).some(b => b.id === t.batch) ? C.batchSport(ac, t.batch) : (t && C.SPORTS[t.sport] ? t.sport : C.mainSport(ac));
 C.drillSport = (ac, d) => d.sport && C.SPORTS[d.sport] ? d.sport : (C.sportOf(ac).drills.some(x => x[0] === d.name) ? C.mainSport(ac) : '');
 C.drillsForBatch = (ac, drills, bid) => { const k = C.batchSport(ac, bid); return drills.filter(d => { const s = C.drillSport(ac, d); return !s || s === k; }); };
 C.addStarterDrills = (ac, sport) => { C.SPORTS[sport].drills.forEach(d => { if (!ac.drills.some(x => x.name === d[0] && C.drillSport(ac, x) === sport)) ac.drills.push({ id: C.id('d'), name: d[0], cat: d[1], mins: d[2], sport }); }); };
-C.PLAN_POINTS = { monthly: ['Admin, manager, coach and parent apps', 'Every sport you run, one plan', 'Attendance for players and coaches', 'UPI fee collection and receipts', 'Player breaks, coach leave and salaries', 'Tournaments, training and kit', 'Fee reminders', 'Excel / CSV player import', 'Hindi and Marathi for parents and coaches', 'Free setup call for your batches'], yearly: ['Everything in Monthly', 'Priority help by email', 'One payment for the whole year'] };
+C.PLAN_POINTS = { monthly: ['Admin, manager, coach and parent apps', 'First sport included. Each extra sport is a small add-on', 'Attendance for players and coaches', 'UPI fee collection and receipts', 'Player breaks, coach leave and salaries', 'Tournaments, training and kit', 'Fee reminders', 'Excel / CSV player import', 'Hindi and Marathi for parents and coaches', 'Free setup call for your batches'], yearly: ['Everything in Monthly', 'Priority help by email', 'One payment for the whole year'] };
 C.cleanPoints = a => (Array.isArray(a) ? a : String(a || '').split('\n')).map(x => String(x).trim().slice(0, 90)).filter(Boolean).slice(0, 12);
 C.drillsFor = sport => (C.SPORTS[sport] || C.SPORTS.football).drills.map((d, i) => ({ id: 'd' + (i + 1), name: d[0], cat: d[1], mins: d[2] }));
 C.newAcademy = ({ name, place, now, trialDays, sport }) => {
@@ -253,7 +263,7 @@ def('batch.save', AD, (ac, ctx, p) => {
   const fee = num(p.fee, 0, 1000000); if (fee == null) err('Add the monthly fee');
   const g = ac.grounds.find(x => x.id === p.ground) || ac.grounds[0];
   const data = { name, age: str(p.age, 40), days: [...new Set(days)], time: p.time, mins: num(p.mins, 30, 240) || 60, ground: g ? g.id : '', coach: p.coach || '', fee, tint: C.TINTS.includes(p.tint) ? p.tint : C.TINTS[ac.batches.length % 5] };
-  const was = p.id ? batch(ac, p.id) : null, sp = C.SPORTS[p.sport] ? p.sport : was ? C.batchSport(ac, was.id) : C.mainSport(ac);
+  const before = C.sportsUsed(ac), was = p.id ? batch(ac, p.id) : null, sp = C.SPORTS[p.sport] ? p.sport : was ? C.batchSport(ac, was.id) : C.mainSport(ac);
   data.sport = sp === C.mainSport(ac) ? undefined : sp;
   const mn = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), s0 = mn(data.time), e0 = s0 + data.mins;
   ac.batches.filter(x => x.id !== p.id && x.days.some(d => data.days.includes(d)) && s0 < mn(x.time) + (x.mins || 60) && mn(x.time) < e0).forEach(x => {
@@ -263,7 +273,8 @@ def('batch.save', AD, (ac, ctx, p) => {
   if (p.id) { const b = Object.assign(batch(ac, p.id) || err('Batch not found'), data); if (!b.sport) delete b.sport; }
   else { const b = { id: C.id('b'), ...data }; if (!b.sport) delete b.sport; ac.batches.push(b); }
   C.addStarterDrills(ac, sp);
-  return { msg: p.id ? 'Batch saved' : 'Batch added' };
+  const added = !before.includes(sp) && C.sportsUsed(ac).length > before.length;
+  return { msg: (p.id ? 'Batch saved' : 'Batch added') + (added ? `. ${C.SPORTS[sp].name} is an extra sport: its fee is added to your ${ac.plan.type === 'trial' ? 'plan when you buy it' : 'next plan payment'}.` : '') };
 });
 def('batch.delete', AD, (ac, ctx, p) => {
   if (active(ac).some(x => x.batch === p.id)) err('Move the players in this batch first');
@@ -718,7 +729,7 @@ C.boot = (ac, me, now, extra) => {
   const B = {
     v: ac.v, now, today, month, me: { uid: me.uid, role, sid: me.sid || '', name: me.name, email: me.email || '' },
     academy: { id: ac.id, name: ac.name, place: ac.place, sport: ac.sport || 'football', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
-    plan: { type: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, daysLeft: Math.max(0, Math.ceil((ac.plan.until - now) / DAY)) },
+    plan: { type: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, daysLeft: Math.max(0, Math.ceil((ac.plan.until - now) / DAY)), sportsPaid: ac.plan.type === 'trial' ? 0 : ac.plan.sports || 1 },
     batches: ac.batches.map(b => ({ ...b, off: (b.off || []).filter(d => d >= T.add(today, -7)) })), grounds: ac.grounds, staff, players, kids, myBatches,
     att, sessionsToday: C.sessionsOn(ac, today).map(b => b.id),
     notices: ac.notices.filter(visibleTo).slice(0, 60),
@@ -853,7 +864,7 @@ C.PLAN_DAYS = { monthly: 30, yearly: 365 };
 C.applyPlan = (ac, type, now, days) => {
   if (!C.PLAN_DAYS[type]) err('Unknown plan');
   const from = Math.max(now, ac.plan && ac.plan.type !== 'trial' ? ac.plan.until : now);
-  ac.plan = { type, until: from + (days || C.PLAN_DAYS[type]) * DAY, since: now };
+  ac.plan = { type, until: from + (days || C.PLAN_DAYS[type]) * DAY, since: now, sports: C.sportsUsed(ac).length };
   ac.v = (ac.v || 0) + 1;
   ac.feed.unshift({ id: C.id('f'), at: now, by: 'Veyra', ico: 'ok', title: `${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is active`, sub: 'Paid until ' + T.full(T.date(ac.plan.until)), href: { admin: 'setup' }, aud: { roles: ['admin'] } });
   return ac.plan;

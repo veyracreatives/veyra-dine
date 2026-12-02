@@ -2890,6 +2890,104 @@
    "tag": "p",
    "text": "Veyra Dine In is free for 10 days. After that it is ₹799 a month, ₹3,999 for 6 months, or ₹5,999 a year. Every plan includes all features, online hosting for your menu and all updates while it is active.",
    "section": "Good to know"
+  },
+  {
+   "k": "t09585538",
+   "type": "text",
+   "tag": "span",
+   "text": "New · Order only at the restaurant",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "t64fe4c0a",
+   "type": "text",
+   "tag": "h2",
+   "text": "No more orders from people who are not there",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "ta816a151",
+   "type": "text",
+   "tag": "p",
+   "text": "Someone took a photo of your table QR and ordered from home? Not any more. Pin your restaurant on a map and pick how far guests can order from. The menu checks the guest is really there before the order goes.",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "tf83999fd",
+   "type": "text",
+   "tag": "b",
+   "text": "You choose the distance",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "t58aa8a1c",
+   "type": "text",
+   "tag": "span",
+   "text": "Drop the pin, then set the metres: 100 m suits most cafes, more for a big garden or food court. Inside, the order goes. Outside, the guest is told to come in first.",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "tdd24799d",
+   "type": "text",
+   "tag": "b",
+   "text": "On your WiFi? No location needed",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "t75b4b226",
+   "type": "text",
+   "tag": "span",
+   "text": "Guests on your restaurant WiFi order straight away. Save your WiFi once in Settings and the Windows app at the counter keeps it up to date.",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "td6cc4c45",
+   "type": "text",
+   "tag": "b",
+   "text": "Location off? The waiter confirms",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "t438c4b18",
+   "type": "text",
+   "tag": "span",
+   "text": "If a phone won't share its location, the order still comes in, marked “Location not checked”. It reaches the kitchen only after a waiter or the counter taps Accept.",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "ta79fc90a",
+   "type": "text",
+   "tag": "b",
+   "text": "Works with WiFi backup and offline mode",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "t7b436f25",
+   "type": "text",
+   "tag": "span",
+   "text": "When the internet is down, the backup QR on your own WiFi keeps taking orders as before. Staff orders never need a location.",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "tad642c56",
+   "type": "text",
+   "tag": "small",
+   "text": "Turn it on in Settings › Order only at the restaurant. Switch it off any day you do takeaway only.",
+   "section": "Order only at the restaurant"
+  },
+  {
+   "k": "t2205a8a3",
+   "type": "text",
+   "tag": "p",
+   "text": "Order only at the restaurant",
+   "section": "Built for Indian restaurants"
+  },
+  {
+   "k": "t8b3b99de",
+   "type": "text",
+   "tag": "p",
+   "text": "Guests must be within the metres you set, or on your WiFi. No more orders from a photo of the QR.",
+   "section": "Built for Indian restaurants"
   }
  ],
  "prices": {

@@ -741,6 +741,60 @@
     if (window.vdDesktop || isStandalone() || !isPhone() || lsGet('vd_app_hint')) return '';
     return `<div class="banner app-hint">${icon('mobile', 22)}<span><b>Use this as an app.</b> Put Dine In Admin on your home screen and open it in one tap.</span><button class="btn btn-primary" id="appInstall">${S.installEvt ? 'Install' : 'How'}</button><button class="icon-btn" id="appHintX" aria-label="Hide">${icon('x', 18)}</button></div>`;
   }
+  function geoPanel(r) {
+    const F = document.getElementById('geoF'); if (!F) return;
+    const G = Object.assign({ on: false, lat: null, lng: null, radius: 100 }, r.geoCfg || {});
+    let pin = G.lat != null ? { lat: G.lat, lng: G.lng } : null, map = null, mk = null, ring = null;
+    const box = document.getElementById('geoMap'), pinTxt = document.getElementById('geoPin'), rad = () => Math.max(20, Math.min(5000, Number(F.radius.value) || 100));
+    const showPin = () => { pinTxt.innerHTML = pin ? `${icon('pin', 14)} Pin at ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}. Drag it or tap the map to move it.` : 'Tap the map on your restaurant to drop the pin.'; };
+    const draw = () => {
+      showPin(); if (!map || !pin) return;
+      if (!mk) { mk = L.marker(pin, { draggable: true }).addTo(map); mk.on('dragend', () => { const p = mk.getLatLng(); pin = { lat: p.lat, lng: p.lng }; draw(); }); } else mk.setLatLng(pin);
+      if (!ring) ring = L.circle(pin, { radius: rad(), color: '#E4572E', weight: 2, fillOpacity: 0.12 }).addTo(map); else { ring.setLatLng(pin); ring.setRadius(rad()); }
+    };
+    const go = (p, z) => { pin = p; draw(); if (map) { map.setView(p, z || 18); } };
+    showPin();
+    const load = () => new Promise((ok, no) => {
+      if (window.L) return ok();
+      if (!document.querySelector('link[href="/assets/leaflet/leaflet.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/leaflet/leaflet.css'; document.head.appendChild(l); }
+      const sc = document.createElement('script'); sc.src = '/assets/leaflet/leaflet.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc);
+    });
+    load().then(() => {
+      if (!document.body.contains(box)) return;
+      box.innerHTML = ''; L.Icon.Default.imagePath = '/assets/leaflet/images/';
+      map = L.map(box, { scrollWheelZoom: false }).setView(pin || [19.033, 73.0297], pin ? 18 : 12); // Navi Mumbai until the owner finds their spot
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+      map.on('click', e => { pin = { lat: e.latlng.lat, lng: e.latlng.lng }; draw(); });
+      draw(); setTimeout(() => map.invalidateSize(), 200);
+    }).catch(() => { box.innerHTML = '<div class="geo-wait">The map needs internet. Use “I\'m at the restaurant” instead.</div>'; });
+    F.radius.oninput = () => { if (ring) ring.setRadius(rad()); };
+    const find = async () => {
+      const q = document.getElementById('geoQ').value.trim(); if (!q) return;
+      try { const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=' + encodeURIComponent(q)); const d = await res.json(); if (!d.length) return toast('Could not find that place. Try the area name, then tap the map on your restaurant.', 'error'); if (map) map.setView([+d[0].lat, +d[0].lon], 17); toast('Now tap the map on your restaurant to drop the pin', 'ok'); }
+      catch { toast('Search needs internet. You can also tap the map.', 'error'); }
+    };
+    document.getElementById('geoGo').onclick = find;
+    document.getElementById('geoQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); find(); } };
+    document.getElementById('geoMe').onclick = e => {
+      const b = e.currentTarget; if (!navigator.geolocation) return toast('This device cannot share its location. Tap the map instead.', 'error');
+      b.disabled = true;
+      navigator.geolocation.getCurrentPosition(p => { b.disabled = false; go({ lat: p.coords.latitude, lng: p.coords.longitude }); toast(`Pin placed where you are (within about ${Math.round(p.coords.accuracy)} m). Drag it if it's a little off.`, 'ok'); },
+        () => { b.disabled = false; toast('Could not get your location. Allow location for this page, or tap the map on your restaurant.', 'error'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    };
+    const wl = () => { const g = Object.assign({}, S.me.restaurant.geoCfg || {}), L = g.wifiIps || []; document.getElementById('geoWifiList').innerHTML = L.length ? L.map(x => `<div class="geo-wifi-row">${icon('wifi', 14)}<span><b>${esc(x.name || 'Restaurant WiFi')}</b><small>Saved ${esc(new Date(x.at).toLocaleDateString())}</small></span><button type="button" class="btn btn-sm btn-ghost" data-rmwifi="${esc(x.ip)}">Remove</button></div>`).join('') : `<p class="muted" style="margin:0;font-size:13px">No WiFi saved yet.${g.autoIp ? ' The Windows app has saved your counter connection.' : ''}</p>`;
+      document.querySelectorAll('[data-rmwifi]').forEach(b => b.onclick = async () => { try { S.me.restaurant = await api('/api/admin/settings', { method: 'PUT', body: { geo: { removeWifi: b.dataset.rmwifi } } }); saveCache(); wl(); here(); toast('WiFi removed', 'ok'); } catch (err) { toast(esc(err.message), 'error'); } }); };
+    const here = () => api('/api/admin/geo/here').then(h => { const el = document.getElementById('geoHere'); if (el) el.textContent = h.private ? 'This device is on a local address, so open the admin from your website address to save the WiFi.' : h.saved ? 'This device is on a saved WiFi.' : ''; }).catch(() => {});
+    wl(); here();
+    document.getElementById('geoWifiAdd').onclick = async () => {
+      try { S.me.restaurant = await api('/api/admin/settings', { method: 'PUT', body: { geo: { addWifi: true, wifiName: (S.me.restaurant.wifiCfg && S.me.restaurant.wifiCfg.ssid) || 'Restaurant WiFi' } } }); saveCache(); wl(); here(); toast(`${icon('check', 18)} WiFi saved. Guests on it can order without location.`, 'ok'); }
+      catch (err) { toast(esc(err.message), 'error'); }
+    };
+    F.onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(F);
+      try { S.me.restaurant = await api('/api/admin/settings', { method: 'PUT', body: { geo: { on: !!f.get('on'), wifiAuto: !!f.get('wifiAuto'), radius: rad(), lat: pin ? pin.lat : null, lng: pin ? pin.lng : null } } }); saveCache(); toast(`${icon('check', 18)} ${f.get('on') ? `Location check on: guests must be within ${rad()} m` : 'Location saved. The check is off'}`, 'ok'); }
+      catch (err) { toast(esc(err.message), 'error'); }
+    };
+  }
   async function phonePanel(box) {
     if (!box) return;
     const ios = isIOS(), inApp = isStandalone();
@@ -828,8 +882,9 @@
     const mins = (Date.now() - Date.parse(o.createdAt)) / 60000;
     const next = { new: ['preparing', 'Accept & start cooking'], preparing: ['ready', o.channel ? 'Packed, ready for rider' : 'Mark as ready'], ready: ['served', o.channel ? 'Picked up by rider' : 'Mark as served'] }[o.status];
     return `<article class="order ${S.newIds.has(o.id) ? 'is-new' : ''}">
-      <div class="o-head"><div>${o.channel ? `<span class="plat-tag plat-${esc(o.channel)}">${o.channel === 'swiggy' ? 'Swiggy' : 'Zomato'}</span>` : ''}<div class="o-table">${esc(o.channel ? (o.platformRef ? '#' + o.platformRef : 'Delivery') : o.tableName)}</div><div class="o-meta">Order #${o.number}${o.customerName ? ' · ' + esc(o.customerName) : ''}</div>${o.offline && String(o.id).startsWith('off-') ? `<span class="badge badge-amber o-tag">${icon('wifi', 12)} Saved offline</span>` : o.channel ? '' : o.source === 'counter' ? `<span class="badge badge-grey o-tag">${o.tableId ? 'Taken by staff' : 'Counter order'}</span>` : o.source === 'waiter' ? `<span class="badge badge-grey o-tag">Waiter${o.waiter ? ' ' + esc(o.waiter) : ''}</span>` : ''}</div>
+      <div class="o-head"><div>${o.channel ? `<span class="plat-tag plat-${esc(o.channel)}">${o.channel === 'swiggy' ? 'Swiggy' : 'Zomato'}</span>` : ''}<div class="o-table">${esc(o.channel ? (o.platformRef ? '#' + o.platformRef : 'Delivery') : o.tableName)}</div><div class="o-meta">Order #${o.number}${o.customerName ? ' · ' + esc(o.customerName) : ''}</div>${o.offline && String(o.id).startsWith('off-') ? `<span class="badge badge-amber o-tag">${icon('wifi', 12)} Saved offline</span>` : o.channel ? '' : o.source === 'counter' ? `<span class="badge badge-grey o-tag">${o.tableId ? 'Taken by staff' : 'Counter order'}</span>` : o.source === 'waiter' ? `<span class="badge badge-grey o-tag">Waiter${o.waiter ? ' ' + esc(o.waiter) : ''}</span>` : ''}${o.geo && o.geo.none ? `<span class="badge badge-amber o-tag">${icon('pin', 12)} Location not checked</span>` : ''}</div>
         ${dueChip(o, mins)}</div>
+      ${o.geo && o.geo.none && o.status === 'new' ? `<div class="o-geo">${icon('pin', 16)}<span>The guest's phone did not share its location. Check the guest is at ${esc(o.tableName)} before you accept. It goes to the kitchen only after you accept.</span></div>` : ''}
       <div class="o-items">${o.items.map(l => `<div class="o-line"><span class="q">${l.qty}×</span>${dietMark(l.diet)}<span class="nm">${esc(l.name)}${l.note ? `<small>${esc(l.note)}</small>` : ''}${l.by && new Set(o.items.map(x => x.by)).size > 1 ? `<small class="by">for ${esc(l.by)}</small>` : ''}</span></div>`).join('')}</div>
       ${o.note ? `<div class="o-note">${icon('edit', 16)} ${esc(o.note)}</div>` : ''}
       <div class="o-foot"><span class="total">${cur(o.total)}${o.coupon ? `<small class="cpn">${esc(o.coupon)} −${cur(o.discount)}</small>` : ''}</span>
@@ -867,8 +922,8 @@
         chime(2); notify(`New order · ${o.tableName}`, o.items.map(l => `${l.qty}× ${l.name}`).join(', ') + ' · ' + cur(o.total));
         toast(`${icon('bell', 18)} New order from <b>${esc(o.tableName)}</b>`, 'ok');
         S.mobileCol = 'new';
-        if (BILLCFG().autoKot && window.vdDesktop && window.vdDesktop.print) printKot(o);
-      }
+        if (BILLCFG().autoKot && window.vdDesktop && window.vdDesktop.print && !(o.geo && o.geo.none)) printKot(o);
+      } else if (o.geo && o.geo.none && o.status === 'preparing' && BILLCFG().autoKot && window.vdDesktop && window.vdDesktop.print) { const was = S.orders.find(x => x.id === o.id); if (was && was.status === 'new') printKot(o); } // print once staff confirm it
       upsertOrder(o);
     });
     es.addEventListener('request', e => {
@@ -1327,6 +1382,22 @@
         ${r.upiId ? '' : '<p class="muted" style="margin:0;font-size:13px">Add your UPI ID under “Split bill and UPI payments” to turn on pay at the table.</p>'}
         <p class="muted" style="margin:0;font-size:13px">${window.vdDesktop ? 'To print the kitchen ticket (KOT) by itself for every order, turn on “Print a KOT automatically” under Bill printer below.' : 'Kitchen tickets print by themselves in the Windows app (Settings › Bill printer).'} Guests' “I've paid” shows here with the amount. Check it in your UPI app.</p>
       </div></form>
+      <form class="panel" id="geoF"><div class="panel-head"><div><h2>Order only at the restaurant</h2><span class="muted" style="font-size:14px">Guests can send orders from the QR menu only when their phone is near your restaurant. Someone who took a photo of the QR at home can't order.</span></div></div><div class="panel-body form">
+        <label class="switch"><input type="checkbox" name="on" ${r.geoCfg && r.geoCfg.on ? 'checked' : ''}><span class="track"></span>Check the guest's location before a QR order</label>
+        <div class="geo-find"><input class="input" id="geoQ" placeholder="Search your restaurant's area or address" value="${esc(r.address || '')}" maxlength="200"><button type="button" class="btn" id="geoGo">${icon('search', 16)} Find</button><button type="button" class="btn" id="geoMe">${icon('pin', 16)} I'm at the restaurant</button></div>
+        <div class="geo-map" id="geoMap"><div class="geo-wait">Loading map…</div></div>
+        <p class="muted geo-pin" id="geoPin" style="margin:0;font-size:13px"></p>
+        <label class="field geo-rad"><span>Allowed distance from the pin</span><span class="pc-in"><input class="input" name="radius" type="number" min="20" max="5000" step="5" value="${(r.geoCfg && r.geoCfg.radius) || 100}"><b>metres</b></span><small>100 metres suits most cafes. Phones indoors can be 20 to 50 metres out, so very small distances may stop real guests. Up to 50 metres of phone error is allowed for you.</small></label>
+        <div class="geo-wifi"><b>${icon('wifi', 16)} Guests on your WiFi</b><span class="muted">Phones on your restaurant WiFi can order without sharing location. Open this page on a phone or computer connected to your WiFi and tap the button.</span>
+          <div id="geoWifiList"></div>
+          <div class="geo-wifi-act"><button type="button" class="btn btn-sm" id="geoWifiAdd">${icon('plus', 16)} This device is on our WiFi, save it</button><span class="muted" id="geoHere" style="font-size:13px"></span></div>
+          <label class="switch"><input type="checkbox" name="wifiAuto" ${r.geoCfg && r.geoCfg.wifiAuto === false ? '' : 'checked'}><span class="track"></span>Let the Windows app at the counter keep the WiFi up to date</label>
+          <small class="muted">If your internet company changes your connection's address, guests are simply asked for location until it is saved again. The WiFi backup QR keeps working with no internet, so nothing changes there.</small>
+        </div>
+        <div class="geo-how"><b>If a guest's phone won't share location</b><span>The order still comes in, marked “Location not checked”. It reaches the kitchen only after you or a waiter tap Accept. Guests more than the distance away can't order.</span></div>
+        <p class="muted" style="margin:0;font-size:13px">Your staff can still take any order from Take order or the waiter app, with no location check. Turn this off for takeaway or delivery-only days.</p>
+        <button class="btn btn-primary" style="justify-self:start">Save location check</button>
+      </div></form>
       <form class="panel" id="platF"><div class="panel-head"><div><h2>Swiggy and Zomato orders</h2><span class="muted" style="font-size:14px">When an order comes in on the Swiggy or Zomato partner app, tap Take order › Swiggy or Zomato, type their order number and the dishes. It goes to the kitchen display and the KOT like any other order, and Sales by date shows it separately with the commission.</span></div></div><div class="panel-body form">
         ${['swiggy', 'zomato'].map(k => { const P = (r.platforms || {})[k] || { on: true, commission: 0 }, n = k === 'swiggy' ? 'Swiggy' : 'Zomato'; return `<div class="plat-row"><span class="plat-tag plat-${k}">${n}</span><label class="switch"><input type="checkbox" name="${k}On" ${P.on ? 'checked' : ''}><span class="track"></span>Show in Take order</label><label class="field plat-pc"><span>Commission</span><span class="pc-in"><input class="input" name="${k}Pc" type="number" min="0" max="60" step="0.1" value="${P.commission || ''}" placeholder="e.g. 22"><b>%</b></span></label></div>`; }).join('')}
         <p class="muted" style="margin:0;font-size:13px">The commission is what the platform keeps from each order (check your partner agreement). It is used only to show what you earn. Each dish can also have its own Swiggy or Zomato price: Menu › edit the dish › Swiggy and Zomato prices.</p>
@@ -1399,6 +1470,7 @@
     </div>`;
     phonePanel(document.getElementById('phonePanel'));
     const svcF = document.getElementById('svcF');
+    geoPanel(r);
     api('/api/admin/waiter-link').then(d => { const b = document.getElementById('wlink'); if (!b) return; b.innerHTML = `<div class="w-qr">${d.qr}</div><div><b>Waiters scan this, or open:</b><a href="${esc(d.link)}" target="_blank">${esc(d.link)}</a><span class="muted">Log in with your restaurant ID <b>${esc(r.slug)}</b>, their name and the PIN.</span><button class="btn btn-sm" type="button" id="wcopy">${icon('copy', 16)} Copy link</button></div>`; document.getElementById('wcopy').onclick = () => { navigator.clipboard.writeText(d.link).then(() => toast('Link copied', 'ok')).catch(() => {}); }; }).catch(() => {});
     if (document.getElementById('hubB')) drawHub();
     const kdsF = document.getElementById('kdsF');

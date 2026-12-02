@@ -185,6 +185,7 @@
       <div class="w-oh"><div><b>${esc(o.tableName)}</b><small>#${o.number} · ${ago(o.createdAt)}${o.waiter ? ' · by ' + esc(o.waiter) : o.source === 'qr' ? ' · from QR' : ''}</small></div><span class="w-st">${st[0]}</span></div>
       <ul>${o.items.map(l => `<li><span class="d d-${esc(l.diet || 'veg')}"></span><b>${l.qty}×</b> ${esc(l.name)}${l.note ? ` <i>${esc(l.note)}</i>` : ''}</li>`).join('')}</ul>
       ${o.note ? `<p class="w-note">${icon('edit', 14)} ${esc(o.note)}</p>` : ''}
+      ${o.geo && o.geo.none && o.status === 'new' ? `<p class="w-geo">${icon('pin', 14)} Location not checked. Make sure the guest is at this table, then accept.</p>` : ''}
       <div class="w-oa"><span>${cur(o.total)}</span>
         ${o.status === 'new' ? `<button class="btn btn-dark" data-st="preparing" data-o="${o.id}">${icon('check', 18)} Accept</button>` : ''}
         ${o.status === 'ready' ? `<button class="btn btn-primary" data-st="served" data-o="${o.id}">${icon('check', 18)} Served</button>` : ''}

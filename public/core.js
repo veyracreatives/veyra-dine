@@ -75,6 +75,11 @@ C.planPrice = (ac, type, plans) => {
   const base = Math.round(Number((plans || {})[type])) || 0, sports = C.sportsUsed(ac).length, extra = Math.max(0, sports - 1), fee = C.extraFee(plans, type);
   return { type, base, sports, extra, fee, extraAmt: extra * fee, total: base + extra * fee, text: extra ? `₹${base.toLocaleString('en-IN')} + ${extra} extra sport${extra > 1 ? 's' : ''} × ₹${fee.toLocaleString('en-IN')}` : `₹${base.toLocaleString('en-IN')}` };
 };
+/* monthly auto-debit (Razorpay Subscriptions). The server keeps ac.autopay; this is what the admin and HQ see. */
+C.AP_LIVE = ['authenticated', 'active', 'pending', 'paused'];
+C.apOn = ac => !!(ac && ac.autopay && C.AP_LIVE.includes(ac.autopay.status));
+C.apView = (ac, plans) => { const a = ac && ac.autopay; if (!a) return null; const on = C.apOn(ac), need = C.planPrice(ac, 'monthly', plans).total;
+  return { on, status: a.status, amount: a.amount, chargeAt: on ? a.chargeAt || null : null, startAt: a.startAt || null, paidCount: a.paidCount || 0, since: a.activatedAt || null, offAt: a.offAt || null, offBy: a.offBy || null, need, needApprove: !!(on && a.needAmount && a.needAmount !== a.amount), needAmount: a.needAmount || null, remindDays: 3 }; };
 C.tournSport = (ac, t) => t && t.batch && (ac.batches || []).some(b => b.id === t.batch) ? C.batchSport(ac, t.batch) : (t && C.SPORTS[t.sport] ? t.sport : C.mainSport(ac));
 C.drillSport = (ac, d) => d.sport && C.SPORTS[d.sport] ? d.sport : (C.sportOf(ac).drills.some(x => x[0] === d.name) ? C.mainSport(ac) : '');
 C.drillsForBatch = (ac, drills, bid) => { const k = C.batchSport(ac, bid); return drills.filter(d => { const s = C.drillSport(ac, d); return !s || s === k; }); };
@@ -460,6 +465,7 @@ def('fee.pay', ['parent'], (ac, ctx, p) => {
   const utr = String(p.utr || '').replace(/\s/g, ''); const shot = !utr && /^([a-f0-9]{24}|demo)$/.test(String(p.shot || '')) ? String(p.shot) : '';
   if (!shot && !/^\d{12}$/.test(utr)) err(`The transaction ID has 12 digits. You typed ${utr.length}.`);
   if (utr && (ac.queue.some(q => q.utr === utr) || ac.payments.some(x => x.utr === utr))) err('This transaction ID was already sent');
+  if (!/^\d{4}-\d{2}$/.test(String(p.m || ''))) err('Pick the month to pay');
   const today = T.date(ctx.now); const bill = C.billFor(ac, pl, p.m, today);
   if (!C.billMonths(ac, pl, today).includes(p.m) || !['due', 'overdue'].includes(bill.st)) err('This bill is not open');
   pl.fees[p.m] = { st: 'verify', amt: bill.amt, utr, shot };

@@ -147,7 +147,7 @@ function bootFor(s) {
   const memberships = db.mem.filter(m => m.uid === s.uid).map(m => ({ aid: m.aid, role: m.role, name: (db.academies[m.aid] || {}).name }));
   const extra = { memberships, pushKey: db.push.pub };
   if (s.role === 'admin' || s.role === 'manager') extra.offerPhones = pushUids(ac.id).filter(u => !(ac.offerMute || {})[u]).length;
-  return C.boot(ac, me(s), Date.now(), extra);
+  const bt = C.boot(ac, me(s), Date.now(), extra); if (s.role === 'admin') bt.plan.autopay = apView(ac); return bt;
 }
 
 /* ---------------- live updates (Server-Sent Events) ---------------- */
@@ -177,9 +177,174 @@ function rzp(method, p, payload) {
   const { keyId, keySecret } = db.hq.settings.razorpay;
   return new Promise((ok, no) => {
     const data = payload ? JSON.stringify(payload) : '';
-    const r = https.request({ host: 'api.razorpay.com', path: '/v1' + p, method, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), authorization: 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64') } }, res => { let s = ''; res.on('data', c => s += c); res.on('end', () => { let j = {}; try { j = JSON.parse(s); } catch (_) {} if (res.statusCode >= 300) no(new Error((j.error && j.error.description) || 'Razorpay error')); else ok(j); }); });
+    const T = new URL(process.env.RAZORPAY_API || 'https://api.razorpay.com'); // RAZORPAY_API only for tests
+    const r = (T.protocol === 'http:' ? http : https).request({ host: T.hostname, port: T.port || undefined, path: '/v1' + p, method, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data), authorization: 'Basic ' + Buffer.from(keyId + ':' + keySecret).toString('base64') } }, res => { let s = ''; res.on('data', c => s += c); res.on('end', () => { let j = {}; try { j = JSON.parse(s); } catch (_) {} if (res.statusCode >= 300) no(new Error((j.error && j.error.description) || 'Razorpay error')); else ok(j); }); });
     r.on('error', no); r.end(data);
   });
+}
+
+/* ---------------- monthly auto-debit (Razorpay Subscriptions: UPI AutoPay or card e-mandate) ----------------
+   The owner turns it on once in Settings & plan. Razorpay then takes the monthly price every month: base plan + extra sports
+   (C.planPrice). Yearly stays a one-time payment. We email the owner AP_REMIND_DAYS days before every debit with a turn-off link.
+   The owner, Veyra HQ, or that link can turn it off. When sports change, the amount is updated before the next debit
+   (card mandates), or the owner is asked to approve the new amount (UPI mandates have a fixed amount).
+   Works without webhooks: live subscriptions are read from Razorpay every 6 hours. */
+const AP_LIVE = ['authenticated', 'active', 'pending', 'paused'], AP_REMIND_DAYS = 3;
+const apOn = C.apOn;
+const apNeed = ac => C.planPrice(ac, 'monthly', db.hq.plans).total;
+const secMs = x => x ? Number(x) * 1000 : null;
+const apErr = m => Object.assign(new Error(m), { code: 400 });
+const inrT = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+const fullD = ms => C.T.full(C.T.date(ms));
+const apView = ac => C.apView(ac, db.hq.plans);
+async function apPlanId(amount) {
+  const R = db.hq.settings.razorpay; db.hq.rzpPlans = db.hq.rzpPlans || {};
+  const k = R.keyId + ':' + amount; if (db.hq.rzpPlans[k]) return db.hq.rzpPlans[k];
+  const pl = await rzp('POST', '/plans', { period: 'monthly', interval: 1, item: { name: 'Veyra Academy Monthly', amount: Math.round(amount * 100), currency: 'INR', description: 'Monthly plan with auto-debit' }, notes: { product: 'academy' } });
+  db.hq.rzpPlans[k] = pl.id; save(); return pl.id;
+}
+// Step 1: make the subscription. First debit when the trial or current plan ends (if over a day away), else now.
+// If auto-debit is on but the amount must change (extra sport added, UPI mandate), this makes a new one that starts at the next debit.
+async function apStart(ac, usr) {
+  const R = db.hq.settings.razorpay; if (!R.keyId || !R.keySecret) throw apErr('Online payment is not switched on yet. Email marketing@veyracreatives.com.');
+  if (ac.suspended) throw apErr('This academy is paused. Please email marketing@veyracreatives.com.');
+  const a = ac.autopay, amount = apNeed(ac), replace = apOn(ac);
+  if (replace && !(a.needAmount && a.needAmount !== a.amount)) throw apErr('Auto-debit is already on');
+  const until = replace && a.chargeAt ? a.chargeAt : C.planActive(ac, Date.now()) ? ac.plan.until : 0;
+  const startAt = until > Date.now() + DAY ? Math.floor(until / 1000) : null;
+  const planId = await apPlanId(amount);
+  const sub = await rzp('POST', '/subscriptions', Object.assign({ plan_id: planId, total_count: 120, quantity: 1, customer_notify: 1, notes: { aid: ac.id, academy: ac.name.slice(0, 200), product: 'academy' } }, startAt ? { start_at: startAt } : {}));
+  const n = { subId: sub.id, status: sub.status || 'created', amount, planId, startAt: startAt ? startAt * 1000 : null, chargeAt: secMs(sub.charge_at) || (startAt ? startAt * 1000 : null), paidCount: 0, applied: [], createdAt: Date.now(), log: [{ at: Date.now(), what: 'created' }] };
+  if (replace) a.next = n; else ac.autopay = Object.assign(n, { log: n.log.concat(a && a.log ? a.log : []).slice(0, 30) });
+  save();
+  return { keyId: R.keyId, subscriptionId: sub.id, amount, startAt: n.startAt, replace, description: `Monthly plan, auto-debit ${inrT(amount)} a month · ${ac.name}`, name: usr ? usr.name : '', email: usr ? usr.email : '' };
+}
+// Step 2: checkout finished. Signature = HMAC_SHA256(payment_id + "|" + subscription_id, key_secret)
+async function apVerify(ac, b) {
+  const R = db.hq.settings.razorpay, a = ac.autopay; const sid = String(b.razorpay_subscription_id || '');
+  if (!a || !(a.subId === sid || (a.next && a.next.subId === sid))) throw apErr('Auto-debit not found. Please try again.');
+  const exp = crypto.createHmac('sha256', R.keySecret).update(String(b.razorpay_payment_id || '') + '|' + sid).digest('hex');
+  if (!safeEq(exp, b.razorpay_signature)) throw apErr('We could not confirm the auto-debit. If money was taken, it is applied within a few minutes, or refunded.');
+  if (a.next && a.next.subId === sid) { // the new amount is approved: stop the old mandate, keep the new one
+    const old = a.subId; try { await rzp('POST', '/subscriptions/' + encodeURIComponent(old) + '/cancel', { cancel_at_cycle_end: 0 }); } catch (e) { console.error('autopay cancel old', e.message); }
+    Object.assign(a, a.next, { applied: (a.applied || []).concat(a.next.applied || []), status: 'authenticated', log: [{ at: Date.now(), what: 'amount approved ' + a.next.amount }].concat(a.log || []).slice(0, 30) }); delete a.next; a.needAmount = null; a.remindedFor = null;
+    hqLog(`${ac.name} approved the new auto-debit amount ${inrT(a.amount)}`); save(); ping(ac.id);
+    apMail(ac, 'on'); return a;
+  }
+  if (a.status === 'created') apStatus(ac, 'authenticated');
+  try { await apSync(ac); } catch (e) { console.error('autopay sync', e.message); }
+  return a;
+}
+function apStatus(ac, st, by) {
+  const a = ac.autopay; if (!a || !st || a.status === st) return;
+  const was = a.status; a.status = st; a.log = [{ at: Date.now(), what: st, by: by || '' }].concat(a.log || []).slice(0, 30);
+  if ((st === 'authenticated' || st === 'active') && !a.activatedAt) { a.activatedAt = Date.now(); hqLog(`${ac.name} turned on monthly auto-debit (${inrT(a.amount)})`); apMail(ac, 'on'); }
+  if (st === 'halted' && was !== 'halted') { hqLog(`${ac.name}: auto-debit stopped, debits failed`); apMail(ac, 'halted'); }
+  if (st === 'cancelled' && !a.offAt) { a.offAt = Date.now(); a.offBy = by || 'razorpay'; }
+  ac.v = (ac.v || 0) + 1; save(); ping(ac.id);
+}
+// One monthly debit went through: same as paying for a month (sale, receipt email), and the plan never ends before the next debit
+function apCharge(ac, pe, nextSec) {
+  const a = ac.autopay, pid = String(pe.id || ''); if (!a || !pid) return false;
+  a.applied = a.applied || [];
+  if (a.applied.includes(pid) || own(db.payments, pid)) return false;
+  const amt = Math.round((Number(pe.amount) || 0) / 100); if (!(amt > 0)) return false;
+  C.applyPlan(ac, 'monthly', Date.now());
+  const nx = secMs(nextSec); if (nx && nx + DAY > ac.plan.until) ac.plan.until = nx + DAY;
+  const sale = recordSale(ac, 'monthly', amt, 'Razorpay auto-debit', pid);
+  db.payments[pid] = { aid: ac.id, plan: 'monthly', amt, orderId: pe.order_id || '', at: Date.now(), sale: sale.id, auto: a.subId };
+  a.applied = [pid].concat(a.applied).slice(0, 200); a.lastChargeAt = Date.now(); a.remindedFor = null;
+  hqLog(`${ac.name} auto-debit ₹${amt.toLocaleString('en-IN')} for monthly (Razorpay ${pid})`); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt });
+  planOnMail(ac, 'paid', amt, sale.id); save(); ping(ac.id); return true;
+}
+async function apSync(ac) {
+  const a = ac.autopay; if (!a || !a.subId || !db.hq.settings.razorpay.keySecret) return;
+  const sub = await rzp('GET', '/subscriptions/' + encodeURIComponent(a.subId));
+  a.lastSync = Date.now(); if (sub.charge_at) a.chargeAt = secMs(sub.charge_at);
+  if ((Number(sub.paid_count) || 0) > (a.applied || []).length) {
+    const inv = await rzp('GET', '/invoices?subscription_id=' + encodeURIComponent(a.subId) + '&count=100');
+    for (const v of (inv.items || []).filter(x => x.status === 'paid' && x.payment_id).sort((x, y) => (x.paid_at || 0) - (y.paid_at || 0))) {
+      let pe = { id: v.payment_id, amount: v.amount_paid || v.amount, order_id: v.order_id };
+      try { const pp = await rzp('GET', '/payments/' + encodeURIComponent(v.payment_id)); if (pp.status !== 'captured') continue; pe = pp; } catch (_) {}
+      apCharge(ac, pe, sub.charge_at);
+    }
+  }
+  a.paidCount = Number(sub.paid_count) || a.paidCount || 0;
+  if (!(sub.status === 'created' && a.status !== 'created')) apStatus(ac, sub.status);
+  save();
+}
+async function apOff(ac, by) {
+  const a = ac.autopay; if (!a || !a.subId) throw apErr('Auto-debit is not on');
+  const subs = [a.subId].concat(a.next ? [a.next.subId] : []);
+  if (!['cancelled', 'completed', 'expired'].includes(a.status)) {
+    if (!db.hq.settings.razorpay.keySecret) throw apErr('Online payment is not set up. Email marketing@veyracreatives.com.');
+    try { const x = await rzp('POST', '/subscriptions/' + encodeURIComponent(a.subId) + '/cancel', { cancel_at_cycle_end: 0 }); a.status = x.status || 'cancelled'; }
+    catch (e) { let x = null; try { x = await rzp('GET', '/subscriptions/' + encodeURIComponent(a.subId)); } catch (_) {} if (!x || !['cancelled', 'completed', 'expired'].includes(x.status)) throw apErr('Razorpay did not turn it off: ' + e.message); a.status = x.status; }
+  }
+  if (a.next) { try { await rzp('POST', '/subscriptions/' + encodeURIComponent(a.next.subId) + '/cancel', { cancel_at_cycle_end: 0 }); } catch (_) {} delete a.next; }
+  const wasOn = !a.offAt; a.status = ['completed', 'expired'].includes(a.status) ? a.status : 'cancelled';
+  if (wasOn) { a.offAt = Date.now(); a.offBy = by; a.log = [{ at: Date.now(), what: 'off', by }].concat(a.log || []).slice(0, 30); hqLog(`${ac.name}: monthly auto-debit turned off (${by})`); }
+  a.chargeAt = null; a.needAmount = null; ac.v = (ac.v || 0) + 1; save(); ping(ac.id);
+  if (wasOn && a.activatedAt) apMail(ac, 'off');
+  return a;
+}
+const apOffLink = ac => `${BASE}/autopay/off?t=${encodeURIComponent(signAp(ac.id + '|' + ac.autopay.subId))}`;
+function signAp(v) { db.hq.apSecret = db.hq.apSecret || crypto.randomBytes(24).toString('hex'); return 'apoff|' + v + '.' + crypto.createHmac('sha256', db.hq.apSecret).update('apoff|' + v).digest('base64url'); }
+function apToken(t) { t = String(t || ''); const i = t.lastIndexOf('.'); if (i < 0 || !db.hq.apSecret) return null; const v = t.slice(0, i); if (!safeEq(crypto.createHmac('sha256', db.hq.apSecret).update(v).digest('base64url'), t.slice(i + 1))) return null; const [k, aid, sub] = v.split('|'); const ac = k === 'apoff' && own(db.academies, aid); return ac ? { ac, sub } : null; }
+function apMail(ac, kind) {
+  const o = ownerOf(ac), a = ac.autopay; if (!o || !o.email || !a) return Promise.resolve(false);
+  const amt = inrT(kind === 'approve' ? a.needAmount : a.amount), when = a.chargeAt ? fullD(a.chargeAt) : '', pr = C.planPrice(ac, 'monthly', db.hq.plans);
+  let subj, lead, off = false;
+  if (kind === 'remind') { subj = `${amt} will be auto-debited on ${when}: Veyra Academy`; lead = `This is a reminder that your Veyra Academy Monthly plan for ${ac.name} renews automatically. ${amt} will be debited on ${when} by the UPI AutoPay or card you set up. You don't need to do anything.`; off = true; }
+  else if (kind === 'on') { subj = 'Auto-debit is on: Veyra Academy Monthly plan'; lead = `Auto-debit is now on for ${ac.name}. ${amt} is debited every month${when ? `, next on ${when}` : ''}. We email you ${AP_REMIND_DAYS} days before every debit.`; off = true; }
+  else if (kind === 'changed') { subj = `Your auto-debit is now ${amt} a month: Veyra Academy`; lead = `You now run ${pr.sports} sports at ${ac.name}, so your monthly plan is ${pr.text} = ${amt}. From the next debit${when ? ` on ${when}` : ''}, ${amt} will be taken.`; off = true; }
+  else if (kind === 'approve') { subj = `Please approve your new monthly amount (${amt}): Veyra Academy`; lead = `You now run ${pr.sports} sports at ${ac.name}, so your monthly plan is ${pr.text} = ${amt}. Your bank needs you to approve the new amount once. Open Settings & plan in your admin and tap "Approve ${amt}". Until then, the old amount of ${inrT(a.amount)} is debited${when ? ` on ${when}` : ''}.`; off = true; }
+  else if (kind === 'off') { subj = 'Auto-debit is off: Veyra Academy'; lead = `Auto-debit for ${ac.name} is now off. No more money will be taken. Your plan stays active until ${fullD(ac.plan.until)}. To keep going after that, pay from Settings & plan or turn auto-debit on again.`; }
+  else if (kind === 'halted') { subj = 'Auto-debit failed: Veyra Academy'; lead = `We could not take the monthly payment for ${ac.name} after a few tries, so auto-debit has stopped. Please open Settings & plan and pay, or turn auto-debit on again with another UPI app or card.`; }
+  else return Promise.resolve(false);
+  const rows = [['Academy', ac.name], ['Plan', 'Monthly, auto-debit'], ['Amount', amt + ' a month' + (pr.extra && kind !== 'off' && kind !== 'halted' ? ` (${pr.text})` : '')]].concat(when && !['off', 'halted'].includes(kind) ? [['Next debit', when]] : []);
+  const offUrl = off ? apOffLink(ac) : '';
+  const text = `Hi ${o.name},\n\n${lead}\n\n${rows.map(([x, y]) => x + ': ' + y).join('\n')}\n\n${off ? `If you want to turn this off, click here: ${offUrl}\n\n` : ''}Open your admin: ${BASE}/#admin-setup\n\nNo GST is charged.\nVeyra Creative & Digital Lab`;
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;color:#14202e"><h2 style="margin:0 0 6px;color:#0B5EAA">${escH(subj.replace(/: Veyra Academy.*$/, ''))}</h2><p>Hi ${escH(o.name)},</p><p style="line-height:1.5">${escH(lead)}</p>`
+    + `<table style="border-collapse:collapse;width:100%;font-size:14px">${rows.map(([x, y], i) => `<tr><td style="padding:6px 0;color:#5b6b7c;${i ? 'border-top:1px solid #eee' : ''}">${escH(x)}</td><td style="padding:6px 0;font-weight:bold;${i ? 'border-top:1px solid #eee' : ''}">${escH(y)}</td></tr>`).join('')}</table>`
+    + `<p style="margin:18px 0"><a href="${BASE}/#admin-setup" style="display:inline-block;background:#0B5EAA;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">${kind === 'approve' ? 'Approve ' + escH(amt) : 'Open my admin'}</a></p>`
+    + (off ? `<p style="background:#E8F1FB;border-radius:10px;padding:12px 14px;font-size:14px">If you want to turn this off, <a href="${escH(offUrl)}" style="color:#0B5EAA;font-weight:bold">click here</a>. You can also turn it off in your admin: Settings &amp; plan.</p>` : '')
+    + `<p style="color:#5b6b7c;font-size:13px">No GST is charged. Need help? Just reply to this email, or write to marketing@veyracreatives.com.<br>Veyra Creative &amp; Digital Lab</p></div>`;
+  return mail(o.email, subj, text, html).then(ok => { if (ok) { a.mails = [{ at: Date.now(), kind }].concat(a.mails || []).slice(0, 30); save(); } return ok; });
+}
+// The amount must follow the sports: try to change the plan on Razorpay (works for card mandates); if not allowed, ask the owner to approve.
+async function apReprice(ac) {
+  const a = ac.autopay, need = apNeed(ac); if (!apOn(ac)) return;
+  if (need === a.amount) { if (a.needAmount || a.repriceFor) { a.needAmount = null; a.repriceFor = null; save(); ping(ac.id); } return; }
+  if (a.repriceFor === need) return;
+  a.repriceFor = need;
+  try {
+    const planId = await apPlanId(need);
+    await rzp('PATCH', '/subscriptions/' + encodeURIComponent(a.subId), { plan_id: planId, schedule_change_at: 'cycle_end', customer_notify: 1 });
+    a.log = [{ at: Date.now(), what: `amount ${a.amount} → ${need}` }].concat(a.log || []).slice(0, 30);
+    a.amount = need; a.planId = planId; a.needAmount = null; a.remindedFor = null; hqLog(`${ac.name}: auto-debit changed to ${inrT(need)} (sports changed)`); save(); ping(ac.id); apMail(ac, 'changed');
+  } catch (e) {
+    a.needAmount = need; hqLog(`${ac.name}: auto-debit needs the owner to approve ${inrT(need)} (${e.message})`); save(); ping(ac.id); apMail(ac, 'approve');
+  }
+}
+let apBusy = false;
+async function apTick() {
+  if (apBusy || !db.hq.settings.razorpay.keySecret) return; apBusy = true;
+  try {
+    for (const ac of Object.values(db.academies)) {
+      const a = ac.autopay; if (!a || !a.subId || ['cancelled', 'completed', 'expired'].includes(a.status)) continue;
+      if (a.status === 'created' && Date.now() - a.createdAt > 3 * DAY) continue;
+      if (!a.lastSync || Date.now() - a.lastSync > 6 * 3600e3) { try { await apSync(ac); } catch (e) { console.error('autopay sync', ac.name, e.message); } }
+      if (!apOn(ac) || ac.suspended) continue;
+      try { await apReprice(ac); } catch (e) { console.error('autopay reprice', e.message); }
+      const left = (a.chargeAt || 0) - Date.now();
+      if (a.chargeAt && left > 0 && left <= AP_REMIND_DAYS * DAY && a.remindedFor !== a.chargeAt) { if (await apMail(ac, 'remind')) { a.remindedFor = a.chargeAt; a.remindedAt = Date.now(); save(); } }
+    }
+  } finally { apBusy = false; }
+}
+{ const ms = Number(process.env.AP_TICK_MS) || 0; setTimeout(() => apTick().catch(() => {}), ms || 90e3); setInterval(() => apTick().catch(() => {}), ms || 3600e3); }
+function apPage(title, body) {
+  return `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escH(title)} · Veyra Academy</title><style>body{font:16px/1.5 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#F4F6FA;color:#14202e;margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;box-sizing:border-box}.c{width:100%;max-width:460px;background:#fff;border-radius:22px;padding:32px 28px;box-shadow:0 20px 60px rgba(11,40,80,.12);box-sizing:border-box}.b{font-weight:800;margin-bottom:20px;letter-spacing:.04em;color:#0B5EAA}h1{font-size:24px;margin:0 0 8px}p{color:#3d4b5c;margin:0 0 18px}.box{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;background:#F4F6FA;border-radius:14px;padding:14px 16px;margin-bottom:20px;font-size:15px}.box span{color:#6b7a8c}.box b{word-break:break-word}button,.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;border:0;border-radius:14px;background:#0B5EAA;color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:none;box-sizing:border-box}.btn.l{background:#fff;color:#14202e;border:1.5px solid #dfe5ee;margin-top:10px}</style></head><body><div class="c"><div class="b">VEYRA ACADEMY</div>${body}</div></body></html>`;
 }
 function googleCheck(credential) {
   return new Promise((ok, no) => {
@@ -228,7 +393,7 @@ function daily() {
       try { C.act(ac, ctx, 'fee.remind', { pid: p.id }, env); } catch (_) {}
     });
     const owner = db.users[(ac.admins || [])[0]]; const left = Math.ceil((ac.plan.until - now) / DAY);
-    if (owner && [3, 1, 0].includes(left)) mail(owner.email, left ? `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends in ${left} day${left === 1 ? '' : 's'}` : `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends today`, `Hi ${owner.name},\n\nPick a plan to keep ${ac.name} running: ${BASE}/#admin-setup\nMonthly ₹${C.planPrice(ac, 'monthly', db.hq.plans).total.toLocaleString('en-IN')} or yearly ₹${C.planPrice(ac, 'yearly', db.hq.plans).total.toLocaleString('en-IN')}${C.planPrice(ac, 'monthly', db.hq.plans).extra ? ` (includes your ${C.sportsUsed(ac).length} sports)` : ''}. No GST. Your data is always kept.\n`);
+    if (owner && !apOn(ac) && [3, 1, 0].includes(left)) mail(owner.email, left ? `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends in ${left} day${left === 1 ? '' : 's'}` : `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends today`, `Hi ${owner.name},\n\nPick a plan to keep ${ac.name} running: ${BASE}/#admin-setup\nMonthly ₹${C.planPrice(ac, 'monthly', db.hq.plans).total.toLocaleString('en-IN')} or yearly ₹${C.planPrice(ac, 'yearly', db.hq.plans).total.toLocaleString('en-IN')}${C.planPrice(ac, 'monthly', db.hq.plans).extra ? ` (includes your ${C.sportsUsed(ac).length} sports)` : ''}. No GST. Your data is always kept.\n`);
     ping(ac.id);
   }
   save();
@@ -240,7 +405,7 @@ function hqToken(req) { return String(req.headers['x-hq-token'] || '') || cookie
 function hqSession(req) { const t = hqToken(req); const s = own(db.hq.hqSessions, t); if (!s || s.exp < Date.now()) return null; s.exp = Date.now() + 30 * 60 * 1000; return s; }
 function hqState() {
   const now = Date.now();
-  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt }; }).sort((a, b) => b.createdAt - a.createdAt);
+  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
   const s = db.hq.settings;
   return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
     settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo'] };
@@ -267,6 +432,8 @@ function hqAct(p) {
     case 'academy.extend': { if (!ac) throw new Error('Academy not found'); const d = Math.max(1, Math.min(365, +p.days || 10)); ac.plan.until = Math.max(Date.now(), ac.plan.until) + d * DAY; ac.v++; hqLog(`${ac.name}: added ${d} days`); ping(ac.id); return planOnMail(ac, 'days').then(ok => `Added ${d} days to ${ac.name}${ok ? '. Owner emailed.' : ''}`); }
     case 'academy.paid': { if (!ac) throw new Error('Academy not found'); if (!C.PLAN_DAYS[p.plan]) throw new Error('Pick a plan'); const pr = C.planPrice(ac, p.plan, db.hq.plans), amt = Math.round(+p.amount || pr.total); C.applyPlan(ac, p.plan, Date.now()); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt }); const sale = recordSale(ac, p.plan, amt, 'Manual · ' + (p.via || 'UPI')); hqLog(`${ac.name} marked paid (${p.plan})`); ping(ac.id);
       return planOnMail(ac, 'paid', amt, sale.id).then(ok => `${ac.name} is on the ${p.plan} plan for ₹${amt.toLocaleString('en-IN')}${pr.extra ? ` (${pr.text})` : ''}${ok ? '. Owner emailed the receipt.' : mailOn() ? '. Email to the owner failed (see Activity).' : '. No email sent: fill in Settings > Email.'}`); }
+    case 'academy.autopayOff': { if (!ac) throw new Error('Academy not found'); return apOff(ac, 'Veyra HQ').then(() => `Auto-debit turned off for ${ac.name}. The owner gets an email.`); }
+    case 'academy.autopaySync': { if (!ac) throw new Error('Academy not found'); return apSync(ac).then(() => 'Checked with Razorpay'); }
     case 'academy.suspend': { if (!ac) throw new Error('Academy not found'); ac.suspended = !ac.suspended; ac.v++; hqLog(`${ac.name} ${ac.suspended ? 'paused' : 'restored'}`); ping(ac.id); return ac.suspended ? `${ac.name} is paused` : `${ac.name} is back on`; }
     case 'sale.manual': { const amt = Math.round(+p.amount); if (!amt) throw new Error('Add the amount'); recordSale(ac || null, p.plan || 'other', amt, 'Manual · ' + (p.via || 'UPI')); if (!ac) db.hq.sales[0].academy = String(p.forName || 'Other'); hqLog(`Manual sale ₹${amt}`); return 'Sale added'; }
     case 'settings.save': { const s = db.hq.settings;
@@ -321,6 +488,22 @@ async function seoRun(b) {
     default: throw new Error('Unknown action');
   }
 }
+function termsPage() {
+  const P = db.hq.plans, ex = k => C.extraFee(P, k);
+  return `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Terms and conditions | Veyra Academy</title><meta name="description" content="Terms for Veyra Academy plans, extra sports, monthly auto-debit, cancellation and refunds."><link rel="canonical" href="${BASE}/terms"><link rel="stylesheet" href="/style.css"><style>main{max-width:760px;margin:0 auto;padding:40px 20px 80px;line-height:1.65}h1{font-size:34px;margin:12px 0 4px}h2{font-size:21px;margin:30px 0 8px}li{margin:6px 0}</style></head><body>
+<main><a href="/" style="font-weight:600;color:var(--brand)">← Veyra Academy</a><h1>Terms and conditions</h1><p class="muted">Last updated 2 December 2026. Veyra Academy is made by Veyra Creative &amp; Digital Lab ("we", "us"). By signing up or paying for a plan you agree to these terms.</p>
+<h2>The service</h2><p>Veyra Academy helps sports academies run batches, players, attendance, fees, coaches, tournaments and parent communication, with apps for the owner, manager, coach and parent.</p>
+<h2>Free trial and plans</h2><ul><li>New academies get a ${P.trial}-day free trial with every feature. No payment is needed for the trial.</li><li>After the trial you can buy the Monthly plan (₹${P.monthly.toLocaleString('en-IN')} a month) or the Yearly plan (₹${P.yearly.toLocaleString('en-IN')} a year). Prices may change for new payments; a change never affects time you have already paid for.</li><li>No GST is charged.</li><li>One plan is for one academy. You can run any number of batches, players, coaches and venues.</li></ul>
+<h2 id="extra-sports">Extra sports</h2><ul><li>Your first sport is included in the plan. Each extra sport your batches run adds ₹${ex('monthly').toLocaleString('en-IN')} a month on the Monthly plan, or ₹${ex('yearly').toLocaleString('en-IN')} a year on the Yearly plan.</li><li>Sports are counted from your batches. If you add a sport while a plan is running, nothing is charged straight away: the extra sport is added to your next payment, combined into one bill.</li><li>The price for your academy is always shown in Settings &amp; plan before you pay.</li></ul>
+<h2 id="auto-debit">Monthly auto-debit</h2><ul><li>You can choose to pay the Monthly plan by auto-debit (UPI AutoPay or a card e-mandate) through Razorpay. You approve it once in your UPI app or with your bank. The Yearly plan is always a one-time payment and is never debited automatically.</li><li>Auto-debit takes your monthly price (the plan plus any extra sports) every month on the same date. If you turn it on during your free trial or while a plan is still running, the first debit is on the day that trial or plan ends.</li><li>When you set it up, Razorpay may take a small check amount to confirm the mandate. It is refunded straight away.</li><li>We email you a reminder ${AP_REMIND_DAYS} days before every debit, with the amount, the date and a link to turn auto-debit off. Your bank or UPI app may also send its own notice.</li><li>If you add or remove a sport, the auto-debit amount changes from the next debit and we email you the new amount first. Some UPI mandates have a fixed amount: then we ask you to approve the new amount once in Settings &amp; plan, and until you do, the old amount is debited.</li><li>You can turn auto-debit off at any time: in Settings &amp; plan, from the link in any reminder email, or by writing to us. Once it is off, no more money is taken, and your plan stays active until the end of the time already paid for.</li><li>If a debit fails, Razorpay tries again over the next few days. If it still fails, auto-debit stops, we email you, and you can pay by hand or set it up again.</li><li>If we change the Monthly price, the new price applies to auto-debits only after we have told you by email at least 7 days before.</li></ul>
+<h2>Cancellation and refunds</h2><ul><li>You can stop any time. A Monthly or Yearly plan stays active until the end of the period you paid for and is not renewed unless auto-debit is on.</li><li>Within 7 days of a payment (including a monthly auto-debit), if Veyra Academy does not work for you, write to us and we refund the full amount. Your plan is then stopped.</li><li>After 7 days, payments are not refundable. If you were charged twice or the wrong amount, we refund the extra in full.</li><li>Approved refunds go back to the account you paid from within 5 to 7 working days.</li></ul>
+<h2>Your data</h2><p>Your academy's data belongs to you. You can download all of it from Settings at any time, and it is kept even when a plan ends. See the <a href="/privacy">privacy policy</a>.</p>
+<h2>Fees from parents</h2><p>Parents pay their fees straight to the academy's own UPI ID. Veyra never holds or handles academy fee money and is not responsible for fees between an academy and its parents.</p>
+<h2>Your responsibilities</h2><ul><li>Keep your login safe, and only add people who should see your academy's data.</li><li>You are responsible for the players' and parents' information you add, and for having their permission to store it.</li><li>Do not use the service for anything unlawful, or try to break, copy or resell it.</li></ul>
+<h2>Availability and liability</h2><p>We work to keep Veyra Academy running at all times, but it may sometimes be unavailable for maintenance or reasons outside our control. We are not liable for indirect losses caused by downtime. Our total liability is limited to the amount you paid us in the last 12 months.</p>
+<h2>Governing law</h2><p>These terms are governed by the laws of India. Courts in Mumbai, Maharashtra have jurisdiction.</p>
+<h2>Contact</h2><p>Questions about these terms, auto-debit or refunds: <a href="mailto:marketing@veyracreatives.com">marketing@veyracreatives.com</a>.</p></main></body></html>`;
+}
 function privacyPage() {
   return `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy policy | Veyra Academy</title><meta name="description" content="How Veyra Academy handles academy, coach, parent and visitor data. No data is sold. Contact marketing@veyracreatives.com."><link rel="canonical" href="${BASE}/privacy"><link rel="icon" href="/icon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;600;700&display=swap"><link rel="stylesheet" href="/style.css?v=${VERSION}"><style>.doc{max-width:760px;margin:0 auto;padding:40px 16px 80px;display:grid;gap:18px;line-height:1.65}.doc h1{font:900 clamp(32px,6vw,48px)/1 var(--f-display);text-transform:uppercase;font-stretch:75%}.doc h2{font:700 19px/1.3 var(--f-body);margin-top:10px}.doc ul{padding-left:20px;display:grid;gap:6px}</style><script src="/va.js?v=${VERSION}" defer></script></head><body><main class="doc">
 <a href="/" style="font-weight:600;color:var(--brand)">← Veyra Academy</a><h1>Privacy policy</h1><p class="muted">Last updated ${new Date(BUILT).toISOString().slice(0, 10)}. Veyra Academy is made by Veyra Creatives, India.</p>
@@ -345,6 +528,18 @@ const server = http.createServer(async (req, res) => {
     if (p === '/sw.js') return send(res, 200, fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replace('__VERSION__', VERSION), MIME['.js'], { 'cache-control': 'no-cache' });
     if (p === '/robots.txt') return send(res, 200, `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /demo\nSitemap: ${BASE}/sitemap.xml\n`, MIME['.txt']);
     if (p === '/sitemap.xml') { const lm = new Date(BUILT).toISOString().slice(0, 10); return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${BASE}/</loc><lastmod>${lm}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url><url><loc>${BASE}/privacy</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url></urlset>`, 'application/xml', { 'cache-control': 'public, max-age=3600' }); }
+    if (p === '/autopay/off' && (M === 'GET' || M === 'POST')) { // "If you want to turn this off, click here" in auto-debit emails. GET only asks, the button POSTs.
+      const html = (t, bd) => send(res, 200, apPage(t, bd), MIME['.html'], { 'cache-control': 'no-store' });
+      const tk = u.searchParams.get('t') || '', T = apToken(tk);
+      if (!T) return html('Link not valid', '<h1>This link is not valid</h1><p>Open Settings &amp; plan in your Veyra Academy admin to turn auto-debit off, or email marketing@veyracreatives.com.</p>');
+      const ac = T.ac, a = ac.autopay;
+      const box = `<div class="box"><span>Academy</span><b>${escH(ac.name)}</b><span>Auto-debit</span><b>${a ? inrT(a.amount) + ' a month' : '-'}</b>${a && apOn(ac) && a.chargeAt ? `<span>Next debit</span><b>${escH(fullD(a.chargeAt))}</b>` : ''}</div>`;
+      if (!a || a.subId !== T.sub || !apOn(ac)) return html('Auto-debit is off', `<h1>Auto-debit is already off</h1><p>No more money will be taken for ${escH(ac.name)}.</p>${box}<a class="btn" href="${BASE}/#admin-setup">Open my admin</a>`);
+      if (M === 'GET') return html('Turn off auto-debit', `<h1>Turn off auto-debit?</h1><p>No more money will be taken. Your plan stays active until ${escH(fullD(ac.plan.until))}. After that, you can pay from your admin when you want.</p>${box}<form method="post" action="/autopay/off?t=${encodeURIComponent(tk)}"><button>Turn off auto-debit</button></form><a class="btn l" href="${BASE}/#admin-setup">Keep it on</a>`);
+      try { await apOff(ac, 'email link'); } catch (e) { return html('Could not turn off', `<h1>We could not turn it off</h1><p>${escH(e.message)}</p><p>Please try again in a minute, or email marketing@veyracreatives.com and we will do it for you.</p>`); }
+      return html('Auto-debit is off', `<h1>Auto-debit is off</h1><p>Done. No more money will be taken for ${escH(ac.name)}. Your plan stays active until ${escH(fullD(ac.plan.until))}. We sent you an email to confirm.</p><a class="btn" href="${BASE}/#admin-setup">Open my admin</a>`);
+    }
+    if (p === '/terms' || p === '/terms/') return send(res, 200, termsPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p === '/privacy' || p === '/privacy/') return send(res, 200, privacyPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p === '/api/va' && M === 'POST') { try { A.track(req, await body(req, 3e4)); } catch (_) {} res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
     if (p === '/healthz') return send(res, 200, { ok: true, version: VERSION });
@@ -363,6 +558,13 @@ const server = http.createServer(async (req, res) => {
         await body(req, 2e5); const sec = db.hq.settings.razorpay.webhookSecret; const sig = req.headers['x-razorpay-signature'];
         if (!sec || !sig || !safeEq(crypto.createHmac('sha256', sec).update(req.raw).digest('hex'), sig)) return bad(res, 'Bad signature', 400);
         const ev = JSON.parse(req.raw.toString()); const pay = ev.payload && ev.payload.payment && ev.payload.payment.entity;
+        if (/^subscription\./.test(ev.event || '')) { // monthly auto-debit
+          const se = ev.payload && ev.payload.subscription && ev.payload.subscription.entity;
+          const ac = se && Object.values(db.academies).find(x => x.autopay && x.autopay.subId === se.id);
+          if (ac) { if (se.charge_at) ac.autopay.chargeAt = secMs(se.charge_at); if (ev.event === 'subscription.charged' && pay && pay.status === 'captured') apCharge(ac, pay, se.charge_at); if (se.paid_count != null) ac.autopay.paidCount = Number(se.paid_count) || 0; apStatus(ac, se.status); save(); }
+          return send(res, 200, { ok: true });
+        }
+        if (pay && pay.notes && pay.notes.product === 'academy' && !pay.notes.plan) return send(res, 200, { ok: true });
         if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay && pay.notes && pay.notes.aid && pay.notes.plan) applyPaid(pay.notes.aid, pay.notes.plan, Math.round(pay.amount / 100), pay.id, pay.order_id);
         return send(res, 200, { ok: true });
       }
@@ -488,6 +690,14 @@ const server = http.createServer(async (req, res) => {
         if (!k) return bad(res, 'This key is not valid. Keys look like VFB-XXXX-XXXX-XXXX'); if (k.used) return bad(res, 'This key was already used'); if (k.stopped) return bad(res, 'This key was stopped by Veyra');
         C.applyPlan(ac, k.plan, Date.now()); k.used = { aid: ac.id, name: ac.name, at: Date.now() }; A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt: 0 }); hqLog(`${ac.name} used key ${code}`); save(); ping(ac.id); planOnMail(ac, 'key');
         return send(res, 200, { msg: 'Key activated. Your plan is on.' });
+      }
+      if (p === '/api/plan/autopay/start' || p === '/api/plan/autopay/verify' || p === '/api/plan/autopay/off') {
+        if (s.role !== 'admin') return bad(res, 'Only the academy admin can do this', 403);
+        try {
+          if (p === '/api/plan/autopay/start') return send(res, 200, await apStart(ac, db.users[s.uid]));
+          if (p === '/api/plan/autopay/verify') { const a = await apVerify(ac, b); return send(res, 200, { msg: a.amount && a.status !== 'created' ? `Auto-debit is on: ${inrT(a.amount)} a month. We email you before every debit.` : 'Auto-debit is on', boot: bootFor(s) }); }
+          await apOff(ac, 'owner'); return send(res, 200, { msg: 'Auto-debit is off. No more money will be taken.', boot: bootFor(s) });
+        } catch (e) { return bad(res, e.message, 400); }
       }
       if (p === '/api/plan/order') {
         if (s.role !== 'admin') return bad(res, 'Only the academy admin can buy a plan', 403);

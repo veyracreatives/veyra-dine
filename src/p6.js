@@ -17,6 +17,7 @@ document.addEventListener('click', async e => {
     menu: () => { U.menu = !U.menu; rerender(); },
     close: closeModal, scrim: closeModal,
     more: () => { e.preventDefault(); openModal({ t: 'more' }); },
+    guide: () => { e.preventDefault(); startGuide(); },
     bell: () => { U.seenBefore = B.feedSeenAt; openModal({ t: 'bell' }); act('feed.seen', {}, { quiet: true, keep: true }); },
     goto: () => { U.modal = null; go(d.h); },
     account: () => openModal({ t: 'account' }),

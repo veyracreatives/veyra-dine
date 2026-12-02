@@ -123,6 +123,55 @@ function render() {
   const tr = i18nOn(); $('#app').classList.toggle('tr', tr); if (tr) trDom($('#app'));
   document.title = r.view === 'landing' ? 'Sports Academy Management App India | Veyra Academy' : r.view === 'app' ? `${navL(ROLES[r.role].tabs.find(t => t[0] === r.tab)[1])} · ${B.academy.name}` : 'Veyra Academy';
   if (location.hash !== lastView) { lastView = location.hash; if (r.view === 'login' || r.view === 'signup') mountGoogle(); }
+  if (r.view === 'app' && B) setTimeout(maybeGuide, 700);
+}
+/* ---------- quick guide: first open, one per role, replay from the ? button or the menu ---------- */
+const gKey = () => B ? `acad_${B.me.role}_${B.academy.id}_${B.me.uid || B.me.email || B.me.name}` : '';
+const navEl = (role, id) => [`.tabbar a[href="#${role}-${id}"]`, `.side .nav a[href="#${role}-${id}"]`, '.tabbar [data-act="more"]'];
+const setupDone = () => !!(B.batches.length && B.staff.length && B.players.length && B.academy.upi);
+function guideSteps(role) {
+  const A = esc(B.academy.name), sp = SP(), vn = VN(0, 1), more = ' On a phone, find it under More.';
+  const hi = `Welcome to Veyra Academy`;
+  if (role === 'admin') return [
+    { title: hi, text: `In 1 minute, see how to set up ${B.academy.name} and run it from this app: batches, coaches, players and fees.` },
+    { el: navEl('admin', 'batches'), title: '1. Add your batches', text: `A batch is a group that trains together: days, time, ${vn} and the monthly fee. Add one for each age group or level.${more}` },
+    { el: navEl('admin', 'staff'), title: '2. Add coaches and a manager', text: 'Each coach gets their own login to take attendance on the field, plan training and record matches. No paper registers.' + more },
+    { el: navEl('admin', 'players'), title: '3. Add players', text: 'Add players one by one or import a list. Parents get the parent app by email to see attendance, fees and notices.' },
+    { el: navEl('admin', 'fees'), title: '4. Fees come to your UPI', text: 'Bills are made every month. Parents pay to your UPI ID and paste the transaction ID, then you approve it here. Fee reminders go out by themselves.' },
+    setupDone() ? { el: '.guide-btn', title: '5. Help any time', text: 'Tap this ? button to open this guide again. Your dashboard shows today\'s sessions, fees to check and who is overdue.' } : { go: () => go('admin-home'), el: ['.setup-card', '.guide-btn'], title: '5. Your setup checklist', text: 'Each step ticks off as you finish it. Open this guide again any time with the ? button at the top.' }
+  ];
+  if (role === 'manager') return [
+    { title: hi, text: `You help run ${B.academy.name} day to day. 4 quick tips.` },
+    { el: navEl('manager', 'staffatt'), title: '1. Coach attendance', text: 'Mark which coaches came today. Salaries use these days.' },
+    { el: navEl('manager', 'attendance'), title: '2. Player attendance', text: 'Pick a batch and mark present or absent in a tap. Parents see it at once.' },
+    { el: navEl('manager', 'admissions'), title: '3. Admissions', text: 'New enquiries and trial players land here. Move them along until they join.' },
+    { el: navEl('manager', 'notices'), title: '4. Notices', text: 'Send a notice to all parents or one batch: holidays, ground changes, match days. Open this guide again with the ? button at the top.' + more }
+  ];
+  if (role === 'coach') return [
+    { title: hi, text: `This is your coaching app for ${B.academy.name}. 4 quick tips for the ${vn}.` },
+    { el: navEl('coach', 'mark'), title: '1. Take attendance', text: 'Open your batch and tap each player present or absent. Works without internet and sends when you are back online.' },
+    { el: navEl('coach', 'training'), title: '2. Training plan', text: `See today's drills for ${sp.name || 'your sport'} and plan the week.` },
+    { el: navEl('coach', 'matches'), title: '3. Matches', text: 'Add matches and tournaments with results. Parents see them in their app.' },
+    { el: navEl('coach', 'progress'), title: '4. Player progress', text: 'Rate skills every few weeks so parents see how their child is improving. Open this guide again with the ? button at the top.' + more }
+  ];
+  return [
+    { title: hi, text: `${B.academy.name} uses this app to keep you updated about your child. 4 quick tips.` },
+    { el: navEl('parent', 'attendance'), title: '1. Attendance', text: 'See every day your child trained or missed, marked by the coach on the ground.' },
+    { el: navEl('parent', 'fees'), title: '2. Pay fees', text: 'Pay the monthly fee to the academy by UPI, then paste the 12-digit transaction ID so they can approve it. Your receipt shows here.' },
+    { el: navEl('parent', 'matches'), title: '3. Matches and progress', text: 'Match days, results and the coach\'s notes on your child\'s skills.' },
+    { el: navEl('parent', 'notices'), title: '4. Notices', text: 'Holidays, ground changes and match days from the academy. Open this guide again with the ? button at the top.' + more }
+  ];
+}
+function startGuide() {
+  if (!window.VTour || !B) return;
+  U.menu = false; if (U.modal) { U.modal = null; rerender(); }
+  const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#0B5EAA';
+  VTour.start(guideSteps(B.me.role), { key: gKey(), accent: brand });
+}
+function maybeGuide() {
+  if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || route().view !== 'app') return;
+  if (B.me.role === 'admin' && LIVE && setupDone()) { VTour.mark(gKey()); return; } // set-up academies are not interrupted
+  startGuide();
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function countUp() {

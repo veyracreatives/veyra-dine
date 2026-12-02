@@ -59,7 +59,17 @@ C.SPORTS = {
 };
 (() => { const W = {"football": ["Goals", "⚽", "Turf 1, Sector 21", "Kick-off"], "cricket": ["Runs", "🏏", "Nets 2, Sector 21", "Start"], "badminton": ["Points", "🏸", "Court 2, Sports complex", "Start"], "tennis": ["Games", "🎾", "Court 1, Club", "Start"], "basketball": ["Points", "🏀", "Court A, Sector 21", "Tip-off"], "swimming": ["Medals", "🏅", "Pool, lanes 1–4", "Start"], "skating": ["Medals", "🏅", "Rink, Sector 21", "Start"], "athletics": ["Medals", "🏅", "Track, Sector 21", "Start"], "martial": ["Medals", "🏅", "Dojo hall 1", "Start"], "other": ["Points", "⭐", "Hall 1, Sector 21", "Start"]}; Object.keys(W).forEach(k => { const [pt, em, ven, start] = W[k]; Object.assign(C.SPORTS[k], { pt, em, ven, start, sub: {"football": "pitch", "cricket": "net", "badminton": "court", "tennis": "court", "basketball": "court", "swimming": "pool", "skating": "rink", "athletics": "track", "martial": "hall", "other": "venue"}[k], subEg: {"football": "Pitch 1, Vashi turf", "cricket": "Nets 2, Vashi", "badminton": "Court 3, Nerul complex", "tennis": "Court 1, Vashi club", "basketball": "Court A, Sector 21", "swimming": "Small pool, Vashi", "skating": "Rink 2, Kharghar", "athletics": "Track B, Thane", "martial": "Hall 2, Airoli", "other": "Hall 1, Sector 21"}[k], vn: {"football": "Ground", "cricket": "Ground", "badminton": "Court", "tennis": "Court", "basketball": "Court", "swimming": "Pool", "skating": "Rink", "athletics": "Track", "martial": "Hall", "other": "Venue"}[k] }); }); })();
 C.sportOf = ac => C.SPORTS[(ac && ac.sport) || 'football'] || C.SPORTS.football;
-C.PLAN_POINTS = { monthly: ['Admin, manager, coach and parent apps', 'Attendance for players and coaches', 'UPI fee collection and receipts', 'Player breaks, coach leave and salaries', 'Tournaments, training and kit', 'Fee reminders', 'Excel / CSV player import', 'Hindi and Marathi for parents and coaches', 'Free setup call for your batches'], yearly: ['Everything in Monthly', 'Priority help by email', 'One payment for the whole year'] };
+/* multi-sport: the academy sport is the main sport; a batch can pick its own (b.sport). One plan covers every sport. */
+C.mainSport = ac => (ac && C.SPORTS[ac.sport]) ? ac.sport : 'football';
+C.batchSport = (ac, bid) => { const b = ac && (ac.batches || []).find(x => x.id === bid); return b && b.sport && C.SPORTS[b.sport] ? b.sport : C.mainSport(ac); };
+C.sportsUsed = ac => [...new Set([C.mainSport(ac), ...((ac && ac.batches) || []).map(b => C.batchSport(ac, b.id))])];
+C.sportsText = ac => C.sportsUsed(ac).map(k => C.SPORTS[k].name).join(', ');
+C.venueSport = ac => C.sportsUsed(ac).length > 1 ? Object.assign({}, C.SPORTS.other, { name: C.sportsText(ac) }) : C.sportOf(ac);
+C.tournSport = (ac, t) => t && t.batch && (ac.batches || []).some(b => b.id === t.batch) ? C.batchSport(ac, t.batch) : (t && C.SPORTS[t.sport] ? t.sport : C.mainSport(ac));
+C.drillSport = (ac, d) => d.sport && C.SPORTS[d.sport] ? d.sport : (C.sportOf(ac).drills.some(x => x[0] === d.name) ? C.mainSport(ac) : '');
+C.drillsForBatch = (ac, drills, bid) => { const k = C.batchSport(ac, bid); return drills.filter(d => { const s = C.drillSport(ac, d); return !s || s === k; }); };
+C.addStarterDrills = (ac, sport) => { C.SPORTS[sport].drills.forEach(d => { if (!ac.drills.some(x => x.name === d[0] && C.drillSport(ac, x) === sport)) ac.drills.push({ id: C.id('d'), name: d[0], cat: d[1], mins: d[2], sport }); }); };
+C.PLAN_POINTS = { monthly: ['Admin, manager, coach and parent apps', 'Every sport you run, one plan', 'Attendance for players and coaches', 'UPI fee collection and receipts', 'Player breaks, coach leave and salaries', 'Tournaments, training and kit', 'Fee reminders', 'Excel / CSV player import', 'Hindi and Marathi for parents and coaches', 'Free setup call for your batches'], yearly: ['Everything in Monthly', 'Priority help by email', 'One payment for the whole year'] };
 C.cleanPoints = a => (Array.isArray(a) ? a : String(a || '').split('\n')).map(x => String(x).trim().slice(0, 90)).filter(Boolean).slice(0, 12);
 C.drillsFor = sport => (C.SPORTS[sport] || C.SPORTS.football).drills.map((d, i) => ({ id: 'd' + (i + 1), name: d[0], cat: d[1], mins: d[2] }));
 C.newAcademy = ({ name, place, now, trialDays, sport }) => {
@@ -186,13 +196,20 @@ def('academy.save', AD, (ac, ctx, p) => {
   if (ac.lateAfter < ac.dueDay) ac.lateAfter = ac.dueDay;
   if (p.google != null) ac.settings.google = !!p.google;
   if (p.selfCheckin != null) ac.selfCheckin = !!p.selfCheckin;
-  if (p.sport != null && C.SPORTS[p.sport] && p.sport !== (ac.sport || 'football')) {
-    // new sport: swap the starter drills (keep any the academy added or used in a plan)
-    const used = new Set(Object.values(ac.plans).flatMap(x => x.drills || []));
-    const starter = new Set(C.sportOf(ac).drills.map(d => d[0]));
-    ac.drills = ac.drills.filter(d => used.has(d.id) || !starter.has(d.name));
-    C.SPORTS[p.sport].drills.forEach(d => { if (!ac.drills.some(x => x.name === d[0])) ac.drills.push({ id: C.id('d'), name: d[0], cat: d[1], mins: d[2] }); });
-    ac.sport = p.sport; return { msg: `Sport set to ${C.SPORTS[p.sport].name}. Skills and drills now match.` };
+  if (p.sport != null && C.SPORTS[p.sport] && p.sport !== C.mainSport(ac)) {
+    const old = C.mainSport(ac), multi = C.sportsUsed(ac).length > 1;
+    // pin the old main sport's starter drills to it, so batches that keep that sport still see them
+    ac.drills.forEach(d => { if (!d.sport && C.SPORTS[old].drills.some(x => x[0] === d.name)) d.sport = old; });
+    // multi-sport academy: existing batches keep their sport; the main sport is only the default for new batches
+    if (multi) ac.batches.forEach(b => { if (!b.sport) b.sport = old; });
+    ac.sport = p.sport;
+    ac.batches.forEach(b => { if (b.sport === p.sport) delete b.sport; });
+    if (!C.sportsUsed(ac).includes(old)) { // nobody uses the old sport any more: drop its unused starter drills
+      const used = new Set(Object.values(ac.plans).flatMap(x => x.drills || [])), starter = new Set(C.SPORTS[old].drills.map(d => d[0]));
+      ac.drills = ac.drills.filter(d => d.sport !== old || used.has(d.id) || !starter.has(d.name));
+    }
+    C.addStarterDrills(ac, p.sport);
+    return { msg: multi ? `Main sport set to ${C.SPORTS[p.sport].name}. New batches start with it; your batches keep their sport.` : `Sport set to ${C.SPORTS[p.sport].name}. Skills and drills now match.` };
   }
   return { msg: 'Saved' };
 });
@@ -236,13 +253,16 @@ def('batch.save', AD, (ac, ctx, p) => {
   const fee = num(p.fee, 0, 1000000); if (fee == null) err('Add the monthly fee');
   const g = ac.grounds.find(x => x.id === p.ground) || ac.grounds[0];
   const data = { name, age: str(p.age, 40), days: [...new Set(days)], time: p.time, mins: num(p.mins, 30, 240) || 60, ground: g ? g.id : '', coach: p.coach || '', fee, tint: C.TINTS.includes(p.tint) ? p.tint : C.TINTS[ac.batches.length % 5] };
+  const was = p.id ? batch(ac, p.id) : null, sp = C.SPORTS[p.sport] ? p.sport : was ? C.batchSport(ac, was.id) : C.mainSport(ac);
+  data.sport = sp === C.mainSport(ac) ? undefined : sp;
   const mn = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), s0 = mn(data.time), e0 = s0 + data.mins;
   ac.batches.filter(x => x.id !== p.id && x.days.some(d => data.days.includes(d)) && s0 < mn(x.time) + (x.mins || 60) && mn(x.time) < e0).forEach(x => {
-    if (g && x.ground === g.id) err(`${x.name} is on ${g.name} at that time. Pick another ${C.sportOf(ac).vn.toLowerCase()} or time.`);
+    if (g && x.ground === g.id) err(`${x.name} is on ${g.name} at that time. Pick another ${C.venueSport(ac).vn.toLowerCase()} or time.`);
     if (data.coach && x.coach === data.coach) { const c = ac.staff.find(s => s.id === x.coach); err(`${c ? c.name : 'This coach'} already has ${x.name} at that time.`); }
   });
-  if (p.id) Object.assign(batch(ac, p.id) || err('Batch not found'), data);
-  else ac.batches.push({ id: C.id('b'), ...data });
+  if (p.id) { const b = Object.assign(batch(ac, p.id) || err('Batch not found'), data); if (!b.sport) delete b.sport; }
+  else { const b = { id: C.id('b'), ...data }; if (!b.sport) delete b.sport; ac.batches.push(b); }
+  C.addStarterDrills(ac, sp);
   return { msg: p.id ? 'Batch saved' : 'Batch added' };
 });
 def('batch.delete', AD, (ac, ctx, p) => {
@@ -528,7 +548,8 @@ def('adm.delete', AM, (ac, ctx, p) => { ac.adm = ac.adm.filter(x => x.id !== p.i
 def('tourn.save', AM, (ac, ctx, p) => {
   const name = need(str(p.name, 80), 'Add the tournament name');
   if (!isDate(p.start)) err('Pick the start date');
-  const data = { name, cat: str(p.cat, 20) || 'Cup', batch: (batch(ac, p.batch) || {}).id || '', start: p.start, end: isDate(p.end) ? p.end : p.start, venue: str(p.venue, 80), entry: num(p.entry, 0) || 0, format: str(p.format, 60) };
+  const data = { name, cat: str(p.cat, 20) || 'Cup', batch: (batch(ac, p.batch) || {}).id || '', start: p.start, end: isDate(p.end) ? p.end : p.start, venue: str(p.venue, 80), entry: num(p.entry, 0) || 0, format: str(p.format, 60), sport: C.SPORTS[p.sport] ? p.sport : '' };
+  if (data.batch) data.sport = '';
   if (p.id) Object.assign(ac.tournaments.find(t => t.id === p.id) || err('Not found'), data);
   else { ac.tournaments.unshift({ id: C.id('t'), ...data, squad: [], matches: [], result: '' }); if (data.entry) ac.expenses.unshift({ id: C.id('x'), what: name + ' entry', cat: 'Tournament', amt: data.entry, date: T.date(ctx.now) }); }
   return { msg: 'Tournament saved' };
@@ -577,12 +598,12 @@ def('plan.save', STAFF, (ac, ctx, p) => {
   post(ac, ctx, { ico: 'whistle', title: `New training plan for ${b.name}`, sub: ac.plans[b.id].focus, aud: { roles: ['admin', 'manager'], sids: [b.coach] }, href: { coach: 'training', admin: 'training', manager: 'training' } });
   return { msg: 'Plan shared with the coach' };
 });
-def('drill.add', STAFF, (ac, ctx, p) => { const name = need(str(p.name, 60), 'Add the drill name'); ac.drills.push({ id: C.id('d'), name, cat: str(p.cat, 20) || 'Other', mins: num(p.mins, 1, 120) || 10 }); return { msg: 'Drill added to the library' }; });
+def('drill.add', STAFF, (ac, ctx, p) => { const name = need(str(p.name, 60), 'Add the drill name'); const d = { id: C.id('d'), name, cat: str(p.cat, 20) || 'Other', mins: num(p.mins, 1, 120) || 10 }; if (C.SPORTS[p.sport]) d.sport = p.sport; ac.drills.push(d); return { msg: 'Drill added to the library' }; });
 
 /* progress & health */
 def('progress.save', STAFF, (ac, ctx, p) => {
   const pl = playerOf(ac, p.pid) || err('Player not found'); if (!coachOwns(ac, ctx, pl.batch)) err('Only the coach of this batch can rate this player', 403);
-  const skills = C.sportOf(ac).skills; const scores = skills.map((_, i) => num((p.scores || [])[i], 1, 5) || 3);
+  const skills = C.SPORTS[C.batchSport(ac, pl.batch)].skills; const scores = skills.map((_, i) => num((p.scores || [])[i], 1, 5) || 3);
   ac.progress[pl.id] = { skills, scores, note: str(p.note, 500), at: ctx.now, by: ctx.name, m: T.date(ctx.now).slice(0, 7) };
   post(ac, ctx, { ico: 'star', title: `New progress card for ${pl.name}`, sub: 'From ' + ctx.name, aud: { pids: [pl.id] }, href: { parent: 'progress' } });
   return { msg: 'Progress shared with the parent' };

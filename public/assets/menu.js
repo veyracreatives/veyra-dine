@@ -714,7 +714,7 @@
       </div>
       <div class="track">
         <div class="track-head"><b>Order #${order.number} · ${esc(order.tableName)}</b><span class="muted">${t}</span></div>
-        ${order.status === 'cancelled' ? '<div class="cancelled-box">This order was cancelled.</div>' : `<div class="steps">${STEPS.map((s, i) => `<div class="step ${i < idx || order.status === 'served' ? 'done' : i === idx ? 'now' : ''}"><span class="b">${i < idx || order.status === 'served' ? icon('check', 15) : ''}</span><span><strong>${s[1]}</strong><small>${s[2]}</small></span></div>`).join('')}</div>`}
+        ${order.status === 'cancelled' ? '<div class="cancelled-box">This order was cancelled.</div>' : `<div class="steps">${STEPS.map((s, i) => `<div class="step ${i < idx || order.status === 'served' ? 'done' : i === idx ? 'now' : ''}"><span class="b">${i < idx || order.status === 'served' ? icon('check', 15) : ''}</span><span><strong>${s[1]}</strong><small>${i === 0 && order.staffCheck ? 'Waiting for staff to confirm at your table' : s[2]}</small></span></div>`).join('')}</div>`}
         <div class="order-lines">${order.items.map(l => `<div><span>${l.qty} × ${esc(l.name)}</span><span>${cur(l.price * l.qty)}</span></div>`).join('')}
           ${order.note ? `<div class="muted"><span>Note: ${esc(order.note)}</span></div>` : ''}
           ${order.discount ? `<div><span>Item total</span><span>${cur(order.subtotal)}</span></div><div class="save"><span>Coupon ${esc(order.coupon)}</span><span>−${cur(order.discount)}</span></div>` : ''}

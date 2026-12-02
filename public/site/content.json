@@ -2988,6 +2988,27 @@
    "tag": "p",
    "text": "Guests must be within the metres you set, or on your WiFi. No more orders from a photo of the QR.",
    "section": "Built for Indian restaurants"
+  },
+  {
+   "k": "ta0b221ab",
+   "type": "text",
+   "tag": "b",
+   "text": "New: orders only from inside your restaurant",
+   "section": "What you get"
+  },
+  {
+   "k": "t4e22a627",
+   "type": "text",
+   "tag": "span",
+   "text": "Pin your restaurant on a map and pick the metres. A photo of your QR can't be used to order from home. Guests on your WiFi order straight away, and if a phone won't share its location, your waiter confirms the order.",
+   "section": "What you get"
+  },
+  {
+   "k": "tf7b38f07",
+   "type": "text",
+   "tag": "span",
+   "text": "See how it works",
+   "section": "What you get"
   }
  ],
  "prices": {

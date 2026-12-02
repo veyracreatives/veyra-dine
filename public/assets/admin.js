@@ -752,7 +752,8 @@
       if (!mk) { mk = L.marker(pin, { draggable: true }).addTo(map); mk.on('dragend', () => { const p = mk.getLatLng(); pin = { lat: p.lat, lng: p.lng }; draw(); }); } else mk.setLatLng(pin);
       if (!ring) ring = L.circle(pin, { radius: rad(), color: '#E4572E', weight: 2, fillOpacity: 0.12 }).addTo(map); else { ring.setLatLng(pin); ring.setRadius(rad()); }
     };
-    const go = (p, z) => { pin = p; draw(); if (map) { map.setView(p, z || 18); } };
+    const fit = () => { if (map && ring) map.fitBounds(ring.getBounds(), { padding: [24, 24], maxZoom: 18 }); };
+    const go = p => { pin = p; draw(); fit(); };
     showPin();
     const load = () => new Promise((ok, no) => {
       if (window.L) return ok();
@@ -765,9 +766,9 @@
       map = L.map(box, { scrollWheelZoom: false }).setView(pin || [19.033, 73.0297], pin ? 18 : 12); // Navi Mumbai until the owner finds their spot
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
       map.on('click', e => { pin = { lat: e.latlng.lat, lng: e.latlng.lng }; draw(); });
-      draw(); setTimeout(() => map.invalidateSize(), 200);
+      draw(); setTimeout(() => { map.invalidateSize(); fit(); }, 200);
     }).catch(() => { box.innerHTML = '<div class="geo-wait">The map needs internet. Use “I\'m at the restaurant” instead.</div>'; });
-    F.radius.oninput = () => { if (ring) ring.setRadius(rad()); };
+    let fitT = null; F.radius.oninput = () => { if (ring) { ring.setRadius(rad()); clearTimeout(fitT); fitT = setTimeout(fit, 500); } };
     const find = async () => {
       const q = document.getElementById('geoQ').value.trim(); if (!q) return;
       try { const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=' + encodeURIComponent(q)); const d = await res.json(); if (!d.length) return toast('Could not find that place. Try the area name, then tap the map on your restaurant.', 'error'); if (map) map.setView([+d[0].lat, +d[0].lon], 17); toast('Now tap the map on your restaurant to drop the pin', 'ok'); }
@@ -781,7 +782,7 @@
       navigator.geolocation.getCurrentPosition(p => { b.disabled = false; go({ lat: p.coords.latitude, lng: p.coords.longitude }); toast(`Pin placed where you are (within about ${Math.round(p.coords.accuracy)} m). Drag it if it's a little off.`, 'ok'); },
         () => { b.disabled = false; toast('Could not get your location. Allow location for this page, or tap the map on your restaurant.', 'error'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     };
-    const wl = () => { const g = Object.assign({}, S.me.restaurant.geoCfg || {}), L = g.wifiIps || []; document.getElementById('geoWifiList').innerHTML = L.length ? L.map(x => `<div class="geo-wifi-row">${icon('wifi', 14)}<span><b>${esc(x.name || 'Restaurant WiFi')}</b><small>Saved ${esc(new Date(x.at).toLocaleDateString())}</small></span><button type="button" class="btn btn-sm btn-ghost" data-rmwifi="${esc(x.ip)}">Remove</button></div>`).join('') : `<p class="muted" style="margin:0;font-size:13px">No WiFi saved yet.${g.autoIp ? ' The Windows app has saved your counter connection.' : ''}</p>`;
+    const wl = () => { const g = Object.assign({}, S.me.restaurant.geoCfg || {}), L = g.wifiIps || []; document.getElementById('geoWifiList').innerHTML = L.length ? L.map(x => `<div class="geo-wifi-row">${icon('wifi', 14)}<span><b>${esc(x.name || 'Restaurant WiFi')}</b><small>Saved ${esc(new Date(x.at).toLocaleDateString())}</small></span><button type="button" class="btn btn-sm btn-ghost" data-rmwifi="${esc(x.ip)}">Remove</button></div>`).join('') : `<p class="muted" style="margin:0;font-size:13px">${g.autoIp && g.wifiAuto !== false ? 'The Windows app at the counter has saved your WiFi. You can also save it here.' : 'No WiFi saved yet.'}</p>`;
       document.querySelectorAll('[data-rmwifi]').forEach(b => b.onclick = async () => { try { S.me.restaurant = await api('/api/admin/settings', { method: 'PUT', body: { geo: { removeWifi: b.dataset.rmwifi } } }); saveCache(); wl(); here(); toast('WiFi removed', 'ok'); } catch (err) { toast(esc(err.message), 'error'); } }); };
     const here = () => api('/api/admin/geo/here').then(h => { const el = document.getElementById('geoHere'); if (el) el.textContent = h.private ? 'This device is on a local address, so open the admin from your website address to save the WiFi.' : h.saved ? 'This device is on a saved WiFi.' : ''; }).catch(() => {});
     wl(); here();

@@ -466,6 +466,12 @@
     .wa { animation: bob 3s ease-in-out infinite; }
     @keyframes bob { 50% { transform: translateY(-6px); } }
   }
+  .geo-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; margin: 28px auto 0; max-width: 980px; padding: 18px 22px; border-radius: 18px; background: var(--saffron-soft); border: 1px solid #F6C9B4; color: var(--ink); text-decoration: none; }
+  .geo-strip .bi { width: 46px; height: 46px; border-radius: 14px; background: var(--saffron); color: #fff; display: grid; place-items: center; }
+  .geo-strip b { display: block; font-size: 17px; }
+  .geo-strip > span:nth-child(2) > span { color: var(--ink-2); font-size: 15px; }
+  .geo-strip .go { color: var(--saffron-d); font-weight: 800; white-space: nowrap; }
+  @media (max-width: 640px) { .geo-strip { grid-template-columns: auto minmax(0, 1fr); padding: 16px; align-items: start; } .geo-strip .go { grid-column: 2; } }
   /* order only at the restaurant */
   .geo { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
   .geo h2 { margin-top: 14px; }
@@ -475,17 +481,17 @@
   .geo-art .r1 { left: 0; right: 0; top: 62%; height: 26px; transform: rotate(-8deg); }
   .geo-art .r2 { top: 0; bottom: 0; left: 30%; width: 22px; transform: rotate(6deg); }
   .geo-art .ring { position: absolute; left: 50%; top: 46%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(228, 87, 46, .14); border: 2px dashed var(--saffron); }
-  .geo-art .ring b { position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); background: var(--saffron); color: #fff; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+  .geo-art .ring b { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); background: var(--saffron); color: #fff; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
   .geo-art .shop { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -100%); color: var(--saffron-d); display: grid; justify-items: center; }
   .geo-art .shop .ic { width: 46px; height: 46px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.15)); }
   .geo-art .who { position: absolute; display: flex; align-items: center; gap: 6px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; font-size: 13px; font-weight: 700; box-shadow: 0 8px 18px rgba(27,23,20,.10); white-space: nowrap; }
   .geo-art .who i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-style: normal; font-size: 12px; flex: none; }
-  .geo-art .w-in { left: 38%; top: 30%; } .geo-art .w-in i { background: var(--leaf); }
-  .geo-art .w-wifi { left: 47%; top: 55%; } .geo-art .w-wifi i { background: var(--leaf); }
+  .geo-art .w-in { left: 24%; top: 51%; } .geo-art .w-in i { background: var(--leaf); }
+  .geo-art .w-wifi { left: 44%; top: 63%; } .geo-art .w-wifi i { background: var(--leaf); }
   .geo-art .w-out { right: 6%; bottom: 8%; } .geo-art .w-out i { background: #B91C1C; }
   .geo-art .w-off { left: 5%; top: 7%; } .geo-art .w-off i { background: #B45309; }
   @media (max-width: 980px) { .geo { grid-template-columns: 1fr; gap: 36px; } }
-  @media (max-width: 560px) { .geo-art .who { font-size: 11.5px; padding: 6px 8px; } .geo-art .w-in { left: 30%; } .geo-art .w-wifi { left: 36%; } }
+  @media (max-width: 560px) { .geo-art .who { font-size: 11.5px; padding: 6px 8px; } .geo-art .w-in { left: 18%; } .geo-art .w-wifi { left: 38%; } }
 </style>
 <style>html,body{margin:0} img{max-width:100%;height:auto}</style>
 </head>
@@ -598,6 +604,7 @@
     <a class="rv feat" style="--d:1" href="/features#features"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-book"/></svg></span><p class="ft" data-k="t741602d0">English, Hindi and Marathi</p><p data-k="t5f8aa6ec">Guests, waiters and the owner can switch the app to Hindi or Marathi with one tap.</p></a>
     <a class="rv feat" style="--d:2" href="/features#features"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-chart"/></svg></span><p class="ft" data-k="t14d76bc1">Swiggy, Zomato and sales</p><p data-k="t33962f2e">Type in Swiggy and Zomato orders, and see sales by day, dish and channel after commission.</p></a>
   </div>
+  <a class="geo-strip rv" href="/features#location"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-pin"/></svg></span><span><b data-k="ta0b221ab">New: orders only from inside your restaurant</b><span data-k="t4e22a627">Pin your restaurant on a map and pick the metres. A photo of your QR can't be used to order from home. Guests on your WiFi order straight away, and if a phone won't share its location, your waiter confirms the order.</span></span><span class="go" data-k="tf7b38f07">See how it works</span></a>
   <p class="center" style="margin-top:30px"><a class="btn btn-line" href="/features" data-k="t88ae7e18">See all features</a></p>
 </div></section>
 <!--/HOME-->

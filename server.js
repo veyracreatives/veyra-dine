@@ -1405,6 +1405,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       if (!o) return fail(res, 404, 'Order not found');
       const ok = { preparing: ['new', 'ready'], ready: ['new', 'preparing'] }[body.status];
       if (!ok) return fail(res, 400, 'Unknown status');
+      if (o.status === 'new' && o.geo && o.geo.none) return fail(res, 409, 'A waiter or the counter must accept this order first.');
       if (!ok.includes(o.status)) return fail(res, 409, o.status === 'cancelled' ? 'This order was cancelled at the counter.' : 'Someone already moved this order.');
       setOrderStatus(r, o, body.status);
       return send(res, 200, kitchenOrders(r));

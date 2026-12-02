@@ -5,16 +5,16 @@ const ROLES = {
     ['home', 'Dashboard', 'home', 'Academy'], ['admissions', 'Admissions', 'board', 'Academy'], ['players', 'Players', 'players', 'Academy'], ['batches', 'Batches', 'batch', 'Academy'],
     ['attendance', 'Attendance', 'check', 'Daily'], ['fees', 'Fees & billing', 'rupee', 'Daily'], ['reminders', 'Fee reminders', 'bell', 'Daily'],
     ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching'],
-    ['staff', 'Coaches & staff', 'players', 'People'], ['parents', 'Parents', 'parent', 'People'], ['notices', 'Notices', 'megaphone', 'People'],
+    ['staff', 'Coaches & staff', 'players', 'People'], ['parents', 'Parents', 'parent', 'People'], ['notices', 'Notices', 'megaphone', 'People'], ['offers', 'Offers', 'gift', 'People'],
     ['money', 'Expenses & salaries', 'receipt', 'Money & setup'], ['grounds', 'Grounds', 'pin', 'Money & setup'], ['reports', 'Reports', 'chart', 'Money & setup'], ['setup', 'Settings & plan', 'gear', 'Money & setup']],
     bar: ['home', 'attendance', 'fees', 'players'] },
   manager: { label: 'Manager', tabs: [
-    ['home', 'Today', 'home', 'Manage'], ['staffatt', 'Coach attendance', 'whistle', 'Manage'], ['attendance', 'Player attendance', 'check', 'Manage'], ['admissions', 'Admissions', 'board', 'Manage'], ['players', 'Players', 'players', 'Manage'], ['batches', 'Batches', 'batch', 'Manage'], ['notices', 'Notices', 'megaphone', 'Manage'],
+    ['home', 'Today', 'home', 'Manage'], ['staffatt', 'Coach attendance', 'whistle', 'Manage'], ['attendance', 'Player attendance', 'check', 'Manage'], ['admissions', 'Admissions', 'board', 'Manage'], ['players', 'Players', 'players', 'Manage'], ['batches', 'Batches', 'batch', 'Manage'], ['notices', 'Notices', 'megaphone', 'Manage'], ['offers', 'Offers', 'gift', 'Manage'],
     ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['grounds', 'Grounds', 'pin', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching']],
     bar: ['home', 'staffatt', 'attendance', 'admissions'] },
   coach: { label: 'Coach', tabs: [['home', 'Today', 'home', 'Coach'], ['mark', 'Take attendance', 'check', 'Coach'], ['training', 'Training plan', 'whistle', 'Coach'], ['matches', 'Matches', 'trophy', 'Coach'], ['progress', 'Player progress', 'star', 'Coach'], ['myatt', 'My attendance', 'clock', 'Coach'], ['notices', 'Notices', 'megaphone', 'Coach']],
     bar: ['home', 'mark', 'training', 'matches'] },
-  parent: { label: 'Parent', tabs: [['home', 'Home', 'home', 'Parent'], ['attendance', 'Attendance', 'check', 'Parent'], ['fees', 'Fees', 'rupee', 'Parent'], ['matches', 'Matches', 'trophy', 'Parent'], ['progress', 'Progress & health', 'star', 'Parent'], ['notices', 'Notices', 'megaphone', 'Parent']],
+  parent: { label: 'Parent', tabs: [['home', 'Home', 'home', 'Parent'], ['attendance', 'Attendance', 'check', 'Parent'], ['fees', 'Fees', 'rupee', 'Parent'], ['matches', 'Matches', 'trophy', 'Parent'], ['progress', 'Progress & health', 'star', 'Parent'], ['notices', 'Notices', 'megaphone', 'Parent'], ['offers', 'Offers', 'gift', 'Parent']],
     bar: ['home', 'attendance', 'fees', 'matches'] }
 };
 const SHORT = { mark: 'Mark', myatt: 'My days', progress: 'Progress', staffatt: 'Coaches', training: 'Training', admissions: 'Admissions', home: 'Home' };

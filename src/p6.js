@@ -89,6 +89,13 @@ document.addEventListener('click', async e => {
     delEnq: () => { if (armed(a, 'Tap again: remove')) act('adm.delete', { id: d.id }); },
     nextStage: e2 => { const x = B.adm.find(y => y.id === d.id); const k = STAGES.findIndex(s => s.id === x.s); moveTo(d.id, STAGES[k + 1].id); },
     enrol: () => { const x = B.adm.find(y => y.id === d.id); const bb = B.batches.find(b => b.name === x.age) || B.batches.find(b => x.age && b.name.toLowerCase().includes(x.age.toLowerCase())); openModal({ t: 'addPlayer', pre: { n: x.n, parent: x.parent, phone: x.phone, batch: bb && bb.id, admId: x.id } }); },
+    offerOn: () => PUSH.on(),
+    offerOff: () => PUSH.off(),
+    offerNudge: () => { try { localStorage.setItem('vf-offer-nudge', '1'); } catch (_) {} rerender(); },
+    offerInt: () => act('offer.interest', { id: d.id }),
+    offerWho: () => openModal({ t: 'offerWho', id: d.id }),
+    offerEnd: () => { if (armed(a, 'Tap again to end')) act('offer.end', { id: d.id }); },
+    offerDel: () => { if (armed(a, 'Tap again to remove')) act('offer.delete', { id: d.id }); },
     delNotice: () => { if (armed(a, 'Tap again')) act('notice.delete', { id: d.id }); },
     newTourn: () => openModal({ t: 'tourn' }),
     editTourn: () => openModal({ t: 'tourn', id: d.v }),
@@ -249,6 +256,7 @@ document.addEventListener('submit', async e => {
     } catch (er) { showAuthErr(er.message); }
     btn.disabled = false;
   }
+  if (f.id === 'offerForm') { const t = val('of-t'); if (!t) { $('#of-t').focus(); return; } const btn = f.querySelector('[type=submit]'); btn.disabled = true; const r = await act('offer.post', { kind: val('of-k'), to: val('of-to'), title: t, body: val('of-b'), price: val('of-p'), was: val('of-w'), until: val('of-u') }); const nf = document.getElementById('offerForm'); if (r && nf) nf.reset(); if (nf) nf.querySelector('[type=submit]').disabled = false; }
   if (f.id === 'noticeForm') { const t = val('n-title'); if (!t) { $('#n-title').focus(); return; } const r = await act('notice.post', { title: t, body: val('n-body'), to: val('n-to') }); if (r) f.reset(); }
 });
 document.addEventListener('keydown', e => {

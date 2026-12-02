@@ -202,16 +202,16 @@ const ROLES = {
     ['home', 'Dashboard', 'home', 'Academy'], ['admissions', 'Admissions', 'board', 'Academy'], ['players', 'Players', 'players', 'Academy'], ['batches', 'Batches', 'batch', 'Academy'],
     ['attendance', 'Attendance', 'check', 'Daily'], ['fees', 'Fees & billing', 'rupee', 'Daily'], ['reminders', 'Fee reminders', 'bell', 'Daily'],
     ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching'],
-    ['staff', 'Coaches & staff', 'players', 'People'], ['parents', 'Parents', 'parent', 'People'], ['notices', 'Notices', 'megaphone', 'People'],
+    ['staff', 'Coaches & staff', 'players', 'People'], ['parents', 'Parents', 'parent', 'People'], ['notices', 'Notices', 'megaphone', 'People'], ['offers', 'Offers', 'gift', 'People'],
     ['money', 'Expenses & salaries', 'receipt', 'Money & setup'], ['grounds', 'Grounds', 'pin', 'Money & setup'], ['reports', 'Reports', 'chart', 'Money & setup'], ['setup', 'Settings & plan', 'gear', 'Money & setup']],
     bar: ['home', 'attendance', 'fees', 'players'] },
   manager: { label: 'Manager', tabs: [
-    ['home', 'Today', 'home', 'Manage'], ['staffatt', 'Coach attendance', 'whistle', 'Manage'], ['attendance', 'Player attendance', 'check', 'Manage'], ['admissions', 'Admissions', 'board', 'Manage'], ['players', 'Players', 'players', 'Manage'], ['batches', 'Batches', 'batch', 'Manage'], ['notices', 'Notices', 'megaphone', 'Manage'],
+    ['home', 'Today', 'home', 'Manage'], ['staffatt', 'Coach attendance', 'whistle', 'Manage'], ['attendance', 'Player attendance', 'check', 'Manage'], ['admissions', 'Admissions', 'board', 'Manage'], ['players', 'Players', 'players', 'Manage'], ['batches', 'Batches', 'batch', 'Manage'], ['notices', 'Notices', 'megaphone', 'Manage'], ['offers', 'Offers', 'gift', 'Manage'],
     ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['grounds', 'Grounds', 'pin', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching']],
     bar: ['home', 'staffatt', 'attendance', 'admissions'] },
   coach: { label: 'Coach', tabs: [['home', 'Today', 'home', 'Coach'], ['mark', 'Take attendance', 'check', 'Coach'], ['training', 'Training plan', 'whistle', 'Coach'], ['matches', 'Matches', 'trophy', 'Coach'], ['progress', 'Player progress', 'star', 'Coach'], ['myatt', 'My attendance', 'clock', 'Coach'], ['notices', 'Notices', 'megaphone', 'Coach']],
     bar: ['home', 'mark', 'training', 'matches'] },
-  parent: { label: 'Parent', tabs: [['home', 'Home', 'home', 'Parent'], ['attendance', 'Attendance', 'check', 'Parent'], ['fees', 'Fees', 'rupee', 'Parent'], ['matches', 'Matches', 'trophy', 'Parent'], ['progress', 'Progress & health', 'star', 'Parent'], ['notices', 'Notices', 'megaphone', 'Parent']],
+  parent: { label: 'Parent', tabs: [['home', 'Home', 'home', 'Parent'], ['attendance', 'Attendance', 'check', 'Parent'], ['fees', 'Fees', 'rupee', 'Parent'], ['matches', 'Matches', 'trophy', 'Parent'], ['progress', 'Progress & health', 'star', 'Parent'], ['notices', 'Notices', 'megaphone', 'Parent'], ['offers', 'Offers', 'gift', 'Parent']],
     bar: ['home', 'attendance', 'fees', 'matches'] }
 };
 const SHORT = { mark: 'Mark', myatt: 'My days', progress: 'Progress', staffatt: 'Coaches', training: 'Training', admissions: 'Admissions', home: 'Home' };
@@ -631,6 +631,7 @@ function parentHome() {
   ${inj ? `<div class="banner warn">${ic('shield')}<span class="grow"><b>${esc(inj.what)}.</b> ${inj.status === 'out' ? 'Resting from training' : 'Light training only'}${inj.back ? ', back around ' + T.short(inj.back) : ''}.</span></div>` : ''}
   <div class="grid g2"><div class="card"><div class="card-b" style="display:flex;align-items:center;gap:20px"><span class="ring" style="--v:${p.att || 0}"><b>${p.att == null ? '—' : p.att + '%'}</b></span><div><span class="label">${T.monthOnly(B.month)} attendance</span><p style="margin-top:8px;font-size:14px" class="muted">${p.attN ? `${Object.values(p.cal[B.month] || {}).filter(v => v !== 'A').length} of ${p.attN} sessions` : 'No sessions marked yet'}</p><a href="#parent-attendance" style="color:var(--brand);font-weight:600;font-size:14px;display:inline-block;margin-top:6px">See calendar</a></div></div></div>
   ${feeCard(p)}</div>
+  ${parentOfferHome()}
   <div class="card"><div class="card-h"><h3>Coming up</h3>${ic('trophy')}</div><div class="list">${ups.length ? ups.slice(0, 3).map(({ t, m }) => `<div class="session" style="grid-template-columns:76px minmax(0,1fr)"><time>${T.dayShort(m.date).replace(' ', '<br>')}</time><div style="min-width:0"><b>vs ${esc(m.vs)}</b><small>${esc(t.name)}${m.time ? ' · ' + T.t12(m.time) : ''} · ${esc(m.venue)}${t.squad.includes(p.id) ? ' · in the squad' : ''}</small></div></div>`).join('') : '<div class="empty">No matches coming up.</div>'}</div></div>
   <div class="card"><div class="card-h"><h3>Latest notice</h3><a class="btn btn-quiet btn-sm" href="#parent-notices">All</a></div><div class="list">${B.notices.slice(0, 1).map(n => `<div class="notice"><b>${esc(n.title)}</b><p>${esc(n.body)}</p></div>`).join('') || '<div class="empty">No notices.</div>'}</div></div>`;
 }
@@ -669,6 +670,96 @@ function parentHealth(p) {
   const m = p.med || {};
   return `<div class="card"><div class="card-h"><h3>Health & forms</h3><button class="btn btn-quiet btn-sm" type="button" data-act="editMed" data-p="${p.id}">Edit</button></div><div class="card-b" style="display:grid;gap:14px"><dl class="kv"><dt>Blood group</dt><dd>${esc(m.blood || 'Not added')}</dd><dt>Allergies</dt><dd>${esc(m.allergy || 'None')}</dd><dt>Note for coach</dt><dd>${esc(m.note || 'None')}</dd><dt>Emergency contact</dt><dd>${esc([m.ename, m.ephone].filter(Boolean).join(' · ') || 'Not added')}</dd></dl>
   <div class="divider"></div><span class="label">Forms</span><div class="list" style="margin:0 -20px">${B.docs.map(([k, l]) => { const d = (p.docs || {})[k]; return `<div class="row"><div class="grow"><b style="font-size:14px">${l}</b><small class="faint" style="display:block;font-size:12.5px">${d ? 'Added ' + T.short(T.date(d.at)) + (d.name ? ' · ' + esc(d.name) : '') : 'Not added yet'}</small></div>${d ? `<span class="pill p-ok">Added</span>${d.file ? `<a class="btn btn-quiet btn-sm" href="/api/file/${d.file}" target="_blank" rel="noopener">View</a>` : ''}` : `<label class="btn btn-ghost btn-sm" style="cursor:pointer">${ic('down')}Upload<input type="file" accept="image/*,application/pdf" data-up="${k}" data-p="${p.id}" style="position:absolute;width:1px;height:1px;opacity:0"></label>`}</div>`; }).join('')}</div></div></div>`;
+}
+
+/* ---------- offers (1.8.0): owner/manager send, parents see + get a phone notification ---------- */
+const PUSH = {
+  ios: () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  app: () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true,
+  can: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  key: k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); },
+  async check() {
+    let st;
+    if (!LIVE) st = 'demo';
+    else if (!PUSH.can()) st = PUSH.ios() && !PUSH.app() ? 'ios' : 'unsupported';
+    else if (Notification.permission === 'denied') st = 'denied';
+    else { try { const r = await navigator.serviceWorker.getRegistration(); const s = r && await r.pushManager.getSubscription(); st = s ? 'on' : 'off'; } catch (_) { st = 'off'; } }
+    if (U.push !== st) { U.push = st; if (B && B.me.role === 'parent') rerender(); }
+    return st;
+  },
+  async on() {
+    if (!LIVE) { await act('offer.mute', { off: false }, { quiet: true }); toast('Offer notifications are on. On the real app your phone also rings for each new offer.'); return; }
+    if (!PUSH.can()) { await PUSH.check(); return toast(PUSH.ios() ? 'On iPhone, add the app to your Home Screen first, then open it from there.' : 'This browser cannot show notifications. Try Chrome.'); }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { await PUSH.check(); return toast(perm === 'denied' ? 'Notifications are blocked. Allow them for this site in your browser settings.' : 'Notifications not turned on'); }
+      const reg = await navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready);
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) { try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: PUSH.key(B.pushKey) }); } catch (e) { const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: PUSH.key(B.pushKey) }); } }
+      await LiveAPI.req('/api/push/sub', { sub: sub.toJSON() });
+      await act('offer.mute', { off: false }, { quiet: true });
+      await PUSH.check(); toast('Done. This phone gets a notification for every new offer.');
+    } catch (e) { await PUSH.check(); fail(e); }
+  },
+  async off() {
+    await act('offer.mute', { off: true }, { quiet: true });
+    if (LIVE && PUSH.can()) { try { const r = await navigator.serviceWorker.getRegistration(); const s = r && await r.pushManager.getSubscription(); if (s) { await LiveAPI.req('/api/push/unsub', { endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe(); } } catch (_) {} }
+    await PUSH.check(); toast('Offer notifications are off. You still see offers on this page.');
+  }
+};
+function offerPrice(o, big) {
+  if (o.price == null) return '';
+  return `<div class="hstack" style="gap:10px;align-items:baseline;flex-wrap:wrap"><span class="disp tnum" style="font-size:${big ? 34 : 26}px">${inr(o.price)}</span>${o.was != null ? `<s class="faint tnum" style="font-size:15px">${inr(o.was)}</s><span class="pill p-ok plain">Save ${inr(o.was - o.price)}</span>` : ''}</div>`;
+}
+const offerUntil = o => o.until ? (o.until === B.today ? 'Last day today' : 'Till ' + T.dayShort(o.until)) : 'No end date';
+function offerNotif(compact) {
+  if (U.push === undefined && !U.pushCk) { U.pushCk = true; PUSH.check(); }
+  const st = U.push || 'off', muted = B.offerMuted;
+  const on = !muted && (st === 'on' || st === 'demo');
+  if (compact && (on || muted || st === 'unsupported' || localStorage.getItem('vf-offer-nudge'))) return '';
+  let msg, btn = '';
+  if (on) { msg = '<b>Offer notifications are on.</b> This phone gets a notification for every new offer.'; btn = `<button class="btn btn-ghost btn-sm" type="button" data-act="offerOff">Turn off</button>`; }
+  else if (st === 'ios' && !muted) msg = '<b>Get offers on your iPhone:</b> tap Share, then <b>Add to Home Screen</b>. Open Veyra Academy from your home screen and turn on notifications here.';
+  else if (st === 'unsupported' && !muted) { msg = 'This browser cannot show notifications. Open the app in Chrome to get offers on your phone. Offers still show on this page.'; btn = `<button class="btn btn-quiet btn-sm" type="button" data-act="offerOff">Hide offers from my bell</button>`; }
+  else if (st === 'denied' && !muted) { msg = '<b>Notifications are blocked</b> for this site. Allow them in your browser settings (tap the lock next to the address), then tap Turn on.'; btn = `<button class="btn btn-primary btn-sm" type="button" data-act="offerOn">Turn on</button>`; }
+  else if (muted) { msg = '<b>Offer notifications are off.</b> You still see offers on this page.'; btn = `<button class="btn btn-primary btn-sm" type="button" data-act="offerOn">Turn on</button>`; }
+  else { msg = '<b>Get offers on your phone.</b> Camps, fee discounts and kit sales from the academy, as soon as they come out.'; btn = `${compact ? `<button class="btn btn-quiet btn-sm" type="button" data-act="offerNudge">Not now</button>` : ''}<button class="btn btn-primary btn-sm" type="button" data-act="offerOn">${ic('bell')}Turn on</button>`; }
+  return `<div class="banner offer-notif ${on ? '' : 'warn'}">${ic('bell')}<span class="grow">${msg}</span>${btn ? `<span class="hstack" style="gap:8px">${btn}</span>` : ''}</div>`;
+}
+function offerCard(o) {
+  return `<div class="card offer-card"><div class="card-b" style="display:grid;gap:12px"><div class="between" style="gap:8px;flex-wrap:wrap"><span class="pill p-brand plain">${ic('gift')}${esc(C.offerKind(o.kind))}</span><span class="faint" style="font-size:13px">${offerUntil(o)}</span></div>
+  <b style="font-size:19px;line-height:1.3">${esc(o.title)}</b>${o.body ? `<p class="muted" style="font-size:14.5px;white-space:pre-line">${esc(o.body)}</p>` : ''}${offerPrice(o, true)}
+  <div class="between" style="gap:10px;flex-wrap:wrap"><small class="faint" style="font-size:12.5px">From ${esc(o.by)} · ${when(o.at)}</small><button class="btn ${o.mine ? 'btn-ghost' : 'btn-primary'}" type="button" data-act="offerInt" data-id="${o.id}">${o.mine ? ic('ok') + 'Interested · undo' : 'I\'m interested'}</button></div>
+  ${o.mine ? '<p class="faint" style="font-size:13px">The academy has your name and will get in touch.</p>' : ''}</div></div>`;
+}
+function parentOffers() {
+  const L = B.offers || [];
+  return `<div><h2 style="font-size:24px">Offers</h2><p class="muted" style="margin-top:4px">Camps, fee discounts and kit sales from ${esc(B.academy.name)}.</p></div>
+  ${offerNotif(false)}
+  ${L.length ? L.map(offerCard).join('') : `<div class="card"><div class="card-b">${empty('gift', 'No offers right now. When the academy sends one, it shows here' + (B.offerMuted ? '.' : ' and your phone gets a notification.'))}</div></div>`}`;
+}
+function parentOfferHome() {
+  const L = B.offers || []; const nudge = offerNotif(true);
+  if (!L.length) return nudge;
+  const o = L[0];
+  return `<div class="card offer-card"><div class="card-h"><h3 class="hstack" style="gap:8px">${ic('gift')}Offer from the academy</h3><a class="btn btn-quiet btn-sm" href="#parent-offers">${L.length > 1 ? 'All ' + L.length : 'Open'}</a></div><div class="card-b" style="display:grid;gap:10px"><b style="font-size:17px">${esc(o.title)}</b>${offerPrice(o)}<small class="faint" style="font-size:13px">${esc(C.offerKind(o.kind))} · ${offerUntil(o)}</small></div></div>${nudge}`;
+}
+function offersView() {
+  const L = B.offers || []; const live = L.filter(o => o.live);
+  const multi = MULTI(); const toOpts = [['all', 'All parents']].concat(multi ? C.sportsUsed(ACX()).map(k => ['sport:' + k, C.SPORTS[k].name + ' parents (all ' + C.SPORTS[k].name.toLowerCase() + ' batches)']) : []).concat(B.batches.map(b => [b.id, b.name + ' parents']));
+  const phones = B.offerPhones;
+  const stat = (l, v, d) => `<div class="card kpi"><span class="label">${l}</span><span class="v">${v}</span><span class="d">${d}</span></div>`;
+  return `<div class="page-head"><div><h2>Offers</h2><p>Send a fee discount, holiday camp or kit sale. Parents get a phone notification and see it in their app.</p></div></div>
+  <div class="kpis">${stat('Live offers', live.length, L.length - live.length ? (L.length - live.length) + ' ended' : 'Nothing ended yet')}${stat('Interested parents', live.reduce((t, o) => t + o.int.length, 0), 'On live offers')}${stat('Phone alerts on', phones == null ? '—' : phones, phones == null ? 'Shows on the real app' : 'Parents who turned them on')}${stat('Alerts turned off', B.offerMutedN || 0, 'Still see offers in the app')}</div>
+  <div class="card"><div class="card-h"><h3>New offer</h3>${ic('gift')}</div><form class="card-b" id="offerForm" style="display:grid;gap:14px">
+    <div class="grid g2">${SEL('of-k', 'Type', C.OFFER_KINDS, 'camp')}${SEL('of-to', 'Send to', toOpts, 'all')}</div>
+    <label class="field" for="of-t"><span>Title</span><input class="input" id="of-t" maxlength="80" placeholder="e.g. Christmas holiday camp, 5 days" required></label>
+    <label class="field" for="of-b"><span>Details</span><textarea class="textarea" id="of-b" maxlength="1000" placeholder="Dates, timings, age group, what is included, how to pay"></textarea></label>
+    <div class="grid g3">${F('of-p', 'Offer price ₹ (optional)', '', { im: 'numeric', ph: 'e.g. 3500' })}${F('of-w', 'Regular price ₹ (optional)', '', { im: 'numeric', ph: 'e.g. 4500' })}<label class="field" for="of-u"><span>Last day (optional)</span><input class="input" id="of-u" type="date" min="${B.today}"></label></div>
+    <div class="between" style="gap:12px;flex-wrap:wrap"><span class="faint" style="font-size:13px;flex:1;min-width:220px">Parents see it in Offers straight away. Phones with offer alerts on get a notification. No email is sent.</span><button class="btn btn-primary" type="submit" ${B.plan.active ? '' : 'disabled'}>${ic('megaphone')}Send offer</button></div></form></div>
+  <div class="card"><div class="card-h"><h3>Your offers</h3><span class="faint mono" style="font-size:12px">${L.length}</span></div><div class="list">${L.length ? L.map(o => `<div class="notice offer-row"><div class="hstack" style="gap:8px;flex-wrap:wrap"><span class="pill p-brand plain">${esc(C.offerKind(o.kind))}</span>${o.live ? '<span class="pill p-ok">Live</span>' : `<span class="pill p-mute">${o.ended ? 'Ended' : 'Expired'}</span>`}<span>${when(o.at)} · ${esc(o.toName)} · ${esc(o.by)}</span></div>
+    <b>${esc(o.title)}</b>${o.body ? `<p style="white-space:pre-line">${esc(o.body)}</p>` : ''}${offerPrice(o)}
+    <div class="hstack" style="gap:8px;flex-wrap:wrap;margin-top:4px"><span class="faint" style="font-size:13px">${o.until ? 'Till ' + T.dayShort(o.until) : 'No end date'} · ${o.reach} player${o.reach === 1 ? '' : 's'}</span><span style="margin-left:auto" class="hstack offer-btns"><button class="btn ${o.int.length ? 'btn-ghost' : 'btn-quiet'} btn-sm" type="button" data-act="offerWho" data-id="${o.id}">${ic('players')}${o.int.length} interested</button>${o.live ? `<button class="btn btn-quiet btn-sm" type="button" data-act="offerEnd" data-id="${o.id}">End now</button>` : ''}<button class="btn btn-quiet btn-sm" type="button" data-act="offerDel" data-id="${o.id}">Remove</button></span></div></div>`).join('') : `<div class="card-b">${empty('gift', 'No offers yet. Your first one could be a holiday camp or a discount for paying 3 months together.')}</div>`}</div></div>`;
 }
 
 /* ---------- football modules ---------- */
@@ -760,10 +851,10 @@ function groundsView() {
 
 /* ---------- screens per app ---------- */
 const VIEWS = {
-  admin: { home: adminHome, admissions: admissionsView, players: () => playersView('admin'), batches: () => batchesView('admin'), attendance: () => attendanceView('admin'), fees: feesView, reminders: remindersView, staff: staffView, parents: parentsView, notices: () => `<div class="page-head"><div><h2>Notices</h2><p>Post to all parents, one batch, or coaches.</p></div></div>${noticesView(true)}`, reports: reportsView, setup: setupView, tournaments: () => tournamentsView('admin'), training: () => trainingView('admin'), health: healthView, kit: kitView, money: moneyView, grounds: groundsView },
-  manager: { home: managerHome, staffatt: () => `<div class="page-head"><div><h2>Coach attendance</h2><p>Mark each coach as they arrive. The time is saved.</p></div></div>${staffMark(true)}`, attendance: () => attendanceView('manager'), admissions: admissionsView, players: () => playersView('manager'), batches: () => batchesView('manager'), notices: () => `<div class="page-head"><div><h2>Notices</h2></div></div>${noticesView(true)}`, tournaments: () => tournamentsView('manager'), training: () => trainingView('manager'), health: healthView, grounds: groundsView, kit: kitView },
+  admin: { offers: offersView, home: adminHome, admissions: admissionsView, players: () => playersView('admin'), batches: () => batchesView('admin'), attendance: () => attendanceView('admin'), fees: feesView, reminders: remindersView, staff: staffView, parents: parentsView, notices: () => `<div class="page-head"><div><h2>Notices</h2><p>Post to all parents, one batch, or coaches.</p></div></div>${noticesView(true)}`, reports: reportsView, setup: setupView, tournaments: () => tournamentsView('admin'), training: () => trainingView('admin'), health: healthView, kit: kitView, money: moneyView, grounds: groundsView },
+  manager: { offers: offersView, home: managerHome, staffatt: () => `<div class="page-head"><div><h2>Coach attendance</h2><p>Mark each coach as they arrive. The time is saved.</p></div></div>${staffMark(true)}`, attendance: () => attendanceView('manager'), admissions: admissionsView, players: () => playersView('manager'), batches: () => batchesView('manager'), notices: () => `<div class="page-head"><div><h2>Notices</h2></div></div>${noticesView(true)}`, tournaments: () => tournamentsView('manager'), training: () => trainingView('manager'), health: healthView, grounds: groundsView, kit: kitView },
   coach: { home: coachHome, mark: coachMark, training: () => trainingView('coach'), matches: () => tournamentsView('coach'), progress: coachProgress, myatt: coachMyAtt, notices: () => `<div><h2 style="font-size:24px">Notices</h2></div>${noticesView(B.myBatches.length > 0)}` },
-  parent: { home: parentHome, attendance: parentAtt, fees: parentFees, matches: parentMatches, progress: parentProgress, notices: () => `${childTabs()}<div><h2 style="font-size:24px">Notices</h2></div>${noticesView(false)}` }
+  parent: { offers: parentOffers, home: parentHome, attendance: parentAtt, fees: parentFees, matches: parentMatches, progress: parentProgress, notices: () => `${childTabs()}<div><h2 style="font-size:24px">Notices</h2></div>${noticesView(false)}` }
 };
 function parentMatches() {
   if (!kids().length) return noKids();
@@ -975,6 +1066,7 @@ function modal() {
   if (m.t === 'wa') { title = 'Send on WhatsApp'; h = `<p class="muted" style="font-size:14px">The reminder is in their app${B.academy.settings.chan.email ? ' and email' : ''}. Tap each parent to send it on WhatsApp too.</p><div class="list" style="margin:0 -20px">${m.list.map(x => `<div class="row"><div class="grow"><b style="font-size:14px">${esc(x.name)}</b><small class="faint" style="display:block;font-size:12.5px">${esc(x.phone || 'No phone saved')}</small></div><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${waHref(x.phone, x.text)}">${ic('chat')}Send</a></div>`).join('')}</div>`; foot = `<button class="btn btn-primary" type="button" data-act="close">Done</button>`; }
   if (m.t === 'buy') { title = 'Razorpay checkout (preview)'; const bp = C.planPrice(ACX(), m.plan, CFG.plans), amt = bp.total; h = `<div class="banner">${ic('shield')}<span class="grow">This is the preview, so no money moves. On the live site this opens Razorpay for UPI, cards and net banking.</span></div><dl class="kv"><dt>Plan</dt><dd>${m.plan === 'yearly' ? 'Yearly' : 'Monthly'}</dd><dt>Academy</dt><dd>${esc(B.academy.name)}</dd>${bp.extra ? `<dt>Plan price</dt><dd>${inr(bp.base)}</dd><dt>Extra sports</dt><dd>${bp.extra} × ${inr(bp.fee)} = ${inr(bp.extraAmt)}</dd>` : ''}<dt>Amount</dt><dd><b>${inr(amt)}</b> · no GST</dd></dl>`; foot = btns('Cancel', 'Pay ' + inr(amt) + ' (test)', 'buyTest', 'shield'); }
   if (m.t === 'more') { const r = route(); const R = ROLES[r.role]; title = 'Menu'; h = `<nav class="nav" style="display:grid;gap:2px">${R.tabs.map(([id, l, i]) => `<a href="#${r.role}-${id}" ${id === r.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}<a href="javascript:void 0" data-act="guide">${ic('spark')}<span>Quick guide</span></a></nav>`; }
+  if (m.t === 'offerWho') { const o = (B.offers || []).find(x => x.id === m.id) || { int: [], title: '' }; title = 'Interested parents'; h = `<p class="muted" style="font-size:14px">${esc(o.title)}</p><div class="list" style="margin:0 -20px">${o.int.length ? o.int.map(x => `<div class="row"><div class="grow"><b>${esc(x.name)}</b><small class="faint" style="display:block;font-size:12.5px">Parent of ${esc(x.kids.join(', ') || '-')} · ${when(x.at)}${x.phone ? ' · ' + esc(x.phone) : ''}</small></div>${x.phone ? `<a class="btn btn-quiet btn-sm" href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}" aria-label="Call ${esc(x.name)}">${ic('phone')}</a>` : ''}${waBtn(x.phone, `Hi ${first(x.name)}, thank you for your interest in "${o.title}" at ${B.academy.name}. `, '')}</div>`).join('') : '<div class="empty">No one yet. Parents tap I\'m interested on the offer.</div>'}</div>`; }
   if (m.t === 'bell') { title = 'Notifications'; h = `<div class="list" style="margin:-16px -20px">${B.feed.length ? B.feed.map(feedRow).join('') : '<div class="empty">Nothing yet.</div>'}</div>`; }
   if (m.t === 'account') { title = 'My account'; h = `<div class="who">${av(B.me.name, 'lg')}<div><b style="font-size:18px">${esc(B.me.name)}</b><small>${esc(B.me.email)} · ${ROLES[B.me.role].label} at ${esc(B.academy.name)}</small></div></div>
     ${role === 'parent' ? F('ac-ph', 'Your phone (for the academy)', (kids()[0] || {}).parentPhone, { type: 'tel' }) : ''}
@@ -1081,6 +1173,13 @@ document.addEventListener('click', async e => {
     delEnq: () => { if (armed(a, 'Tap again: remove')) act('adm.delete', { id: d.id }); },
     nextStage: e2 => { const x = B.adm.find(y => y.id === d.id); const k = STAGES.findIndex(s => s.id === x.s); moveTo(d.id, STAGES[k + 1].id); },
     enrol: () => { const x = B.adm.find(y => y.id === d.id); const bb = B.batches.find(b => b.name === x.age) || B.batches.find(b => x.age && b.name.toLowerCase().includes(x.age.toLowerCase())); openModal({ t: 'addPlayer', pre: { n: x.n, parent: x.parent, phone: x.phone, batch: bb && bb.id, admId: x.id } }); },
+    offerOn: () => PUSH.on(),
+    offerOff: () => PUSH.off(),
+    offerNudge: () => { try { localStorage.setItem('vf-offer-nudge', '1'); } catch (_) {} rerender(); },
+    offerInt: () => act('offer.interest', { id: d.id }),
+    offerWho: () => openModal({ t: 'offerWho', id: d.id }),
+    offerEnd: () => { if (armed(a, 'Tap again to end')) act('offer.end', { id: d.id }); },
+    offerDel: () => { if (armed(a, 'Tap again to remove')) act('offer.delete', { id: d.id }); },
     delNotice: () => { if (armed(a, 'Tap again')) act('notice.delete', { id: d.id }); },
     newTourn: () => openModal({ t: 'tourn' }),
     editTourn: () => openModal({ t: 'tourn', id: d.v }),
@@ -1241,6 +1340,7 @@ document.addEventListener('submit', async e => {
     } catch (er) { showAuthErr(er.message); }
     btn.disabled = false;
   }
+  if (f.id === 'offerForm') { const t = val('of-t'); if (!t) { $('#of-t').focus(); return; } const btn = f.querySelector('[type=submit]'); btn.disabled = true; const r = await act('offer.post', { kind: val('of-k'), to: val('of-to'), title: t, body: val('of-b'), price: val('of-p'), was: val('of-w'), until: val('of-u') }); const nf = document.getElementById('offerForm'); if (r && nf) nf.reset(); if (nf) nf.querySelector('[type=submit]').disabled = false; }
   if (f.id === 'noticeForm') { const t = val('n-title'); if (!t) { $('#n-title').focus(); return; } const r = await act('notice.post', { title: t, body: val('n-body'), to: val('n-to') }); if (r) f.reset(); }
 });
 document.addEventListener('keydown', e => {
@@ -1445,6 +1545,21 @@ Cancel|रद्द करें|रद्द करा
 Save|सेव करें|सेव्ह करा
 Done|हो गया|झाले
 Notifications|सूचनाएँ|सूचना
+Offers|ऑफ़र|ऑफर
+Offer from the academy|अकादमी का ऑफ़र|अकादमीची ऑफर
+I'm interested|मुझे रुचि है|मला रस आहे
+Interested · undo|रुचि दिखाई · वापस लें|रस दाखवला · रद्द करा
+Turn on|चालू करें|चालू करा
+Turn off|बंद करें|बंद करा
+Not now|अभी नहीं|आता नाही
+Holiday camp|छुट्टी कैंप|सुट्टी कॅम्प
+Fee discount|फीस में छूट|फीमध्ये सूट
+Kit sale|किट सेल|किट सेल
+Bring a friend|दोस्त को लाएँ|मित्राला आणा
+Clinic or event|क्लिनिक या इवेंट|क्लिनिक किंवा इव्हेंट
+Other offer|दूसरा ऑफ़र|इतर ऑफर
+No end date|कोई आख़िरी तारीख नहीं|शेवटची तारीख नाही
+Last day today|आज आख़िरी दिन|आज शेवटचा दिवस
 Mark all read|सब पढ़ा हुआ करें|सगळे वाचले
 No notifications yet|अभी कोई सूचना नहीं|अजून सूचना नाहीत
 Paid|भरा हुआ|भरले

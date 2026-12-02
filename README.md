@@ -38,3 +38,10 @@ mkdemo.py        builds the static preview (no server)
 - `lib/seo.js`: Google Search Console API (service account key pasted in HQ › SEO), Bing Webmaster API (backlinks), PageSpeed Insights, and a page check.
 - HQ endpoints: `GET /api/hq/analytics?days=30`, `GET /api/hq/users`, `GET /api/hq/seo`, `POST /api/hq/seo-run`.
 - Stop counting your own visits on a device: open the site once with `?notrack` (undo with `?track`).
+
+## Offers for parents (1.8.0)
+- Admin and manager: **Offers** page. Pick a type (fee discount, holiday camp, kit sale, bring a friend, clinic/event, other), who gets it (all parents, one sport when the academy runs several, or one batch), title, details, optional offer/regular price and last day.
+- Parents: **Offers** page + a card on Home. They get a phone notification (web push) and a bell entry. "I'm interested" tells the academy (name + WhatsApp/call in the Interested list). No email is sent.
+- Opt-out: parents turn offer notifications off on the Offers page. They then get no phone notification and no bell entry, but still see offers in the app.
+- Web push needs no setup and no extra package: `lib/push.js` (VAPID + aes128gcm with Node crypto). Keys are made on first start and kept in `data/db.json` (`push`), so updates keep them. Only real push services (Google, Mozilla, Microsoft, Apple) are accepted as endpoints.
+- iPhone: notifications work only after "Add to Home Screen" (iOS 16.4+). The app tells parents this.

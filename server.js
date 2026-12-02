@@ -47,8 +47,11 @@ function syncInstaller() {
 let syncT = null; const syncSoon = () => { if (!syncT) syncT = setTimeout(() => { syncT = null; syncInstaller(); }, 2000); };
 if (process.env.DL_MIRROR !== '0' && !process.versions.electron) { setTimeout(syncInstaller, 5000); setInterval(syncInstaller, 15 * 60 * 1000).unref(); }
 // Plans and where the "Buy" buttons go. Change prices here.
-const PLANS = { trialDays: 10, monthly: 799, yearly: 5999, lifetime: 24999, updates: 3999 }; // updates = lifetime update renewal for 1 year
-const TERM_PLANS = ['monthly', 'yearly']; // paid plans that run until a date
+// Lifetime is no longer sold (removed 2026-12-02). Lifetime licenses already issued keep working, and their owners can still renew updates.
+const PLANS = { trialDays: 10, monthly: 799, halfyearly: 3999, yearly: 5999, updates: 3999 }; // halfyearly = 6 months; updates = update renewal for existing lifetime licenses
+const TERM_PLANS = ['monthly', 'halfyearly', 'yearly']; // paid plans that run until a date
+const PLAN_RANK = { monthly: 1, halfyearly: 2, yearly: 3 };
+const PRICE_KEYS = ['monthly', 'halfyearly', 'yearly', 'updates']; // prices HQ can change
 let siteCache = null; // landing page with HQ edits applied
 const CONTACT_EMAIL = 'marketing@veyracreatives.com'; // Veyra's contact for restaurants (no phone number on Dine In)
 const BUY_URL = process.env.BUY_URL || 'mailto:' + CONTACT_EMAIL + '?subject=' + encodeURIComponent('Buy Veyra Dine In') + '&body=';
@@ -57,7 +60,7 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 // ---------- tiny JSON database ----------
 let db = { config: {}, restaurants: [], categories: [], items: [], tables: [], orders: [], requests: [], coupons: [] };
 if (fs.existsSync(DB_FILE)) db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8')));
-if (db.siteContent && db.siteContent.prices) for (const k of ['lifetime', 'yearly', 'monthly', 'updates']) if (Number(db.siteContent.prices[k]) > 0) PLANS[k] = Number(db.siteContent.prices[k]);
+if (db.siteContent && db.siteContent.prices) for (const k of PRICE_KEYS) if (Number(db.siteContent.prices[k]) > 0) PLANS[k] = Number(db.siteContent.prices[k]);
 if (!db.coupons) db.coupons = [];
 if (!db.guests) db.guests = [];
 if (!db.config.secret) db.config.secret = crypto.randomBytes(32).toString('hex');
@@ -302,11 +305,11 @@ function access(r) {
   return { plan, active: daysLeft > 0, daysLeft: Math.max(0, daysLeft), until };
 }
 // ---------- Razorpay: restaurants buy Veyra Dine In plans online ----------
-// Only for plan payments to Veyra (monthly, yearly, lifetime, lifetime update renewal). Never for guest bills.
+// Only for plan payments to Veyra (monthly, 6 months, yearly, and update renewal for lifetime licenses sold before). Never for guest bills.
 // Keys come from env (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET) or /platform > Online payments.
 const rzp = require('./lib/razorpay');
-const PAY_PLANS = ['monthly', 'yearly', 'lifetime', 'updates'];
-const PLAN_NAMES = { monthly: 'Monthly plan', yearly: 'Yearly plan', lifetime: 'Lifetime license', updates: 'Lifetime update renewal (1 year)' };
+const PAY_PLANS = ['monthly', 'halfyearly', 'yearly', 'updates'];
+const PLAN_NAMES = { monthly: 'Monthly plan', halfyearly: '6-month plan', yearly: 'Yearly plan', lifetime: 'Lifetime license', updates: 'Lifetime update renewal (1 year)' }; // lifetime kept for old receipts
 function rzpCfg() {
   if (HUB) return null;
   const e = process.env;
@@ -314,9 +317,10 @@ function rzpCfg() {
   return c && c.keyId && c.keySecret ? Object.assign({ mode: /^rzp_live_/.test(c.keyId) ? 'live' : 'test' }, c) : null;
 }
 const addYear = (iso, n = 1) => { const d = new Date(iso); d.setUTCFullYear(d.getUTCFullYear() + n); return d.toISOString(); };
+const addMonths = (iso, n) => { const d = new Date(iso), day = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); d.setUTCDate(Math.min(day, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate())); return d.toISOString(); };
 // What a restaurant may buy right now, or why not.
 function payCheck(r, plan) {
-  if (!PAY_PLANS.includes(plan)) return 'Choose Monthly, Yearly or Lifetime';
+  if (!PAY_PLANS.includes(plan)) return 'Choose Monthly, 6 months or Yearly';
   if (r.suspended) return 'This account is paused. Please email Veyra at ' + CONTACT_EMAIL + '.';
   const a = access(r);
   if (plan === 'updates') return a.plan === 'lifetime' ? null : 'Update renewal is only for lifetime licenses';
@@ -328,11 +332,11 @@ function applyPayment(pay, info = {}) {
   if (pay.status === 'paid') return false;
   const r = db.restaurants.find(x => x.id === pay.rid); if (!r) return false;
   const t = now(), today = t.slice(0, 10);
-  if (pay.plan === 'monthly' || pay.plan === 'yearly') {
+  if (TERM_PLANS.includes(pay.plan)) {
     const cur = TERM_PLANS.includes(r.plan) && r.paidUntil && Date.parse(r.paidUntil) > Date.now() ? r.paidUntil : t; // renewing early adds on to the end
-    r.paidUntil = pay.plan === 'monthly' ? new Date(Date.parse(cur) + 30 * DAY).toISOString() : addYear(cur);
-    if (!(r.plan === 'yearly' && pay.plan === 'monthly' && cur !== t)) r.plan = pay.plan; // a month added to a running yearly plan stays 'Yearly'
-  } else if (pay.plan === 'lifetime') {
+    r.paidUntil = pay.plan === 'monthly' ? new Date(Date.parse(cur) + 30 * DAY).toISOString() : pay.plan === 'halfyearly' ? addMonths(cur, 6) : addYear(cur);
+    if (!(cur !== t && (PLAN_RANK[r.plan] || 0) > PLAN_RANK[pay.plan])) r.plan = pay.plan; // a shorter plan added to a running longer one keeps the longer name
+  } else if (pay.plan === 'lifetime') { // not sold any more; kept so an old unpaid lifetime order that still gets paid is honoured
     r.plan = 'lifetime'; r.paidUntil = null; r.updatesUntil = addYear(today + 'T00:00:00Z').slice(0, 10);
   } else if (pay.plan === 'updates') {
     const cur = r.updatesUntil || (r.licenseKey && verifyKey(r.licenseKey).ok ? updatesUntilOf(verifyKey(r.licenseKey).payload) : null);
@@ -357,7 +361,7 @@ function payLines(pay) {
     pay.mode === 'manual' ? (pay.paymentId ? ['Reference', pay.paymentId] : null) : ['Razorpay payment ID', pay.paymentId || '-'], pay.method ? ['Paid by', pay.method === 'netbanking' ? 'Netbanking' : pay.method.length <= 4 ? pay.method.toUpperCase() : pay.method[0].toUpperCase() + pay.method.slice(1)] : null].filter(Boolean);
 }
 function keyMail(code, to, b) {
-  const plan = ['monthly', 'yearly', 'lifetime'].includes(b.plan) ? b.plan : 'lifetime', name = str(b.name, 120), amt = Number(b.amount) || 0;
+  const plan = ['monthly', 'halfyearly', 'yearly', 'lifetime'].includes(b.plan) ? b.plan : 'yearly', name = str(b.name, 120), amt = Number(b.amount) || 0;
   const rows = [['Restaurant', name || '-'], ['Plan', PLAN_NAMES[plan]]].concat(amt > 0 ? [['Amount paid', '₹' + amt.toLocaleString('en-IN') + (b.method ? ' by ' + str(b.method, 30) : '')]] : []).concat(b.receipt ? [['Receipt', str(b.receipt, 40)]] : []).concat(b.until ? [[plan === 'lifetime' ? 'Updates included until' : 'Active until', /^\d{4}-\d{2}-\d{2}$/.test(String(b.until)) ? new Date(b.until + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : str(b.until, 20)]] : []);
   const admin = SITE_URL + '/admin';
   const steps = ['Open your Veyra Dine In admin (on the website or the Windows app) and log in.', 'Go to <b>Plan &amp; billing</b>, or tap <b>Enter license key</b>.', 'Paste the key and press <b>Activate</b>.'];
@@ -420,8 +424,8 @@ function receiptHtml(r, pay) {
 }
 
 // ---------- Reminder emails before a trial or plan ends ----------
-// Trials: 3 days and 1 day before, and on the day it ends. Monthly/Yearly: 7, 3 and 1 day before, and on the day.
-// Lifetime: 7 days before the year of updates ends, and on the day. Sent once each (r.reminded), from /platform > Email codes.
+// Trials: 3 days and 1 day before, and on the day it ends. Monthly/6 months/Yearly: 7, 3 and 1 day before, and on the day.
+// Lifetime licenses sold before 2026-12-02: 7 days before the year of updates ends, and on the day. Sent once each (r.reminded), from /platform > Email codes.
 // Only the online server sends them (it has the email settings). Turn off with REMINDERS=0.
 const SITE_URL = (process.env.PUBLIC_URL || LICENSE_SERVER).replace(/\/$/, '');
 /* ---- visitor stats + SEO for Veyra HQ (online server only; never on restaurant PCs) ---- */
@@ -500,12 +504,12 @@ function reminderMail(r, d) {
     lead = `${ended ? 'Your year of updates for ' + r.name + ' has ended.' : 'Your year of updates for ' + r.name + ' ends ' + when + ' (' + fmtDate(d.until) + ').'} Your app keeps working as it is. To keep getting new features and fixes, renew updates for one more year for ${inrTxt(P.updates)} in Settings › Plan and license.`;
     btns = [[`Renew updates ${inrTxt(P.updates)}`, link('')]];
   } else {
-    const what = d.kind === 'trial' ? 'free trial' : d.kind + ' plan';
+    const what = d.kind === 'trial' ? 'free trial' : (PLAN_NAMES[d.kind] || d.kind + ' plan').toLowerCase();
     subject = ended ? `Your Veyra Dine In ${what} has ended` : `Your Veyra Dine In ${what} ends ${when}`;
     lead = ended ? `Your ${what} for ${r.name} has ended, so guests can't order from the QR menu right now. Your menu, tables and QR codes are all saved. Choose a plan and you're taking orders again in a minute.`
       : `Your ${what} for ${r.name} ends ${when} (${fmtDate(d.until)}). ${d.kind === 'trial' ? 'Choose a plan to keep taking orders. Everything you set up stays as it is.' : 'Renew now so orders keep coming in. Paying early adds the new time after your current plan ends.'}`;
-    btns = d.kind === 'trial' || ended && d.kind === 'trial' ? [[`Monthly ${inrTxt(P.monthly)}`, link('monthly')], [`Yearly ${inrTxt(P.yearly)}`, link('yearly')], [`Lifetime ${inrTxt(P.lifetime)}`, link('lifetime')]]
-      : [[`Renew ${d.kind} ${inrTxt(P[d.kind])}`, link(d.kind)], d.kind === 'monthly' ? [`Switch to yearly ${inrTxt(P.yearly)}`, link('yearly')] : [`Lifetime ${inrTxt(P.lifetime)}`, link('lifetime')]];
+    btns = d.kind === 'trial' ? [[`Monthly ${inrTxt(P.monthly)}`, link('monthly')], [`6 months ${inrTxt(P.halfyearly)}`, link('halfyearly')], [`Yearly ${inrTxt(P.yearly)}`, link('yearly')]]
+      : [[`Renew ${{ monthly: 'for a month', halfyearly: 'for 6 months', yearly: 'for a year' }[d.kind] || d.kind} ${inrTxt(P[d.kind])}`, link(d.kind)]].concat(d.kind !== 'yearly' ? [[`Switch to yearly ${inrTxt(P.yearly)}`, link('yearly')]] : []);
   }
   const payTxt = on ? 'Pay online by UPI, card or netbanking. Your plan starts the moment you pay, with no key to enter. No GST.' : 'Reply to this email and we will send you the payment details.';
   const text = `Hi ${r.ownerName || r.name},\n\n${lead}\n\n${btns.map(([l, u]) => l + ': ' + u).join('\n')}\n\n${payTxt}\nQuestions? Write to ${CONTACT_EMAIL}.\n\nVeyra Creative & Digital Lab`;
@@ -1649,7 +1653,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       if (p === '/api/hq/site/save') {
         const c = body.content || {};
         db.siteContent = { texts: c.texts || {}, images: c.images || {}, prices: c.prices || {}, banner: c.banner || {}, testimonials: (c.testimonials || []).slice(0, 30), testimonialsTitle: str(c.testimonialsTitle, 80), faqs: (c.faqs || []).slice(0, 40), logo: c.logo || '', updatedAt: now() };
-        for (const k of ['lifetime', 'yearly', 'monthly', 'updates']) if (Number(db.siteContent.prices[k]) > 0) PLANS[k] = Number(db.siteContent.prices[k]); // admin "Buy" buttons use the same prices
+        for (const k of PRICE_KEYS) if (Number(db.siteContent.prices[k]) > 0) PLANS[k] = Number(db.siteContent.prices[k]); // admin "Buy" buttons use the same prices
         siteCache = null; save(); return send(res, 200, { ok: true });
       }
       if (p === '/api/hq/site/media') { // logo or picture for the landing page
@@ -2339,7 +2343,6 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       if (!r) return fail(res, 404, 'Not found');
       if (body.poweredBy != null) r.poweredBy = !!body.poweredBy;
       if (body.extendTrialDays && r.plan !== 'lifetime' && !TERM_PLANS.includes(r.plan)) { const base = Math.max(Date.now(), Date.parse(r.trialEnds || 0) || 0); r.plan = 'trial'; r.trialEnds = new Date(base + Number(body.extendTrialDays) * DAY).toISOString(); }
-      if (body.plan === 'lifetime') { r.plan = 'lifetime'; r.paidUntil = null; }
       save(); return send(res, 200, publicRestaurant(r));
     }
     if (m === 'GET' && p === '/api/platform/email') { const c = (db.config && db.config.smtp) || {}; return send(res, 200, { host: c.host || '', port: c.port || 465, user: c.user || '', from: c.from || '', hasPass: !!c.pass, fromEnv: !!process.env.SMTP_HOST }); }

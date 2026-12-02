@@ -53,5 +53,5 @@ for it in p.items:
     items.append(it)
 order = {k: n for n, k in enumerate(prev)}
 items.sort(key=lambda i: order.get(i['k'], len(order)))
-json.dump({'items': items, 'prices': old.get('prices', {'lifetime': 24999, 'yearly': 5999, 'monthly': 799})}, open(OUT, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
+json.dump({'items': items, 'prices': old.get('prices', {'yearly': 5999, 'halfyearly': 3999, 'monthly': 799})}, open(OUT, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
 print(len(items), 'items')

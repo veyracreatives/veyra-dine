@@ -1877,48 +1877,6 @@
    "section": "Try it free. Pay only when you love it."
   },
   {
-   "k": "t8173c2a9",
-   "type": "text",
-   "tag": "span",
-   "text": "Best value",
-   "section": "Try it free. Pay only when you love it."
-  },
-  {
-   "k": "t8d33f31b",
-   "type": "text",
-   "tag": "p",
-   "text": "Lifetime",
-   "section": "Try it free. Pay only when you love it."
-  },
-  {
-   "k": "tdae30237",
-   "type": "text",
-   "tag": "div",
-   "text": "Pay once, use it forever. 1 year of updates included",
-   "section": "Try it free. Pay only when you love it."
-  },
-  {
-   "k": "t16332a79",
-   "type": "text",
-   "tag": "small",
-   "text": "one time",
-   "section": "Try it free. Pay only when you love it."
-  },
-  {
-   "k": "tc682dc55",
-   "type": "text",
-   "tag": "li",
-   "text": "Online hosting included",
-   "section": "Try it free. Pay only when you love it."
-  },
-  {
-   "k": "ta3c957dd",
-   "type": "text",
-   "tag": "li",
-   "text": "Updates and new features for 1 year",
-   "section": "Try it free. Pay only when you love it."
-  },
-  {
    "k": "t3f156a6d",
    "type": "text",
    "tag": "li",
@@ -1930,13 +1888,6 @@
    "type": "text",
    "tag": "li",
    "text": "Use on 1 counter computer + staff phones",
-   "section": "Try it free. Pay only when you love it."
-  },
-  {
-   "k": "t318a8522",
-   "type": "text",
-   "tag": "a",
-   "text": "Buy lifetime",
    "section": "Try it free. Pay only when you love it."
   },
   {
@@ -2101,31 +2052,10 @@
    "section": "Good to know"
   },
   {
-   "k": "t6ee9a589",
-   "type": "text",
-   "tag": "summary",
-   "text": "What does the lifetime plan include?",
-   "section": "Good to know"
-  },
-  {
-   "k": "t60a9da49",
-   "type": "text",
-   "tag": "p",
-   "text": "You pay once and the app is yours to use for as long as you like, with online hosting for your menu. Updates and new features are included for the first year. After that your app keeps working as it is, and you can renew updates for ₹3,999 a year whenever you want them.",
-   "section": "Good to know"
-  },
-  {
    "k": "tf29a076f",
    "type": "text",
    "tag": "summary",
    "text": "What happens after the 10-day free trial?",
-   "section": "Good to know"
-  },
-  {
-   "k": "t16e9708d",
-   "type": "text",
-   "tag": "p",
-   "text": "The app asks you to choose a plan. Pay online for monthly, yearly or lifetime and it starts straight away, with no key to enter. Your menu, tables and QR codes stay exactly as they were, so there's nothing to set up again.",
    "section": "Good to know"
   },
   {
@@ -2217,13 +2147,6 @@
    "type": "text",
    "tag": "summary",
    "text": "How much does a QR menu for a restaurant cost?",
-   "section": "Good to know"
-  },
-  {
-   "k": "t4c24287d",
-   "type": "text",
-   "tag": "p",
-   "text": "Veyra Dine In is free for 10 days. After that it is ₹799 a month, ₹5,999 a year, or ₹24,999 one time for lifetime use with 1 year of updates. Every plan includes all features and online hosting for your menu.",
    "section": "Good to know"
   },
   {
@@ -2897,11 +2820,81 @@
    "tag": "p",
    "text": "Tap Help in the admin or the waiter app to read short how-to guides or email us from where you are.",
    "section": "Help when you need it"
+  },
+  {
+   "k": "tcd75b86f",
+   "type": "text",
+   "tag": "p",
+   "text": "6 months",
+   "section": "Try it free. Pay only when you love it."
+  },
+  {
+   "k": "t8fd3e4f1",
+   "type": "text",
+   "tag": "div",
+   "text": "Pay for half a year, save 16%",
+   "section": "Try it free. Pay only when you love it."
+  },
+  {
+   "k": "tf984aafb",
+   "type": "text",
+   "tag": "small",
+   "text": "for 6 months",
+   "section": "Try it free. Pay only when you love it."
+  },
+  {
+   "k": "t8bd9681b",
+   "type": "text",
+   "tag": "li",
+   "text": "Renew every 6 months, stop any time",
+   "section": "Try it free. Pay only when you love it."
+  },
+  {
+   "k": "td6199b0d",
+   "type": "text",
+   "tag": "a",
+   "text": "Buy 6 months",
+   "section": "Try it free. Pay only when you love it."
+  },
+  {
+   "k": "t3de7abfb",
+   "type": "text",
+   "tag": "span",
+   "text": "Best value",
+   "section": "Try it free. Pay only when you love it."
+  },
+  {
+   "k": "td825a4a2",
+   "type": "text",
+   "tag": "summary",
+   "text": "What is the 6-month plan?",
+   "section": "Good to know"
+  },
+  {
+   "k": "te1d97ce2",
+   "type": "text",
+   "tag": "p",
+   "text": "You pay ₹3,999 once for 6 months of Veyra Dine In, with every feature, online hosting and all updates. That is about ₹667 a month instead of ₹799. When the 6 months end you can renew for another 6 months, switch to yearly, or go monthly.",
+   "section": "Good to know"
+  },
+  {
+   "k": "t4c10fb34",
+   "type": "text",
+   "tag": "p",
+   "text": "The app asks you to choose a plan. Pay online for monthly, 6 months or yearly and it starts straight away, with no key to enter. Your menu, tables and QR codes stay exactly as they were, so there's nothing to set up again.",
+   "section": "Good to know"
+  },
+  {
+   "k": "tff22c359",
+   "type": "text",
+   "tag": "p",
+   "text": "Veyra Dine In is free for 10 days. After that it is ₹799 a month, ₹3,999 for 6 months, or ₹5,999 a year. Every plan includes all features, online hosting for your menu and all updates while it is active.",
+   "section": "Good to know"
   }
  ],
  "prices": {
-  "lifetime": 24999,
-  "yearly": 5999,
-  "monthly": 799
+  "monthly": 799,
+  "halfyearly": 3999,
+  "yearly": 5999
  }
 }

@@ -263,12 +263,13 @@
     o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" style="max-width:520px"><div class="sheet-head"><h3>Help and support</h3><button type="button" class="icon-btn" data-x aria-label="Close">${window.icon ? icon('x', 20) : '×'}</button></div>
       <div class="sheet-body vd-help">
         <div class="vh-lang"><span>Language</span>${picker()}</div>
+        ${window.VDGuide ? `<div class="vh-row">${ic('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>')}<div><b>Quick guide</b><p>A 1-minute tour of the main buttons${kind === 'waiter' ? '' : ' and your setup checklist'}.</p><button type="button" class="btn btn-primary btn-sm vh-go" data-guide>Start quick guide</button></div></div>` : ''}
         ${kind === 'waiter' ? row('<path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"/><path d="M12 16v-4M12 8h.01"/>', 'Waiter app help', 'Tap a table to see its orders and calls. Tap Take order to add dishes. Accept sends guest QR orders to the kitchen. Tap Served when food reaches the table.') : ''}
         ${row('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', 'Email us', kind === 'waiter' ? 'Problem with the app? Ask the owner, or email us.' : 'We reply within 2 hours, 10 AM to 7 PM, Monday to Saturday.', `mailto:${MAIL}?subject=${encodeURIComponent('Help with Veyra Dine In')}`, MAIL)}
         ${kind === 'waiter' ? '' : row('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>', 'Free setup visit', 'Restaurants in Navi Mumbai and Thane get a free visit: we add your menu, set up the printer and train your staff.', `mailto:${MAIL}?subject=${encodeURIComponent('Free setup visit for my restaurant')}&body=${encodeURIComponent('Restaurant name:\nArea:\nBest day and time:')}`, 'Ask for a visit')}
         ${kind === 'waiter' ? '' : row('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>', 'How-to guides', 'Step-by-step guides for every main feature.', 'https://dinein.veyracreatives.com/features#guides', 'Open guides')}
       </div></div>`;
-    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) o.remove(); });
+    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) o.remove(); else if (e.target.closest('[data-guide]')) { o.remove(); setTimeout(() => window.VDGuide(), 150); } });
     document.body.appendChild(o);
   }
   window.VDI18n = { set, tx, picker, get lang() { return lang; }, langs: LANGS };

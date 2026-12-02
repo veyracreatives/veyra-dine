@@ -8,7 +8,7 @@
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
   let S = null, es = null, online = true, seen = null, fresh = new Set(), audio = null, ask = '', askT = 0, busy = new Set();
-  let soundOn = ls.get('vd_kds_sound') !== '0';
+  let soundOn = ls.get('vd_kds_sound') !== '0', firstLoadGuide = true;
 
   function off(msg) {
     if (es) { es.close(); es = null; }
@@ -21,7 +21,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) return off(j.error);
       take(j); connect();
-      if (!audio && !ls.get('vd_kds_started')) startOverlay();
+      if (!audio && !ls.get('vd_kds_started')) startOverlay(); else if (firstLoadGuide) { firstLoadGuide = false; setTimeout(firstGuide, 800); }
     } catch { online = false; app.innerHTML = '<div class="k-off"><div><h1>No internet</h1><p>The kitchen screen tries again by itself.</p></div></div>'; setTimeout(load, 8000); }
   }
   function take(j) {
@@ -56,8 +56,21 @@
     const o = document.createElement('div'); o.className = 'k-start';
     o.innerHTML = `<div><h2>Start the kitchen screen</h2><p>Tap once to go full screen and hear a bell for every new order.</p><button id="go">Start</button><button class="skip" id="skip">Not now</button></div>`;
     document.body.appendChild(o);
-    o.querySelector('#go').onclick = () => { unlock(); fullscreen(); ls.set('vd_kds_started', '1'); o.remove(); };
-    o.querySelector('#skip').onclick = () => { unlock(); o.remove(); };
+    o.querySelector('#go').onclick = () => { unlock(); fullscreen(); ls.set('vd_kds_started', '1'); o.remove(); setTimeout(firstGuide, 700); };
+    o.querySelector('#skip').onclick = () => { unlock(); o.remove(); setTimeout(firstGuide, 400); };
+  }
+  // ---------- quick guide: first time this screen is used, and the ? button ----------
+  const gKey = () => 'dine_kitchen_' + slug;
+  function firstGuide() { if (window.VTour && S && !VTour.seen(gKey())) guide(); }
+  function guide() {
+    if (!window.VTour || !S) return;
+    VTour.start([
+      { el: ['.tickets .t', '.tickets'], title: 'Every order is a ticket', text: 'Each ticket shows the table, the dishes, notes like less spicy, and a timer that turns amber, then red, when an order is waiting too long.' },
+      { el: ['.tickets .t-go', '.tickets'], title: 'Start cooking, then Ready', text: 'Tap Start cooking when you begin and Ready when the food is done. The owner and waiters see it at once, and guests see their order move.' },
+      { el: ['.allday:not(:empty)', '.k-stat'], title: 'What to make', text: 'The top line adds up every dish across all open orders, so you can cook in batches.' },
+      { el: '.k-ready', title: 'Ready by mistake?', text: 'Orders marked ready stay here for 15 minutes. Tap one twice to send it back to cooking.' },
+      { el: '#snd', title: 'Keep this screen on', text: 'A bell rings for every new order. Keep this screen open while you are open: guests can order from their table only while the kitchen is online. Tap ? to see this guide again.' }
+    ], { key: gKey(), accent: (S.restaurant && S.restaurant.brandColor) || '#E4572E' });
   }
   document.addEventListener('pointerdown', () => { if (!audio) unlock(); }, { once: true });
   let lock = null;
@@ -109,13 +122,15 @@
         <div class="k-stat"><span class="new"><b>${nNew}</b> new</span><span><b>${C.length - nNew}</b> cooking</span><span><b>${RD.length}</b> ready</span></div>
         <span class="k-clock" id="clk">${clock()}</span>
         <button class="k-btn ${soundOn ? '' : 'off'}" id="snd" title="${soundOn ? 'Sound on' : 'Sound off'}" aria-label="Sound">${icon(soundOn ? 'sound' : 'mute', 20)}</button>
-        <button class="k-btn" id="fs" title="Full screen" aria-label="Full screen">${icon('expand', 20)}</button></header>
+        <button class="k-btn" id="fs" title="Full screen" aria-label="Full screen">${icon('expand', 20)}</button>
+        <button class="k-btn k-help" id="kguide" title="Quick guide" aria-label="Quick guide">?</button></header>
       <div class="allday">${all.length ? `<span class="lbl">To make</span>${all.map(([n, q]) => `<span><b>${q}×</b> ${esc(n)}</span>`).join('')}` : ''}</div>
       <main class="tickets">${C.length ? C.map(ticket).join('') : '<div class="k-empty" style="grid-column:1/-1"><div><h2>All caught up</h2><p>New orders appear here with a bell.</p></div></div>'}</main>
       ${S.cfg && S.cfg.readyShow === false ? '' : `<footer class="k-ready"><span>Ready</span>${RD.length ? RD.map(o => `<button data-back="${esc(o.id)}" class="${ask === o.id ? 'ask' : ''}">#${esc(o.number)} <small>${ask === o.id ? 'Tap again to cook again' : esc(o.table || 'Counter')}</small></button>`).join('') : '<span class="none">Orders you mark ready show here for 15 minutes. Tap one to bring it back.</span>'}</footer>`}
     </div>`;
     window.scrollTo(0, y);
     app.querySelector('#fs').onclick = fullscreen;
+    app.querySelector('#kguide').onclick = guide;
     app.querySelector('#snd').onclick = () => { soundOn = !soundOn; ls.set('vd_kds_sound', soundOn ? '1' : '0'); unlock(); if (soundOn) chime(); draw(); };
     app.querySelectorAll('[data-to]').forEach(b => b.onclick = () => move(b.dataset.id, b.dataset.to));
     app.querySelectorAll('[data-back]').forEach(b => b.onclick = () => {

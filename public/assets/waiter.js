@@ -86,7 +86,22 @@
     store('vw_cache', S.me); document.title = 'Waiter · ' + S.me.restaurant.name;
     if (S.me.restaurant.brandColor && window.applyBrand) window.applyBrand(S.me.restaurant.brandColor);
     await refresh(); connect(); render(); flush();
+    setTimeout(() => { if (window.VTour && S.me && !VTour.seen(wKey()) && !document.querySelector('.overlay, .sheet')) guide(); }, 700);
   }
+  // ---------- quick guide: shown the first time a waiter opens the app on this phone ----------
+  const wKey = () => 'dine_waiter_' + S.me.restaurant.slug;
+  const wTab = t => () => { if (S.tab !== t) { S.tab = t; render(); } };
+  function guide() {
+    if (!window.VTour || !S.me) return;
+    VTour.start([
+      { title: 'Hi ' + (S.me.name || 'there') + ', welcome', text: 'This is your waiter app for ' + S.me.restaurant.name + '. 4 quick tips and you are ready to take orders.' },
+      { go: wTab('tables'), el: ['.w-grid .w-table', '.w-grid'], title: '1. Tap a table', text: 'Colours show each table: free, waiting to accept, cooking or food ready. Tap a table, then Take order to add dishes and send them to the kitchen.' },
+      { go: wTab('tables'), el: '#takeaway', title: '2. Takeaway and counter', text: 'For parcels, walk-ins and phone orders, tap here. No table needed.' },
+      { go: wTab('orders'), el: '.w-nav [data-tab="orders"]', title: '3. Orders', text: 'Orders guests place by QR show here. Tap Accept to send them to the kitchen. When food is ready you hear a sound: serve it and tap Served.' },
+      { go: wTab('calls'), el: '.w-nav [data-tab="calls"]', title: '4. Calls from tables', text: 'When a guest asks for a waiter, water or the bill, it shows here with a sound. No internet? Keep taking orders: they send by themselves when it is back. Open this guide again from the (i) Help button.' }
+    ], { key: wKey(), accent: S.me.restaurant.brandColor || '#E4572E', onEnd: () => { S.tab = 'tables'; render(); } });
+  }
+  window.VDGuide = guide;
   async function refresh() {
     try {
       const [orders, requests, menu] = await Promise.all([api('/api/admin/orders'), api('/api/admin/requests'), S.menu ? Promise.resolve(S.menu) : api('/api/admin/menu')]);

@@ -423,6 +423,7 @@
         <div class="brand-row"><div class="lg">${r.logo ? `<img src="${esc(r.logo)}" alt="">` : esc(r.name[0])}</div><div><b>${esc(r.name)}</b><small>Admin panel</small></div></div>
         ${TABS.map(([k, l, ic]) => `<button class="nav ${S.tab === k ? 'on' : ''}" data-tab="${k}">${icon(ic, 20)} ${l}${k === 'orders' && n ? `<span class="count">${n}</span>` : ''}</button>`).join('')}
         <div class="spacer"></div>
+        <button class="nav" type="button" onclick="VDGuide()">${icon('star', 20)} Quick guide</button>
         <button class="nav" type="button" onclick="VDHelp.open('admin')">${icon('info', 20)} Help</button>
         <a class="nav" href="/m/${r.slug}" target="_blank">${icon('eye', 20)} View customer menu</a>
         <button class="nav" id="logout">${icon('logout', 20)} Log out</button>
@@ -781,7 +782,7 @@
     const st = S.stats || { ordersToday: 0, salesToday: 0, activeTables: 0, activeOrders: 0 };
     const isLocal = /localhost|127\.0\.0\.1/.test(S.me.baseUrl);
     c.innerHTML = `
-      ${phoneBanner()}${hubBanner()}
+      ${setupCard()}${phoneBanner()}${hubBanner()}
       <div class="o-tools"><button class="btn btn-primary" id="newOrder">${icon('plus', 18)} Take order</button>${KDS() ? `<button class="btn" id="openKds">${icon('chef', 18)} Kitchen display</button>` : ''}${DISP() ? `<button class="btn" id="openDisp">${icon('monitor', 18)} Customer display</button>` : ''}<span class="muted">Take an order for a table, the counter or a phone call. ${S.me.restaurant.service && S.me.restaurant.service.autoAccept ? 'QR orders go straight to the kitchen.' : ''}</span></div>
       ${!S.audioOk && !window.vdDesktop ? `<div class="banner">${icon('bell', 22)}<span>Turn on alerts so you hear a sound and get a pop-up for every new order.</span><button class="btn btn-primary" id="enableAlerts">Turn on alerts</button></div>` : ''}
       <div class="stats">
@@ -798,6 +799,7 @@
           <div class="col">${list.length ? list.map(orderCard).join('') : `<div class="col-empty">${k === 'new' ? (isLocal ? 'No new orders yet.' : 'Waiting for orders. New ones pop up here with a sound.') : 'Nothing here right now.'}</div>`}</div></div>`;
       }).join('')}</div>`;
     const no = document.getElementById('newOrder'); if (no) no.onclick = () => newOrder();
+    bindSetup(c);
     const od = document.getElementById('openDisp'); if (od) od.onclick = openDisplay;
     const ok = document.getElementById('openKds'); if (ok) ok.onclick = openKitchen;
     const ai = document.getElementById('appInstall'); if (ai) ai.onclick = installApp;
@@ -1688,6 +1690,59 @@
     const del = o.querySelector('#cdel'); if (del) del.onclick = async () => { if (!(await confirmBox('Delete this coupon?', 'Guests will not be able to use it any more.', 'Delete'))) return; await api('/api/admin/coupons/' + x.id, { method: 'DELETE' }); o.close(); done(); };
   }
 
+  // ---------- quick guide (first open) + setup checklist ----------
+  const ACC = () => (S.me && S.me.restaurant.brandColor) || '#E4572E';
+  const GKEY = () => 'dine_admin_' + (S.me ? S.me.restaurant.slug : '');
+  const par = id => () => { const n = document.getElementById(id); return n && n.parentElement; };
+  const fieldOf = sel => () => { const n = document.querySelector(sel); return n && (n.closest('.field') || n); };
+  function setupItems() {
+    const r = S.me.restaurant, st = S.stats || {};
+    if (S.orders.length || st.ordersToday) VTour.flag.set('dine_first_' + r.slug, '1');
+    return [
+      { k: 'menu', done: !!(S.menu && S.menu.items && S.menu.items.length), t: 'Add your menu', s: 'Categories and dishes with price and photo', tab: 'menu', el: par('addCat'), tip: 'Tap Add to make a category like Starters, then Add dish. Have a list already? Import adds many dishes at once.' },
+      { k: 'tables', done: !!(S.tables && S.tables.length), t: 'Add tables and print QR cards', s: 'One QR per table, guests scan to order', tab: 'tables', el: par('addMany'), tip: 'Add your tables, then print the QR cards and stick one on each table.' },
+      { k: 'upi', done: !!r.upiId, t: 'Add your UPI ID', s: 'Guests pay from the table, bills print a UPI QR', tab: 'settings', el: fieldOf('#upf [name=upiId]'), tip: 'Type your UPI ID (from GPay, PhonePe or Paytm) and tap Save.' },
+      { k: 'logo', done: !!r.logo, t: 'Add your logo', s: 'Shows on the menu, bills and QR cards', tab: 'branding', el: '#lgBtn', tip: 'Upload a square logo. You can also pick your brand colour and a cover photo here.' },
+      { k: 'staff', done: !!(r.hasWaiterPin || KDS()), t: 'Set up waiter phones or a kitchen screen', s: 'Optional, if you have staff', tab: 'settings', el: '#waitP', tip: 'Set a waiter PIN so waiters can take orders on their own phones. Turn on the Kitchen display just below for a screen in the kitchen.' },
+      { k: 'order', done: !!VTour.flag.get('dine_first_' + r.slug), t: 'Take a test order', s: 'Scan a table QR with your phone and order', tab: 'orders', el: '#newOrder', tip: 'Scan a table QR with your phone and place an order, or tap Take order here. It pops up on this screen with a sound.' }
+    ];
+  }
+  function setupCard() {
+    const r = S.me.restaurant;
+    if (r.demo || !S.menu || !S.tables || VTour.flag.get('dine_setup_hide_' + r.slug)) return '';
+    const it = setupItems(), n = it.filter(x => x.done).length;
+    if (n === it.length) return '';
+    return `<div class="panel setup-card" id="setupCard"><div class="panel-head"><div><h2>Get ${esc(r.name)} ready</h2><span class="muted" style="font-size:14px">${n} of ${it.length} done. Each step ticks off by itself.</span></div><div class="setup-acts"><button class="btn btn-sm" id="qgStart">${icon('info', 16)} Quick guide</button><button class="btn btn-sm btn-ghost" id="setupHide">Hide</button></div></div>
+      <div class="setup-bar"><i style="width:${Math.round(n / it.length * 100)}%"></i></div>
+      <div class="setup-list">${it.map((x, i) => `<div class="setup-row ${x.done ? 'done' : ''}"><span class="setup-n">${x.done ? icon('check', 16) : i + 1}</span><div class="grow"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></div>${x.done ? '<span class="setup-ok">Done</span>' : `<button class="btn btn-sm btn-primary" data-setup="${x.k}">Show me</button>`}</div>`).join('')}</div></div>`;
+  }
+  function bindSetup(c) {
+    const q = c.querySelector('#qgStart'); if (q) q.onclick = () => startGuide();
+    const h = c.querySelector('#setupHide'); if (h) h.onclick = () => { VTour.flag.set('dine_setup_hide_' + S.me.restaurant.slug, '1'); toast('Checklist hidden. Open it again from Help › Quick guide.'); renderOrders(c); };
+    c.querySelectorAll('[data-setup]').forEach(b => b.onclick = () => { const x = setupItems().find(y => y.k === b.dataset.setup); VTour.point(x.el, x.t, x.tip, x.tab === S.tab ? null : () => go(x.tab), ACC()); });
+  }
+  function startGuide() {
+    if (!window.VTour || !S.me) return;
+    VTour.flag.set('dine_setup_hide_' + S.me.restaurant.slug, '');
+    const demo = S.me.restaurant.demo;
+    VTour.start([
+      { title: 'Welcome to Veyra Dine In', text: demo ? 'This is a demo restaurant. In 1 minute, see the buttons a restaurant uses on day one.' : 'In 1 minute, see the 5 things to set up before your first guest. Tap Start.' },
+      { go: () => go('menu'), el: par('addCat'), title: '1. Add your menu', text: 'Tap Add to make a category like Starters, then Add dish with price and photo. Have a list already? Import adds many dishes at once.' },
+      { go: () => go('tables'), el: par('addMany'), title: '2. Tables and QR cards', text: 'Add your tables. Each one gets its own QR code. Print the cards and stick one on each table: guests scan it to see the menu and order.' },
+      { go: () => go('settings'), el: fieldOf('#upf [name=upiId]'), title: '3. Your UPI ID', text: 'Type your UPI ID so guests can pay from the table and bills print a UPI QR. Cash still works.' },
+      { go: () => go('settings'), el: '#waitP', title: '4. Waiters and kitchen', text: 'Set a waiter PIN so waiters take orders on their own phones. Just below, turn on the Kitchen display for a screen in the kitchen.' },
+      { go: () => go('orders'), el: ['.seg', '.board'], title: '5. Live orders', text: 'New orders pop up here with a sound. Accept, then Preparing, Ready and Served. Use Take order for walk-ins and phone orders. Open this guide again any time from Help › Quick guide.' }
+    ], { key: GKEY(), accent: ACC(), onEnd: () => { if (S.tab === 'orders') renderOrders(document.getElementById('content')); window.scrollTo(0, 0); } });
+  }
+  window.VDGuide = startGuide;
+  function maybeGuide(tries) {
+    if (!window.VTour || !S.me || VTour.running || VTour.seen(GKEY())) return;
+    if (!S.menu || !S.tables || document.querySelector('.overlay')) { if ((tries || 0) < 20) setTimeout(() => maybeGuide((tries || 0) + 1), 700); return; }
+    // only new restaurants (or the demo) get it by itself; set-up ones open it from Help
+    const fresh = S.me.restaurant.demo || !S.menu.items.length || !S.tables.length;
+    if (fresh) startGuide(); else VTour.mark(GKEY());
+  }
+
   // ---------- boot ----------
   async function boot() {
     try { S.me = await api('/api/admin/me'); try { localStorage.setItem('vd_off_last', S.me.restaurant.slug); } catch {} }
@@ -1705,7 +1760,7 @@
     const h = location.hash.slice(1); if (TABS.some(t => t[0] === h)) S.tab = h;
     await loadLive().catch(() => {});
     renderShell(); connect(); saveCache();
-    Promise.all([S.menu ? S.menu : api('/api/admin/menu'), api('/api/admin/tables')]).then(([mn, tb]) => { S.menu = mn; S.tables = tb; saveCache(); }).catch(() => {});
+    Promise.all([S.menu ? S.menu : api('/api/admin/menu'), api('/api/admin/tables')]).then(([mn, tb]) => { S.menu = mn; S.tables = tb; saveCache(); if (S.tab === 'orders' && !document.querySelector('.overlay')) renderOrders(document.getElementById('content')); setTimeout(maybeGuide, 500); }).catch(() => {});
     if (outbox().length) goOffline(true);
     if ('serviceWorker' in navigator && window.isSecureContext && location.protocol === 'https:') navigator.serviceWorker.register('/admin-sw.js', { scope: '/' }).then(r => { S.swReg = r; }).catch(() => {});
     document.addEventListener('click', unlockOnce, { once: true });

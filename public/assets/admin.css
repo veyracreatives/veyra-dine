@@ -554,3 +554,20 @@ button.buy small { margin-bottom: 14px; }
 .demo-bar span { flex: 1; min-width: 200px; }
 @media (max-width: 760px) { .demo-bar { padding: 10px 16px; } }
 @media (max-width: 600px) { .topbar .top-lang { display: none; } }
+
+/* setup checklist on Live orders (first days) */
+.setup-card { margin-bottom: 18px; border: 1.5px solid color-mix(in srgb, var(--brand) 35%, var(--line-2)); }
+.setup-card .setup-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.setup-bar { height: 6px; margin: 0 18px; border-radius: 9px; background: var(--line-2); overflow: hidden; margin-top: 14px; }
+.setup-bar i { display: block; height: 100%; background: var(--brand); border-radius: 9px; transition: width .4s; }
+.setup-list { display: grid; gap: 2px; padding: 10px 10px 12px; }
+.setup-row { display: flex; align-items: center; gap: 12px; padding: 10px 8px; border-radius: 12px; }
+.setup-row .grow { flex: 1; min-width: 0; }
+.setup-row b { display: block; font-size: 15px; }
+.setup-row small { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.setup-row .btn { flex-shrink: 0; }
+.setup-n { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: color-mix(in srgb, var(--brand) 12%, #fff); color: var(--brand); }
+.setup-row.done .setup-n { background: var(--green); color: #fff; }
+.setup-row.done b { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.setup-ok { font-size: 13px; font-weight: 700; color: var(--green); padding: 0 6px; }
+@media (max-width: 560px) { .setup-card .panel-head { align-items: flex-start; } .setup-list { padding: 8px 6px 10px; } .setup-row { gap: 10px; padding: 10px 6px; } }

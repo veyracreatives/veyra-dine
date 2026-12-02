@@ -443,3 +443,18 @@ body.has-gnav .cartbar { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); 
 .ta-left { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
 .pill-lang { height: 36px; background: rgba(255,255,255,.94); border-color: transparent; box-shadow: 0 2px 10px rgba(0,0,0,.12); font-size: 13.5px; }
 .pill-lang .vd-lang { height: 34px; }
+/* ---- new offers: notifications + emails ---- */
+.oa .oa-p { margin: -4px 0 12px; font-size: 14px; }
+.oa-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.oa-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+.oa-ic.ok { background: var(--green-soft); color: var(--green); }
+.oa-t { flex: 1; min-width: 0; } .oa-t b { display: block; font-size: 15px; } .oa-t small { display: block; color: var(--ink-2); font-size: 13px; line-height: 1.4; margin-top: 2px; overflow-wrap: anywhere; }
+.oa-sw { appearance: none; -webkit-appearance: none; flex: none; width: 50px; height: 30px; border-radius: 99px; background: #D6D2CC; position: relative; cursor: pointer; transition: background .2s; margin: 0; }
+.oa-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.oa-sw:checked { background: var(--brand); } .oa-sw:checked::after { transform: translateX(20px); }
+.oa-sw:disabled { opacity: .55; cursor: wait; } .oa-sw:focus-visible { outline: 3px solid var(--brand-soft); outline-offset: 2px; }
+.oa-msg { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--amber-soft); color: var(--amber); font-size: 13.5px; line-height: 1.45; }
+.oa-nudge { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; margin: 0 0 14px; border-radius: 16px; border: 1px solid var(--line); background: #fff; }
+.oa-nudge .oa-t { min-width: 180px; }
+.oa-btns { display: flex; gap: 6px; margin-left: auto; }
+@media (max-width: 420px) { .oa-btns { width: 100%; } .oa-btns .btn { flex: 1; min-height: 44px; } }

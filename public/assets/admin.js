@@ -1563,7 +1563,7 @@
     let q = '';
     const draw = () => {
       const f = list.filter(g => !q || (g.name + ' ' + g.phone + ' ' + g.email).toLowerCase().includes(q.toLowerCase()));
-      box.querySelector('#gtb').innerHTML = f.length ? f.slice(0, 200).map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted" style="font-size:13px">${esc(g.phone || g.email)}</div></td><td class="hide-sm">${g.orders}</td><td>${cur(g.spent)}</td><td class="hide-sm">${new Date(g.lastAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}</td><td style="text-align:right"><button type="button" class="btn btn-sm" data-gpw="${g.id}">Reset password</button></td></tr>`).join('') : `<tr><td colspan="5" class="muted">${list.length ? 'No guest matches.' : 'No guest accounts yet. They appear here after guests log in to order.'}</td></tr>`;
+      box.querySelector('#gtb').innerHTML = f.length ? f.slice(0, 200).map(g => `<tr><td><b>${esc(g.name)}</b><div class="muted" style="font-size:13px">${esc(g.phone || g.email)}</div>${g.offers && (g.offers.push || g.offers.mail) ? `<div class="sent-l" style="margin-top:3px">${icon('bell', 13)} Gets offers${g.offers.push ? ' on phone' : ''}${g.offers.push && g.offers.mail ? ' +' : ''}${g.offers.mail ? ' by email' : ''}</div>` : ''}</td><td class="hide-sm">${g.orders}</td><td>${cur(g.spent)}</td><td class="hide-sm">${new Date(g.lastAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}</td><td style="text-align:right"><button type="button" class="btn btn-sm" data-gpw="${g.id}">Reset password</button></td></tr>`).join('') : `<tr><td colspan="5" class="muted">${list.length ? 'No guest matches.' : 'No guest accounts yet. They appear here after guests log in to order.'}</td></tr>`;
       box.querySelectorAll('[data-gpw]').forEach(b => b.onclick = () => resetGuest(list.find(g => g.id === b.dataset.gpw)));
     };
     box.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="flex:1">${list.length} guest account${list.length === 1 ? '' : 's'}</b>${list.length ? `<input class="input" id="gq" placeholder="Search name or number" style="max-width:220px"><button type="button" class="btn btn-sm" id="gcsv">${icon('download', 16)} Export</button>` : ''}</div>
@@ -1572,7 +1572,7 @@
     const gq = box.querySelector('#gq'); if (gq) gq.oninput = () => { q = gq.value; draw(); };
     const gc = box.querySelector('#gcsv'); if (gc) gc.onclick = () => {
       const cell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v;
-      const csv = [['Name', 'Mobile', 'Email', 'Orders', 'Spent', 'First visit', 'Last visit'], ...list.map(g => [g.name, g.phone, g.email, g.orders, g.spent, g.createdAt.slice(0, 10), g.lastAt.slice(0, 10)])].map(r => r.map(cell).join(',')).join('\n');
+      const csv = [['Name', 'Mobile', 'Email', 'Orders', 'Spent', 'First visit', 'Last visit', 'Offer emails', 'Offer notifications'], ...list.map(g => [g.name, g.phone, g.email, g.orders, g.spent, g.createdAt.slice(0, 10), g.lastAt.slice(0, 10), g.offers && g.offers.mail ? 'Yes' : 'No', g.offers && g.offers.push ? 'Yes' : 'No'])].map(r => r.map(cell).join(',')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'guests.csv'; a.click();
     };
   }
@@ -1735,20 +1735,49 @@
     try { await load(); } catch (err) { o.close(); toast(esc(err.message), 'error'); }
   }
 
-  // ---------- coupons ----------
+  // ---------- coupons + sending new offers to customers (notification + email) ----------
+  const sentLine = a => {
+    if (!a) return '';
+    const when = new Date(a.at).toLocaleDateString([], { day: 'numeric', month: 'short' });
+    const parts = [a.push ? `${a.push} phone${a.push === 1 ? '' : 's'}` : '', a.mail ? `${a.mail} email${a.mail === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
+    if (a.status === 'sending') return `<span class="sent-l live">${icon('send', 14)} Sending… ${parts || 'starting'}</span>`;
+    const bad = (a.mailFail || 0) + (a.mailSkipped || 0);
+    return `<span class="sent-l">${icon('check', 14)} Sent ${when}${parts ? ': ' + parts : ': nobody could be reached'}${bad ? ` <em>(${bad} email${bad === 1 ? '' : 's'} not sent)</em>` : ''}</span>`;
+  };
+  let offerPoll = null;
   async function renderOffers(c) {
-    c.innerHTML = '<div class="empty">Loading…</div>';
-    const list = await api('/api/admin/coupons');
+    clearTimeout(offerPoll);
+    if (!c.querySelector('.panel')) c.innerHTML = '<div class="empty">Loading…</div>';
+    const [list, A] = await Promise.all([api('/api/admin/coupons'), api('/api/admin/offers/audience').catch(() => null)]);
+    S.offerAud = A;
     const today = dkey(Date.now());
     const state = x => !x.active ? ['Off', 'badge-grey'] : x.expires && x.expires < today ? ['Expired', 'badge-red'] : x.maxUses && x.uses >= x.maxUses ? ['Used up', 'badge-grey'] : ['Active', 'badge-green'];
-    c.innerHTML = `<div class="panel" style="margin-bottom:18px"><div class="panel-head"><div><h2>Coupon codes</h2><span class="muted" style="font-size:14px">Guests type the code in their order. Codes marked “Show on menu” also appear at the top of the menu.</span></div>
+    const live = x => state(x)[0] === 'Active';
+    const aud = !A ? '' : `<div class="panel aud" style="margin-bottom:18px"><div class="panel-head"><div><h2>${icon('bell', 20)} Send offers to your customers</h2><span class="muted" style="font-size:14px">When you make a new coupon, customers who logged in on your menu get it as a notification on their phone and by email. Only your customers, never other restaurants.</span></div></div>
+      <div class="aud-grid">
+        <div><b>${A.guests}</b><small>customers with an account</small></div>
+        <div><b>${A.push}</b><small>get phone notifications</small></div>
+        <div><b>${A.emailReady ? A.mail : '–'}</b><small>${A.emailReady ? 'get emails' : 'emails not set up yet'}</small></div>
+        <div><b>${A.reach}</b><small>will get your next offer</small></div>
+      </div>
+      <p class="muted aud-note">${!A.guestLogin ? `${icon('info', 15)} Customer log in is off in Settings, so new customers can't sign up for offers. Turn on “Guests log in before ordering” to grow this list.` : A.guests ? `${icon('info', 15)} Customers turn on notifications from the menu (Rewards tab, or after they order). Each email has a one-tap “stop” link.${A.mailOff ? ` ${A.mailOff} stopped offer emails.` : ''}${A.phoneOnly ? ` ${A.phoneOnly} signed up with only a mobile number and have not turned on notifications yet.` : ''}` : `${icon('info', 15)} No customer accounts yet. They appear here after guests log in on your menu to order.`}${A.emailReady ? '' : ' Offer emails start once Veyra switches on email for your account. Notifications already work.'} Up to ${A.perDay} offer sends a day.</p></div>`;
+    c.innerHTML = aud + `<div class="panel" style="margin-bottom:18px"><div class="panel-head"><div><h2>Coupon codes</h2><span class="muted" style="font-size:14px">Guests type the code in their order. Codes marked “Show on menu” also appear at the top of the menu.</span></div>
         <button class="btn btn-primary" id="newC">${icon('plus', 18)} New coupon</button></div>
       ${list.length ? `<table class="tbl"><thead><tr><th>Code</th><th>Discount</th><th class="hide-sm">Used</th><th class="hide-sm">Valid till</th><th>Status</th><th></th></tr></thead><tbody>
-        ${list.map(x => `<tr><td><b class="code">${esc(x.code)}</b>${x.showOnMenu ? '<br><span class="muted">Shown on menu</span>' : ''}</td><td>${esc(x.label)}</td><td class="hide-sm">${x.uses || 0}${x.maxUses ? ' / ' + x.maxUses : ''}</td><td class="hide-sm">${x.expires ? new Date(x.expires + 'T00:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'No end date'}</td>
-          <td><span class="badge ${state(x)[1]}">${state(x)[0]}</span></td><td class="r"><button class="btn btn-sm" data-cedit="${x.id}">${icon('edit', 16)} Edit</button></td></tr>`).join('')}</tbody></table>`
+        ${list.map(x => `<tr><td><b class="code">${esc(x.code)}</b>${x.showOnMenu ? '<br><span class="muted">Shown on menu</span>' : ''}</td><td>${esc(x.label)}${x.announce ? '<br>' + sentLine(x.announce) : ''}</td><td class="hide-sm">${x.uses || 0}${x.maxUses ? ' / ' + x.maxUses : ''}</td><td class="hide-sm">${x.expires ? new Date(x.expires + 'T00:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'No end date'}</td>
+          <td><span class="badge ${state(x)[1]}">${state(x)[0]}</span></td><td class="r"><div class="c-acts">${live(x) && !(x.announce && x.announce.status === 'sending') ? `<button class="btn btn-sm" data-csend="${x.id}">${icon('send', 16)} <span class="c-long">${x.announce ? 'Send again' : 'Send to customers'}</span><span class="c-short">Send</span></button>` : ''}<button class="btn btn-sm" data-cedit="${x.id}">${icon('edit', 16)} Edit</button></div></td></tr>`).join('')}</tbody></table>`
         : `<div class="empty">${icon('star', 40)}<div>No coupons yet. Try WELCOME10 for 10% off a first visit, or WEEKDAY50 for ₹50 off on quiet days.</div></div>`}</div>`;
     document.getElementById('newC').onclick = () => couponForm(null, () => renderOffers(c));
     c.querySelectorAll('[data-cedit]').forEach(b => b.onclick = () => couponForm(list.find(x => x.id === b.dataset.cedit), () => renderOffers(c)));
+    c.querySelectorAll('[data-csend]').forEach(b => b.onclick = async () => {
+      const x = list.find(y => y.id === b.dataset.csend);
+      if (!(await confirmBox(`Send ${x.code} to your customers?`, `${A ? A.reach : 'Your'} customer${A && A.reach === 1 ? '' : 's'} will get “${x.label}” as a phone notification${A && A.emailReady ? ' and an email' : ''}. This can't be undone.`, 'Send now'))) return;
+      b.disabled = true;
+      try { await api(`/api/admin/coupons/${x.id}/announce`, { method: 'POST', body: {} }); toast(`${icon('check', 18)} Sending ${esc(x.code)} to your customers`, 'ok'); }
+      catch (err) { toast(esc(err.message), 'error'); }
+      renderOffers(c);
+    });
+    if (list.some(x => x.announce && x.announce.status === 'sending')) offerPoll = setTimeout(() => { if (S.tab === 'offers' && c.isConnected) renderOffers(c).catch(() => {}); }, 4000);
   }
   function couponForm(x, done) {
     const v = x || { code: '', type: 'percent', value: 10, minOrder: '', maxOff: '', maxUses: '', expires: '', active: true, showOnMenu: true, note: '' };
@@ -1764,12 +1793,19 @@
         <label class="field"><span>Short note for guests (optional)</span><input class="input" name="note" maxlength="80" placeholder="e.g. Weekdays only, not on drinks" value="${esc(v.note || '')}"></label>
         <label class="switch-row"><input type="checkbox" name="showOnMenu" ${v.showOnMenu ? 'checked' : ''}> Show this offer at the top of the menu</label>
         <label class="switch-row"><input type="checkbox" name="active" ${v.active ? 'checked' : ''}> Coupon is on</label>
+        ${!x && S.offerAud && S.offerAud.reach ? `<label class="switch-row send-row"><input type="checkbox" name="announce" checked> <span>Send this offer to my ${S.offerAud.reach} customer${S.offerAud.reach === 1 ? '' : 's'} now<small>Phone notification${S.offerAud.emailReady ? ' and email' : ''}. Only people who logged in on your menu.</small></span></label>` : ''}
         <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">${x ? `<button type="button" class="btn btn-ghost btn-danger" id="cdel">${icon('trash', 18)} Delete</button>` : '<span></span>'}<button class="btn btn-primary">${x ? 'Save' : 'Create coupon'}</button></div>
       </form>`, { wide: true });
     o.querySelector('#cf').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
-      const body = { code: f.get('code'), type: f.get('type'), value: f.get('value'), minOrder: f.get('minOrder'), maxOff: f.get('maxOff'), maxUses: f.get('maxUses'), expires: f.get('expires'), note: f.get('note'), showOnMenu: f.has('showOnMenu'), active: f.has('active') };
-      try { await api('/api/admin/coupons' + (x ? '/' + x.id : ''), { method: x ? 'PUT' : 'POST', body }); o.close(); toast(`${icon('check', 18)} Coupon saved`, 'ok'); done(); }
+      const body = { code: f.get('code'), type: f.get('type'), value: f.get('value'), minOrder: f.get('minOrder'), maxOff: f.get('maxOff'), maxUses: f.get('maxUses'), expires: f.get('expires'), note: f.get('note'), showOnMenu: f.has('showOnMenu'), active: f.has('active'), ...(x ? {} : { announce: f.has('announce') }) };
+      try {
+        const res = await api('/api/admin/coupons' + (x ? '/' + x.id : ''), { method: x ? 'PUT' : 'POST', body }); o.close();
+        if (res.sent) toast(`${icon('check', 18)} Coupon saved. Sending it to ${res.sent.total} customer${res.sent.total === 1 ? '' : 's'} now.`, 'ok');
+        else if (res.notSent) toast(`Coupon saved, not sent: ${esc(res.notSent)}`, 'error');
+        else toast(`${icon('check', 18)} Coupon saved`, 'ok');
+        done();
+      }
       catch (err) { toast(esc(err.message), 'error'); }
     };
     const del = o.querySelector('#cdel'); if (del) del.onclick = async () => { if (!(await confirmBox('Delete this coupon?', 'Guests will not be able to use it any more.', 'Delete'))) return; await api('/api/admin/coupons/' + x.id, { method: 'DELETE' }); o.close(); done(); };

@@ -443,6 +443,12 @@ body.has-gnav .cartbar { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); 
 .ta-left { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
 .pill-lang { height: 36px; background: rgba(255,255,255,.94); border-color: transparent; box-shadow: 0 2px 10px rgba(0,0,0,.12); font-size: 13.5px; }
 .pill-lang .vd-lang { height: 34px; }
+/* order only at the restaurant */
+.geo-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--bg-soft, #FAF6F0); color: var(--muted, #6B6259); font-size: 13px; line-height: 1.45; }
+.geo-note svg { flex: none; margin-top: 1px; color: var(--brand, #E4572E); }
+.geo-ask { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 6px 4px 0; }
+.geo-ask svg { color: var(--brand, #E4572E); }
+.geo-ask p { margin: 0; line-height: 1.5; }
 /* ---- new offers: notifications + emails ---- */
 .oa .oa-p { margin: -4px 0 12px; font-size: 14px; }
 .oa-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }

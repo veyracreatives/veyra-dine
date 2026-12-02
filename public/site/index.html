@@ -466,6 +466,32 @@
     .wa { animation: bob 3s ease-in-out infinite; }
     @keyframes bob { 50% { transform: translateY(-6px); } }
   }
+  .geo-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; margin: 28px auto 0; max-width: 980px; padding: 18px 22px; border-radius: 18px; background: var(--saffron-soft); border: 1px solid #F6C9B4; color: var(--ink); text-decoration: none; }
+  .geo-strip .bi { width: 46px; height: 46px; border-radius: 14px; background: var(--saffron); color: #fff; display: grid; place-items: center; }
+  .geo-strip b { display: block; font-size: 17px; }
+  .geo-strip > span:nth-child(2) > span { color: var(--ink-2); font-size: 15px; }
+  .geo-strip .go { color: var(--saffron-d); font-weight: 800; white-space: nowrap; }
+  @media (max-width: 640px) { .geo-strip { grid-template-columns: auto minmax(0, 1fr); padding: 16px; align-items: start; } .geo-strip .go { grid-column: 2; } }
+  /* order only at the restaurant */
+  .geo { display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
+  .geo h2 { margin-top: 14px; }
+  .geo-art { position: relative; aspect-ratio: 1 / 1; max-width: 460px; width: 100%; justify-self: center; border-radius: 28px; overflow: hidden; background: var(--cream-2); border: 1px solid var(--line);
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 46px 46px; }
+  .geo-art .road { position: absolute; background: var(--white); }
+  .geo-art .r1 { left: 0; right: 0; top: 62%; height: 26px; transform: rotate(-8deg); }
+  .geo-art .r2 { top: 0; bottom: 0; left: 30%; width: 22px; transform: rotate(6deg); }
+  .geo-art .ring { position: absolute; left: 50%; top: 46%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(228, 87, 46, .14); border: 2px dashed var(--saffron); }
+  .geo-art .ring b { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); background: var(--saffron); color: #fff; font-size: 13px; font-weight: 800; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+  .geo-art .shop { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -100%); color: var(--saffron-d); display: grid; justify-items: center; }
+  .geo-art .shop .ic { width: 46px; height: 46px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.15)); }
+  .geo-art .who { position: absolute; display: flex; align-items: center; gap: 6px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; font-size: 13px; font-weight: 700; box-shadow: 0 8px 18px rgba(27,23,20,.10); white-space: nowrap; }
+  .geo-art .who i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-style: normal; font-size: 12px; flex: none; }
+  .geo-art .w-in { left: 24%; top: 51%; } .geo-art .w-in i { background: var(--leaf); }
+  .geo-art .w-wifi { left: 44%; top: 63%; } .geo-art .w-wifi i { background: var(--leaf); }
+  .geo-art .w-out { right: 6%; bottom: 8%; } .geo-art .w-out i { background: #B91C1C; }
+  .geo-art .w-off { left: 5%; top: 7%; } .geo-art .w-off i { background: #B45309; }
+  @media (max-width: 980px) { .geo { grid-template-columns: 1fr; gap: 36px; } }
+  @media (max-width: 560px) { .geo-art .who { font-size: 11.5px; padding: 6px 8px; } .geo-art .w-in { left: 18%; } .geo-art .w-wifi { left: 38%; } }
 </style>
 <style>html,body{margin:0} img{max-width:100%;height:auto}</style>
 </head>
@@ -491,6 +517,7 @@
   <symbol id="i-leaf" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></g></symbol>
   <symbol id="i-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.3 21.7l5-1.3A9.7 9.7 0 1 0 12 2.2Zm5.6 13.8c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.1-1.9-.1-.4-.1-1-.3-1.7-.6-3-1.3-5-4.3-5.1-4.5-.2-.2-1.2-1.6-1.2-3s.8-2.2 1-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.4 2.4 1.5.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.8-.1 1.4Z"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></g></symbol>
   <symbol id="i-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 15.8a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19" r="1.1" fill="currentColor"/></g></symbol>
   <symbol id="i-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.2 4.4 4.4 0 0 0 7 18Z"/><path d="m4 4 16 16"/></g></symbol>
   <symbol id="i-gift" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5v8h14v-8M12 8.5v12M12 8.5S10.5 4 8 4.6c-2 .5-1.4 3.9 4 3.9ZM12 8.5S13.5 4 16 4.6c2 .5 1.4 3.9-4 3.9Z"/></g></symbol>
@@ -577,6 +604,7 @@
     <a class="rv feat" style="--d:1" href="/features#features"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-book"/></svg></span><p class="ft" data-k="t741602d0">English, Hindi and Marathi</p><p data-k="t5f8aa6ec">Guests, waiters and the owner can switch the app to Hindi or Marathi with one tap.</p></a>
     <a class="rv feat" style="--d:2" href="/features#features"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-chart"/></svg></span><p class="ft" data-k="t14d76bc1">Swiggy, Zomato and sales</p><p data-k="t33962f2e">Type in Swiggy and Zomato orders, and see sales by day, dish and channel after commission.</p></a>
   </div>
+  <a class="geo-strip rv" href="/features#location"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-pin"/></svg></span><span><b data-k="ta0b221ab">New: orders only from inside your restaurant</b><span data-k="t4e22a627">Pin your restaurant on a map and pick the metres. A photo of your QR can't be used to order from home. Guests on your WiFi order straight away, and if a phone won't share its location, your waiter confirms the order.</span></span><span class="go" data-k="tf7b38f07">See how it works</span></a>
   <p class="center" style="margin-top:30px"><a class="btn btn-line" href="/features" data-k="t88ae7e18">See all features</a></p>
 </div></section>
 <!--/HOME-->
@@ -647,6 +675,32 @@
       <li><span class="n">3</span><svg class="ic" width="18" height="18"><use href="#i-phone"/></svg><span data-k="ta4497275">Guests and waiters order on your WiFi</span></li>
       <li><span class="n">4</span><svg class="ic" width="18" height="18"><use href="#i-check"/></svg><span data-k="t1916915d">Internet back, every order synced</span></li>
     </ol>
+  </div>
+</div></section>
+
+<section id="location" style="padding-top:20px"><div class="wrap">
+  <div class="geo">
+    <div class="rv">
+      <span class="newtag" data-k="t09585538">New · Order only at the restaurant</span>
+      <h2 data-k="t64fe4c0a">No more orders from people who are not there</h2>
+      <p class="sub" data-k="ta816a151">Someone took a photo of your table QR and ordered from home? Not any more. Pin your restaurant on a map and pick how far guests can order from. The menu checks the guest is really there before the order goes.</p>
+      <ul class="list">
+      <li><span class="bi"><svg class="ic" width="20" height="20"><use href="#i-pin"/></svg></span><div><b data-k="tf83999fd">You choose the distance</b><span data-k="t58aa8a1c">Drop the pin, then set the metres: 100 m suits most cafes, more for a big garden or food court. Inside, the order goes. Outside, the guest is told to come in first.</span></div></li>
+      <li><span class="bi"><svg class="ic" width="20" height="20"><use href="#i-wifi"/></svg></span><div><b data-k="tdd24799d">On your WiFi? No location needed</b><span data-k="t75b4b226">Guests on your restaurant WiFi order straight away. Save your WiFi once in Settings and the Windows app at the counter keeps it up to date.</span></div></li>
+      <li><span class="bi"><svg class="ic" width="20" height="20"><use href="#i-hand"/></svg></span><div><b data-k="td6cc4c45">Location off? The waiter confirms</b><span data-k="t438c4b18">If a phone won't share its location, the order still comes in, marked “Location not checked”. It reaches the kitchen only after a waiter or the counter taps Accept.</span></div></li>
+      <li><span class="bi"><svg class="ic" width="20" height="20"><use href="#i-off"/></svg></span><div><b data-k="ta79fc90a">Works with WiFi backup and offline mode</b><span data-k="t7b436f25">When the internet is down, the backup QR on your own WiFi keeps taking orders as before. Staff orders never need a location.</span></div></li>
+      </ul>
+      <div class="wt-cta"><small data-k="tad642c56">Turn it on in Settings › Order only at the restaurant. Switch it off any day you do takeaway only.</small></div>
+    </div>
+    <div class="geo-art rv" style="--d:1" role="img" aria-label="Map with the restaurant pin and a 100 metre circle. Guests inside or on the WiFi can order, a guest 2 km away cannot, and a guest with location off goes to the waiter">
+      <span class="road r1"></span><span class="road r2"></span>
+      <span class="ring"><b>100 m</b></span>
+      <span class="shop"><svg class="ic"><use href="#i-pin"/></svg></span>
+      <span class="who w-in"><i>✓</i>Table 4 · inside</span>
+      <span class="who w-wifi"><i>✓</i>On your WiFi</span>
+      <span class="who w-out"><i>✕</i>2 km away · can't order</span>
+      <span class="who w-off"><i>?</i>Location off · waiter confirms</span>
+    </div>
   </div>
 </div></section>
 
@@ -746,6 +800,7 @@
     <div class="rv feat" style="--d:3"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-check"/></svg></span><p class="ft" data-k="t81f903f3">Split bill and UPI</p><p data-k="tbf422890">Split by person or equally and pay by GPay or PhonePe with the exact share.</p></div>
     <div class="rv feat" style="--d:0"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-monitor"/></svg></span><p class="ft" data-k="tdef412da">Counter display</p><p data-k="t2e9e8d76">A customer screen at the counter: the bill with a UPI QR, and order numbers when food is ready.</p></div>
     <div class="rv feat" style="--d:1"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-chef"/></svg></span><p class="ft" data-k="t69c63e10">Kitchen display</p><p data-k="t53ec29e9">Orders as big tickets on a kitchen screen, with timers, a bell and one-tap Ready. No paper KOT needed.</p></div>
+    <div class="rv feat" style="--d:2"><span class="bi"><svg class="ic" width="22" height="22"><use href="#i-pin"/></svg></span><p class="ft" data-k="t2205a8a3">Order only at the restaurant</p><p data-k="t8b3b99de">Guests must be within the metres you set, or on your WiFi. No more orders from a photo of the QR.</p></div>
   </div>
 </div></section>
 

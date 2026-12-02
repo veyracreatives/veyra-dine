@@ -653,7 +653,7 @@
     if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings (tap the lock next to the address), then try again.' : 'Tap "Allow" to get offers on this phone.');
     const reg = await offerReg();
     let s = await reg.pushManager.getSubscription();
-    if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(st.vapid) });
+    if (!s) try { s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(st.vapid) }); } catch (e) { throw new Error('This phone could not turn on notifications. They do not work in a private (incognito) tab: open the menu in a normal Chrome tab and try again.'); }
     return api(`/api/menu/${slug}/guest/offers`, { method: 'POST', body: { sub: s.toJSON() } });
   }
   async function pushOff() { const s = await mySub(); return api(`/api/menu/${slug}/guest/offers`, { method: 'POST', body: { push: false, endpoint: s ? s.endpoint : '' } }); }

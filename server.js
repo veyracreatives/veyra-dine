@@ -1267,6 +1267,18 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   if (m === 'GET' && p.startsWith('/uploads/')) { const f = safeJoin(UPLOAD_DIR, p.slice(9)); return f ? serveFile(res, f, 'public, max-age=31536000, immutable') : fail(res, 404, 'Not found'); }
   if (m === 'GET' && p.startsWith('/assets/')) { const f = safeJoin(PUBLIC_DIR, p); return f ? serveFile(res, f) : fail(res, 404, 'Not found'); }
 
+  if ((p === '/offers/stop' || p === '/offers/start') && (m === 'GET' || m === 'POST')) { // link in offer emails (also Gmail's one-click unsubscribe)
+    if (m === 'POST') req.resume();
+    const gid = str(url.searchParams.get('g'), 20), sg = str(url.searchParams.get('s'), 40), g = offerSigOk(gid, sg) && db.guests.find(x => x.id === gid);
+    const r = g && db.restaurants.find(x => x.id === g.restaurantId);
+    const H = { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' };
+    if (!g || !r) return send(res, 404, stopPage('Link not valid', 'This link is not valid any more. Write to ' + escH(CONTACT_EMAIL) + ' and we will help.'), H);
+    const q = `?g=${encodeURIComponent(gid)}&s=${encodeURIComponent(sg)}`;
+    if (m === 'POST') { g.mailOff = p === '/offers/stop'; g.mailOffAt = now(); save(); }
+    if (g.mailOff) return send(res, 200, stopPage(m === 'POST' ? 'Done. No more offer emails' : 'Offer emails are off', `${escH(r.name)} will not email you offers any more. Your account and points stay as they are.`, `<form method="post" action="/offers/start${q}"><button class="g">Turn offer emails back on</button></form>`), H);
+    if (m === 'POST') return send(res, 200, stopPage('Offer emails are on again', `You will get new offers from ${escH(r.name)} at ${escH(maskEmail(g.email))}.`), H);
+    return send(res, 200, stopPage('Stop offer emails?', `You will stop getting new offers from ${escH(r.name)} at ${escH(maskEmail(g.email))}. Your account and points stay as they are.`, `<form method="post" action="/offers/stop${q}"><button>Stop offer emails</button></form>`), H);
+  }
   if (!p.startsWith('/api/')) return fail(res, 404, 'Not found');
   if (m === 'POST' && p === '/api/razorpay/webhook') { // Razorpay calls this when a payment is captured, so the plan starts even if the buyer closed the window
     const chunks = []; let size = 0;
@@ -1281,18 +1293,6 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     else if (pay && (ev.event === 'order.paid' || ev.event === 'payment.captured') && (!pe || pe.status === 'captured') && (!pe || Number(pe.amount) === Math.round(pay.amount * 100))) applyPayment(pay, { paymentId: pe ? str(pe.id, 60) : '', method: pe ? str(pe.method, 20) : '', via: 'webhook' });
     if (pay && ev.event === 'payment.failed' && pay.status === 'created') { pay.lastError = str(pe && pe.error_description, 200); save(); }
     return send(res, 200, { ok: true });
-  }
-  if ((p === '/offers/stop' || p === '/offers/start') && (m === 'GET' || m === 'POST')) { // link in offer emails (also Gmail's one-click unsubscribe)
-    if (m === 'POST') req.resume();
-    const gid = str(url.searchParams.get('g'), 20), sg = str(url.searchParams.get('s'), 40), g = offerSigOk(gid, sg) && db.guests.find(x => x.id === gid);
-    const r = g && db.restaurants.find(x => x.id === g.restaurantId);
-    const H = { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' };
-    if (!g || !r) return send(res, 404, stopPage('Link not valid', 'This link is not valid any more. Write to ' + escH(CONTACT_EMAIL) + ' and we will help.'), H);
-    const q = `?g=${encodeURIComponent(gid)}&s=${encodeURIComponent(sg)}`;
-    if (m === 'POST') { g.mailOff = p === '/offers/stop'; g.mailOffAt = now(); save(); }
-    if (g.mailOff) return send(res, 200, stopPage(m === 'POST' ? 'Done. No more offer emails' : 'Offer emails are off', `${escH(r.name)} will not email you offers any more. Your account and points stay as they are.`, `<form method="post" action="/offers/start${q}"><button class="g">Turn offer emails back on</button></form>`), H);
-    if (m === 'POST') return send(res, 200, stopPage('Offer emails are on again', `You will get new offers from ${escH(r.name)} at ${escH(maskEmail(g.email))}.`), H);
-    return send(res, 200, stopPage('Stop offer emails?', `You will stop getting new offers from ${escH(r.name)} at ${escH(maskEmail(g.email))}. Your account and points stay as they are.`, `<form method="post" action="/offers/stop${q}"><button>Stop offer emails</button></form>`), H);
   }
   let body = {};
   if (m === 'POST' || m === 'PUT' || m === 'PATCH') {

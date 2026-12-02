@@ -571,3 +571,16 @@ button.buy small { margin-bottom: 14px; }
 .setup-row.done b { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .setup-ok { font-size: 13px; font-weight: 700; color: var(--green); padding: 0 6px; }
 @media (max-width: 560px) { .setup-card .panel-head { align-items: flex-start; } .setup-list { padding: 8px 6px 10px; } .setup-row { gap: 10px; padding: 10px 6px; } }
+/* ---- send offers to customers ---- */
+.aud-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 18px; }
+.aud-grid > div { padding: 14px; border-radius: 14px; background: var(--bg); }
+.aud-grid b { display: block; font-size: 26px; line-height: 1.1; }
+.aud-grid small { display: block; color: var(--ink-2); font-size: 13px; margin-top: 4px; line-height: 1.35; }
+.aud-note { margin: 0; padding: 14px 18px 18px; font-size: 13.5px; line-height: 1.5; }
+.aud-note svg { vertical-align: -3px; }
+.c-acts { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.sent-l { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12.5px; color: var(--green); font-weight: 600; }
+.sent-l.live { color: var(--blue); } .sent-l em { color: var(--amber); font-style: normal; }
+.send-row span small { display: block; color: var(--ink-3); font-weight: 500; font-size: 12.5px; margin-top: 2px; }
+.send-row { align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--brand-soft); }
+@media (max-width: 760px) { .aud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 14px; } .aud-note { padding: 14px; } }

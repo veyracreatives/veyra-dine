@@ -64,8 +64,8 @@ turn the "Powered by Veyra Dine In" credit on or off.
 - Owners sign up at `/signup` (or in the Windows app) and get 30 days free. Prices are in `PLANS` in `server.js`.
 - When the trial ends, guests can still see the menu but cannot order, and the admin asks for a license key.
 - Veyra makes keys with `tools/make-license.js` and the private key (keep it secret, never put it in the app):
-  `node tools/make-license.js --name "Cafe Bloom" --phone 98xxxxxxxx --plan lifetime`
-  Yearly: `--plan yearly --days 365`. Each key works for one restaurant only.
+  `node tools/make-license.js --name "Cafe Bloom" --phone 98xxxxxxxx --plan yearly --days 365`
+  6 months: `--plan halfyearly --days 182`. Monthly: `--plan monthly --days 30`. Lifetime is no longer sold (since 2026-12-02); lifetime keys already issued keep working. Each key works for one restaurant only.
 - The `/platform` page shows every restaurant's plan and days left, and can extend a trial or mark it paid.
 
 ## Going live (later)
@@ -76,7 +76,7 @@ Payments (UPI / Razorpay) and printing kitchen tickets are not built yet.
 
 ## Online payments for plans (Razorpay)
 
-Restaurants buy Monthly, Yearly, Lifetime and the lifetime update renewal from their admin (Settings › Plan and license, the trial bar, or the "trial ended" screen) and from the website's Buy buttons (`/admin?buy=monthly|yearly|lifetime`). The plan starts as soon as Razorpay confirms the payment. No license key is needed, and a receipt is emailed if email is set up on /platform › Email codes. Razorpay is only for plan payments to Veyra: guests still pay restaurant bills to the restaurant's own UPI.
+Restaurants buy Monthly, 6 months (`halfyearly`) and Yearly from their admin (owners of lifetime licenses sold before 2026-12-02 can still buy the update renewal) (Settings › Plan and license, the trial bar, or the "trial ended" screen) and from the website's Buy buttons (`/admin?buy=monthly|halfyearly|yearly`). The plan starts as soon as Razorpay confirms the payment. No license key is needed, and a receipt is emailed if email is set up on /platform › Email codes. Razorpay is only for plan payments to Veyra: guests still pay restaurant bills to the restaurant's own UPI.
 
 Setup on the online server:
 1. Razorpay › Account & Settings › API keys › Generate key. Copy the Key ID and Key Secret.
@@ -88,4 +88,4 @@ You can also set the keys with the environment variables `RAZORPAY_KEY_ID`, `RAZ
 
 ### Plan-ending reminder emails
 
-The server checks every hour and emails the restaurant owner before access runs out: a free trial 3 days, 1 day and on the day it ends; Monthly and Yearly 7, 3 and 1 day before and on the day; Lifetime 7 days before and on the day the year of updates ends. Each email has Pay/Renew buttons that open the admin with the right plan ready to pay (`/admin/<slug>?buy=<plan>`). Each reminder is sent once, nothing is sent after a renewal, and accounts that ended more than 2 days ago, are suspended or have no email are skipped. Reminders need email set up on /platform › Email codes. Set `REMINDERS=0` to turn them off, and `PUBLIC_URL` if the links should use a different address.
+The server checks every hour and emails the restaurant owner before access runs out: a free trial 3 days, 1 day and on the day it ends; Monthly, 6 months and Yearly 7, 3 and 1 day before and on the day; old Lifetime licenses 7 days before and on the day the year of updates ends. Each email has Pay/Renew buttons that open the admin with the right plan ready to pay (`/admin/<slug>?buy=<plan>`). Each reminder is sent once, nothing is sent after a renewal, and accounts that ended more than 2 days ago, are suspended or have no email are skipped. Reminders need email set up on /platform › Email codes. Set `REMINDERS=0` to turn them off, and `PUBLIC_URL` if the links should use a different address.

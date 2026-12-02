@@ -275,11 +275,12 @@
   // Plans are bought online with Razorpay when Veyra has switched it on (S.me.pay.on); otherwise the Buy buttons open an email to Veyra.
   const inr = n => '₹' + Number(n).toLocaleString('en-IN');
   const payOn = () => !!(S.me && S.me.pay && S.me.pay.on);
-  const PLAN_LABEL = { monthly: 'Monthly', yearly: 'Yearly', lifetime: 'Lifetime', updates: 'Update renewal' };
+  const PLAN_LABEL = { monthly: 'Monthly', halfyearly: '6 months', yearly: 'Yearly', lifetime: 'Lifetime', updates: 'Update renewal' };
+  const PER = { monthly: '/month', halfyearly: ' for 6 months', yearly: '/year' };
   const fmtD = iso => new Date(String(iso).length === 10 ? iso + 'T00:00:00' : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
   function buyLink(plan) {
     const r = S.me.restaurant;
-    return S.me.buyUrl + encodeURIComponent(`Hi Veyra, I want to buy Veyra Dine In ${plan} (${plan === 'lifetime' ? inr(S.me.plans.lifetime) : plan === 'monthly' ? inr(S.me.plans.monthly) + '/month' : inr(S.me.plans.yearly) + '/year'}) for ${r.name}. My login email: ${r.email || r.slug}`);
+    return S.me.buyUrl + encodeURIComponent(`Hi Veyra, I want to buy Veyra Dine In ${PLAN_LABEL[plan] || plan} plan (${inr(S.me.plans[plan])}${PER[plan] || ''}) for ${r.name}. My login email: ${r.email || r.slug}`);
   }
   // a Buy button: pays online when Razorpay is on, else an email to Veyra
   const buyBtn = (plan, cls, label) => payOn() ? `<button type="button" class="${cls}" data-pay="${plan}">${label}</button>` : `<a class="${cls}" href="${esc(buyLink(plan))}" target="_blank">${label}</a>`;
@@ -325,13 +326,13 @@
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-pay]'); if (b) { e.preventDefault(); const o = b.closest('.overlay'); if (o) o.remove(); startPay(b.dataset.pay, b); } });
   // A paid plan is 'ending soon' 7 days before a monthly plan ends, 30 days before a yearly one. A trial always shows the bar.
-  const endingSoon = a => a.plan === 'trial' || (a.plan === 'monthly' && a.daysLeft <= 7) || (a.plan === 'yearly' && a.daysLeft <= 30);
+  const endingSoon = a => a.plan === 'trial' || (a.plan === 'monthly' && a.daysLeft <= 7) || ((a.plan === 'yearly' || a.plan === 'halfyearly') && a.daysLeft <= 30);
   function trialBar() {
     const a = S.me.restaurant.access;
     if (!a || a.plan === 'lifetime' || !endingSoon(a)) return '';
-    const label = a.plan === 'trial' ? `Free trial <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left</span> Everything you set up stays when you buy.` : `Your ${a.plan === 'monthly' ? 'monthly' : 'yearly'} plan ends in <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}</span>`;
+    const label = a.plan === 'trial' ? `Free trial <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left</span> Everything you set up stays when you buy.` : `Your ${a.plan === 'monthly' ? 'monthly' : a.plan === 'halfyearly' ? '6-month' : 'yearly'} plan ends in <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}</span>`;
     return payOn() ? `<div class="trial-bar">${icon('clock', 18)} ${label}<button class="btn btn-sm btn-primary" data-license>${a.plan === 'trial' ? 'Buy a plan' : 'Renew now'}</button></div>`
-      : `<div class="trial-bar">${icon('clock', 18)} ${label}<a class="btn btn-sm btn-primary" href="${esc(buyLink('lifetime'))}" target="_blank">Buy lifetime ${inr(S.me.plans.lifetime)}</a><button class="btn btn-sm" data-license>Enter license key</button></div>`;
+      : `<div class="trial-bar">${icon('clock', 18)} ${label}<a class="btn btn-sm btn-primary" href="${esc(buyLink('yearly'))}" target="_blank">Buy yearly ${inr(S.me.plans.yearly)}</a><button class="btn btn-sm" data-license>Enter license key</button></div>`;
   }
   function keyForm(onDone) {
     return { html: `<label class="field"><span>License key</span><div class="key-row"><input class="input" id="lk" placeholder="VEYRA-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"><button class="btn btn-primary" id="lkBtn" type="button">Activate</button></div></label>`,
@@ -347,7 +348,7 @@
     const P = S.me.plans;
     const card = (plan, best, sub) => payOn() ? `<button type="button" class="buy${best ? ' best' : ''}" data-pay="${plan}"><b>${PLAN_LABEL[plan]}</b><div class="pr">${inr(P[plan])}</div><small>${sub}</small><span class="buy-go">Pay ${inr(P[plan])}</span></button>`
       : `<a class="buy${best ? ' best' : ''}" href="${esc(buyLink(plan))}" target="_blank"><b>${PLAN_LABEL[plan]}</b><div class="pr">${inr(P[plan])}</div><small>${sub}</small></a>`;
-    return `<div class="buy-row">${card('lifetime', true, 'Pay once. 1 year of updates')}${card('yearly', false, 'per year')}${card('monthly', false, 'per month')}</div>`;
+    return `<div class="buy-row">${card('yearly', true, 'per year. Best value')}${card('halfyearly', false, 'for 6 months')}${card('monthly', false, 'per month')}</div>`;
   }
   const payNote = () => `<p class="pay-note">${icon('check', 16)}<span>Pay by UPI, card or netbanking. Your plan starts the moment you pay, with no key to enter. No GST.${S.me.pay && S.me.pay.mode === 'test' ? ' <b>(Test mode: no real money is taken.)</b>' : ''}</span></p>`;
   function buyOptions() {
@@ -386,7 +387,7 @@
     kf.bind(app);
     document.getElementById('lo2').onclick = async e => { e.preventDefault(); await api('/api/admin/logout', { method: 'POST' }); renderLogin('login'); };
   }
-  const planLine = a => a.plan === 'lifetime' ? 'Lifetime' : (a.plan === 'monthly' ? 'Monthly' : 'Yearly') + (a.until ? ', until ' + fmtD(a.until) : '');
+  const planLine = a => a.plan === 'lifetime' ? 'Lifetime' : (PLAN_LABEL[a.plan] || 'Yearly') + (a.until ? ', until ' + fmtD(a.until) : '');
   // after an online payment: thank-you screen with the receipt
   function renderPaid(pay) {
     if (payWait) { payWait.close(); payWait = null; }
@@ -1280,13 +1281,13 @@
     const r = S.me.restaurant, DC = () => r.displayCfg || {}, KC = () => r.kitchenCfg || {};
     const menuUrl = `${S.me.baseUrl}/m/${r.slug}`;
     const a = r.access || {}, lic = r.license;
-    const planTxt = a.plan === 'lifetime' ? 'Lifetime' : (a.plan === 'yearly' || a.plan === 'monthly') ? `${a.plan === 'monthly' ? 'Monthly' : 'Yearly'}, until ${new Date(a.until).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}` : `Free trial, ${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left`;
+    const planTxt = a.plan === 'lifetime' ? 'Lifetime' : (a.plan === 'yearly' || a.plan === 'halfyearly' || a.plan === 'monthly') ? `${PLAN_LABEL[a.plan]}, until ${new Date(a.until).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}` : `Free trial, ${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left`;
     const keyTxt = lic ? (lic.code || lic.key.slice(0, 18) + '…') : '';
     c.innerHTML = `<div style="display:grid;gap:18px;max-width:720px">
       <div class="panel" id="planPanel"><div class="panel-head"><h2>Plan and license</h2>${payOn() ? (a.plan !== 'lifetime' && endingSoon(a) ? `<button class="btn btn-sm btn-primary" data-license>${a.plan === 'trial' ? 'Buy a plan' : 'Renew now'}</button>` : '') : endingSoon(a) || (lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)) ? '<button class="btn btn-sm btn-primary" data-license>Enter license key</button>' : ''}</div><div class="panel-body form">
         <div class="lic-box" style="margin:0"><span>Plan</span><b>${esc(planTxt)}</b>${lic ? `<span>Licensed to</span><b>${esc(lic.to)}</b>${lic.online ? '<span>Bought</span><b>Online (Razorpay)</b>' : `<span>License key</span><b style="font-family:ui-monospace,Consolas,monospace;word-break:break-all">${esc(keyTxt)}</b>`}${lic.at ? `<span>Activated</span><b>${fmtD(lic.at)}</b>` : ''}` : ''}<span>Updates</span><b>${a.plan === 'trial' ? 'Included after you buy' : a.plan === 'lifetime' && lic && lic.updatesUntil ? (lic.updatesUntil >= new Date().toISOString().slice(0, 10) ? 'Included until ' : 'Ended on ') + fmtD(lic.updatesUntil) : 'Included'}</b></div>
         ${a.plan === 'lifetime' && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<p class="muted" style="margin:0">${lic.updatesUntil < new Date().toISOString().slice(0, 10) ? 'Your app keeps working as it is.' : 'Your year of updates ends soon. Your app keeps working after that.'} To keep getting new features, renew updates for one more year${payOn() ? ` for ${inr(S.me.plans.updates)}.` : ` by emailing <a href="mailto:marketing@veyracreatives.com?subject=${encodeURIComponent('Renew Veyra Dine In updates for ' + r.name)}">marketing@veyracreatives.com</a> and enter the new key above.`}</p>` : ''}
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${a.plan === 'lifetime' ? `${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}${payOn() && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<button class="btn btn-primary" data-pay="updates">Renew updates ${inr(S.me.plans.updates)}</button>` : ''}` : `${buyBtn('lifetime', 'btn btn-primary', 'Buy lifetime ' + inr(S.me.plans.lifetime))}${buyBtn('yearly', 'btn', (a.plan === 'yearly' ? 'Renew yearly ' : 'Buy yearly ') + inr(S.me.plans.yearly))}${buyBtn('monthly', 'btn', (a.plan === 'monthly' ? 'Renew monthly ' : 'Buy monthly ') + inr(S.me.plans.monthly))}${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}`}<a class="btn" href="https://dinein.veyracreatives.com/download/Veyra-Dine-In-Setup.exe">${icon('download', 18)} Download Windows app</a></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${a.plan === 'lifetime' ? `${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}${payOn() && lic && lic.updatesUntil && lic.updatesUntil < new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) ? `<button class="btn btn-primary" data-pay="updates">Renew updates ${inr(S.me.plans.updates)}</button>` : ''}` : `${buyBtn('yearly', 'btn btn-primary', (a.plan === 'yearly' ? 'Renew yearly ' : 'Buy yearly ') + inr(S.me.plans.yearly))}${buyBtn('halfyearly', 'btn', (a.plan === 'halfyearly' ? 'Renew 6 months ' : 'Buy 6 months ') + inr(S.me.plans.halfyearly))}${buyBtn('monthly', 'btn', (a.plan === 'monthly' ? 'Renew monthly ' : 'Buy monthly ') + inr(S.me.plans.monthly))}${lic && lic.key ? `<button class="btn" id="cpyKey">${icon('copy', 18)} Copy license key</button>` : ''}`}<a class="btn" href="https://dinein.veyracreatives.com/download/Veyra-Dine-In-Setup.exe">${icon('download', 18)} Download Windows app</a></div>
         ${payOn() && a.plan !== 'lifetime' ? payNote() : ''}
         <div id="payHist"></div>
       </div></div>
@@ -1754,7 +1755,7 @@
       S.offline = false; goOffline(); renderShell(); return;
     }
     if (window.vdDesktop) { window.vdDesktop.ready({ name: S.me.restaurant.name, access: S.me.restaurant.access }); unlockAudio(); }
-    const buyQ = (/[?&]buy=(monthly|yearly|lifetime|updates)\b/.exec(location.search) || [])[1];
+    const buyQ = (/[?&]buy=(monthly|halfyearly|yearly|updates)\b/.exec(location.search) || [])[1];
     if (buyQ) { history.replaceState(null, '', location.pathname + location.hash); if ((S.me.restaurant.access.plan === 'lifetime') === (buyQ === 'updates')) setTimeout(() => startPay(buyQ), 300); }
     if (!S.me.restaurant.access.active) return renderActivate();
     const h = location.hash.slice(1); if (TABS.some(t => t[0] === h)) S.tab = h;

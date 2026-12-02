@@ -267,8 +267,8 @@ function shell(role, tab, body) {
   const P = B.plan;
   const planBox = role === 'admin' ? `<div class="plan-box"><div class="between"><b>${P.type === 'trial' ? 'Free trial' : P.type === 'yearly' ? 'Yearly plan' : 'Monthly plan'}</b><span class="mono faint" style="font-size:11px">${P.active ? P.daysLeft + ' DAYS LEFT' : 'ENDED'}</span></div><div class="meter"><i style="width:${Math.max(4, Math.min(100, P.daysLeft / (P.type === 'yearly' ? 365 : P.type === 'monthly' ? 30 : CFG.plans.trial) * 100))}%"></i></div><small>${P.type === 'trial' ? `Then ${inr(CFG.plans.monthly)}/month or ${inr(CFG.plans.yearly)}/year.` : 'Paid until ' + T.full(T.date(P.until))}</small>${P.type === 'trial' || P.daysLeft < 8 ? `<a class="btn btn-primary btn-sm" href="#admin-setup">${P.type === 'trial' ? 'Choose a plan' : 'Renew'}</a>` : ''}</div>` : '';
   const ms = (B.memberships || []);
-  const menuItems = !LIVE ? `${Object.entries(ROLES).map(([k, v]) => `<a href="#${k}" role="menuitem" ${k === role ? 'aria-current="true"' : ''}>${v.label} app<small>${{ admin: 'Nikhil (owner)', manager: 'Priya', coach: 'Arjun', parent: 'Sneha (parent)' }[k]}</small></a>`).join('')}${CFG.hosted ? '' : '<a href="hq.html" role="menuitem">Veyra HQ<small>Veyra only</small></a>'}<a href="#" role="menuitem">Website</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="resetDemo">${ic('swap')}Reset demo data</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`
-    : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="install">${ic('phone')}Install the app</a><a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
+  const menuItems = !LIVE ? `${Object.entries(ROLES).map(([k, v]) => `<a href="#${k}" role="menuitem" ${k === role ? 'aria-current="true"' : ''}>${v.label} app<small>${{ admin: 'Nikhil (owner)', manager: 'Priya', coach: 'Arjun', parent: 'Sneha (parent)' }[k]}</small></a>`).join('')}${CFG.hosted ? '' : '<a href="hq.html" role="menuitem">Veyra HQ<small>Veyra only</small></a>'}<a href="#" role="menuitem">Website</a><a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="resetDemo">${ic('swap')}Reset demo data</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`
+    : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="install">${ic('phone')}Install the app</a><a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
   return `<div class="shell">
   <aside class="side"><a class="brand" href="#${role}">${logo()}<div><b>VEYRA ACADEMY</b><small>${R.label} app</small></div></a>
     ${role === 'parent' ? '' : `<div class="academy">${av(B.academy.name, 'sm')}<div><b>${esc(B.academy.name)}</b><small>${esc(B.academy.place)}</small></div></div>`}
@@ -280,7 +280,7 @@ function shell(role, tab, body) {
       <div class="top-actions">
         <div class="role-switch"><button class="btn btn-ghost btn-sm" type="button" data-act="menu" aria-expanded="${U.menu}">${ic(LIVE ? 'players' : 'swap')}<span class="hide-sm">${LIVE ? esc(first(B.me.name)) : 'Preview as ' + R.label}</span><span class="sr">Menu</span></button>
         ${U.menu ? `<div class="menu" role="menu">${menuItems}</div>` : ''}</div>
-        ${langPicker()}<button class="icon-btn" type="button" data-act="bell" aria-label="Notifications${B.unread ? ', ' + B.unread + ' new' : ''}">${ic('bell')}${B.unread ? `<span class="dot-n">${B.unread > 9 ? '9+' : B.unread}</span>` : ''}</button>
+        ${langPicker()}<button class="icon-btn guide-btn" type="button" data-act="guide" aria-label="Quick guide" title="Quick guide">?</button><button class="icon-btn" type="button" data-act="bell" aria-label="Notifications${B.unread ? ', ' + B.unread + ' new' : ''}">${ic('bell')}${B.unread ? `<span class="dot-n">${B.unread > 9 ? '9+' : B.unread}</span>` : ''}</button>
       </div>
     </header>
     <main class="content ${role === 'parent' || role === 'coach' ? 'narrow' : ''}">${banners(role)}${body}</main>
@@ -367,7 +367,7 @@ function staffMark(canEdit) {
 function setupSteps() {
   const steps = [[!!B.batches.length, 'Add your batches', 'Days, time, ' + VN(0, 1) + ' and monthly fee', 'admin-batches', 'addBatch'], [!!B.staff.length, 'Add coaches and a manager', 'They get their own login', 'admin-staff', 'addStaff'], [!!B.players.length, 'Add players', 'Parents get the app by email', 'admin-players', 'addPlayer'], [!!B.academy.upi, 'Add your UPI ID', 'So parents can pay fees', 'admin-setup', '']];
   if (steps.every(s => s[0])) return '';
-  return `<div class="card glow"><div class="card-h"><div><h3>Set up ${esc(B.academy.name)}</h3><div class="sub">${steps.filter(s => s[0]).length} of 4 done</div></div></div><div class="card-b steps">${steps.map(([done, t, s, href, a], i) => `<div class="step ${done ? 'done' : ''}"><span class="n">${done ? ic('ok') : i + 1}</span><div class="grow"><b>${t}</b><small>${s}</small></div>${done ? '' : a ? `<button class="btn btn-primary btn-sm" type="button" data-act="${a}">Start</button>` : `<a class="btn btn-primary btn-sm" href="#${href}">Start</a>`}</div>`).join('')}</div></div>`;
+  return `<div class="card glow setup-card"><div class="card-h"><div><h3>Set up ${esc(B.academy.name)}</h3><div class="sub">${steps.filter(s => s[0]).length} of 4 done</div></div><button class="btn btn-ghost btn-sm" type="button" data-act="guide">Quick guide</button></div><div class="card-b steps">${steps.map(([done, t, s, href, a], i) => `<div class="step ${done ? 'done' : ''}"><span class="n">${done ? ic('ok') : i + 1}</span><div class="grow"><b>${t}</b><small>${s}</small></div>${done ? '' : a ? `<button class="btn btn-primary btn-sm" type="button" data-act="${a}">Start</button>` : `<a class="btn btn-primary btn-sm" href="#${href}">Start</a>`}</div>`).join('')}</div></div>`;
 }
 function money() {
   let paid = 0, ver = 0, due = 0, over = 0, nd = 0, no = 0;
@@ -781,6 +781,55 @@ function render() {
   const tr = i18nOn(); $('#app').classList.toggle('tr', tr); if (tr) trDom($('#app'));
   document.title = r.view === 'landing' ? 'Sports Academy Management App India | Veyra Academy' : r.view === 'app' ? `${navL(ROLES[r.role].tabs.find(t => t[0] === r.tab)[1])} · ${B.academy.name}` : 'Veyra Academy';
   if (location.hash !== lastView) { lastView = location.hash; if (r.view === 'login' || r.view === 'signup') mountGoogle(); }
+  if (r.view === 'app' && B) setTimeout(maybeGuide, 700);
+}
+/* ---------- quick guide: first open, one per role, replay from the ? button or the menu ---------- */
+const gKey = () => B ? `acad_${B.me.role}_${B.academy.id}_${B.me.uid || B.me.email || B.me.name}` : '';
+const navEl = (role, id) => [`.tabbar a[href="#${role}-${id}"]`, `.side .nav a[href="#${role}-${id}"]`, '.tabbar [data-act="more"]'];
+const setupDone = () => !!(B.batches.length && B.staff.length && B.players.length && B.academy.upi);
+function guideSteps(role) {
+  const A = esc(B.academy.name), sp = SP(), vn = VN(0, 1), more = ' On a phone, find it under More.';
+  const hi = `Welcome to Veyra Academy`;
+  if (role === 'admin') return [
+    { title: hi, text: `In 1 minute, see how to set up ${B.academy.name} and run it from this app: batches, coaches, players and fees.` },
+    { el: navEl('admin', 'batches'), title: '1. Add your batches', text: `A batch is a group that trains together: days, time, ${vn} and the monthly fee. Add one for each age group or level.${more}` },
+    { el: navEl('admin', 'staff'), title: '2. Add coaches and a manager', text: 'Each coach gets their own login to take attendance on the field, plan training and record matches. No paper registers.' + more },
+    { el: navEl('admin', 'players'), title: '3. Add players', text: 'Add players one by one or import a list. Parents get the parent app by email to see attendance, fees and notices.' },
+    { el: navEl('admin', 'fees'), title: '4. Fees come to your UPI', text: 'Bills are made every month. Parents pay to your UPI ID and paste the transaction ID, then you approve it here. Fee reminders go out by themselves.' },
+    setupDone() ? { el: '.guide-btn', title: '5. Help any time', text: 'Tap this ? button to open this guide again. Your dashboard shows today\'s sessions, fees to check and who is overdue.' } : { go: () => go('admin-home'), el: ['.setup-card', '.guide-btn'], title: '5. Your setup checklist', text: 'Each step ticks off as you finish it. Open this guide again any time with the ? button at the top.' }
+  ];
+  if (role === 'manager') return [
+    { title: hi, text: `You help run ${B.academy.name} day to day. 4 quick tips.` },
+    { el: navEl('manager', 'staffatt'), title: '1. Coach attendance', text: 'Mark which coaches came today. Salaries use these days.' },
+    { el: navEl('manager', 'attendance'), title: '2. Player attendance', text: 'Pick a batch and mark present or absent in a tap. Parents see it at once.' },
+    { el: navEl('manager', 'admissions'), title: '3. Admissions', text: 'New enquiries and trial players land here. Move them along until they join.' },
+    { el: navEl('manager', 'notices'), title: '4. Notices', text: 'Send a notice to all parents or one batch: holidays, ground changes, match days. Open this guide again with the ? button at the top.' + more }
+  ];
+  if (role === 'coach') return [
+    { title: hi, text: `This is your coaching app for ${B.academy.name}. 4 quick tips for the ${vn}.` },
+    { el: navEl('coach', 'mark'), title: '1. Take attendance', text: 'Open your batch and tap each player present or absent. Works without internet and sends when you are back online.' },
+    { el: navEl('coach', 'training'), title: '2. Training plan', text: `See today's drills for ${sp.name || 'your sport'} and plan the week.` },
+    { el: navEl('coach', 'matches'), title: '3. Matches', text: 'Add matches and tournaments with results. Parents see them in their app.' },
+    { el: navEl('coach', 'progress'), title: '4. Player progress', text: 'Rate skills every few weeks so parents see how their child is improving. Open this guide again with the ? button at the top.' + more }
+  ];
+  return [
+    { title: hi, text: `${B.academy.name} uses this app to keep you updated about your child. 4 quick tips.` },
+    { el: navEl('parent', 'attendance'), title: '1. Attendance', text: 'See every day your child trained or missed, marked by the coach on the ground.' },
+    { el: navEl('parent', 'fees'), title: '2. Pay fees', text: 'Pay the monthly fee to the academy by UPI, then paste the 12-digit transaction ID so they can approve it. Your receipt shows here.' },
+    { el: navEl('parent', 'matches'), title: '3. Matches and progress', text: 'Match days, results and the coach\'s notes on your child\'s skills.' },
+    { el: navEl('parent', 'notices'), title: '4. Notices', text: 'Holidays, ground changes and match days from the academy. Open this guide again with the ? button at the top.' + more }
+  ];
+}
+function startGuide() {
+  if (!window.VTour || !B) return;
+  U.menu = false; if (U.modal) { U.modal = null; rerender(); }
+  const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#0B5EAA';
+  VTour.start(guideSteps(B.me.role), { key: gKey(), accent: brand });
+}
+function maybeGuide() {
+  if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || route().view !== 'app') return;
+  if (B.me.role === 'admin' && LIVE && setupDone()) { VTour.mark(gKey()); return; } // set-up academies are not interrupted
+  startGuide();
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function countUp() {
@@ -910,7 +959,7 @@ function modal() {
   if (m.t === 'reject') { title = 'Reject payment'; h = `${F('rj-w', 'Tell the parent why', 'We could not find this ID in our bank. Please check it and send again.')}`; foot = btns('Cancel', 'Reject', 'saveReject', 'x'); }
   if (m.t === 'wa') { title = 'Send on WhatsApp'; h = `<p class="muted" style="font-size:14px">The reminder is in their app${B.academy.settings.chan.email ? ' and email' : ''}. Tap each parent to send it on WhatsApp too.</p><div class="list" style="margin:0 -20px">${m.list.map(x => `<div class="row"><div class="grow"><b style="font-size:14px">${esc(x.name)}</b><small class="faint" style="display:block;font-size:12.5px">${esc(x.phone || 'No phone saved')}</small></div><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${waHref(x.phone, x.text)}">${ic('chat')}Send</a></div>`).join('')}</div>`; foot = `<button class="btn btn-primary" type="button" data-act="close">Done</button>`; }
   if (m.t === 'buy') { title = 'Razorpay checkout (preview)'; const amt = CFG.plans[m.plan]; h = `<div class="banner">${ic('shield')}<span class="grow">This is the preview, so no money moves. On the live site this opens Razorpay for UPI, cards and net banking.</span></div><dl class="kv"><dt>Plan</dt><dd>${m.plan === 'yearly' ? 'Yearly' : 'Monthly'}</dd><dt>Academy</dt><dd>${esc(B.academy.name)}</dd><dt>Amount</dt><dd><b>${inr(amt)}</b> · no GST</dd></dl>`; foot = btns('Cancel', 'Pay ' + inr(amt) + ' (test)', 'buyTest', 'shield'); }
-  if (m.t === 'more') { const r = route(); const R = ROLES[r.role]; title = 'Menu'; h = `<nav class="nav" style="display:grid;gap:2px">${R.tabs.map(([id, l, i]) => `<a href="#${r.role}-${id}" ${id === r.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}</nav>`; }
+  if (m.t === 'more') { const r = route(); const R = ROLES[r.role]; title = 'Menu'; h = `<nav class="nav" style="display:grid;gap:2px">${R.tabs.map(([id, l, i]) => `<a href="#${r.role}-${id}" ${id === r.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}<a href="javascript:void 0" data-act="guide">${ic('spark')}<span>Quick guide</span></a></nav>`; }
   if (m.t === 'bell') { title = 'Notifications'; h = `<div class="list" style="margin:-16px -20px">${B.feed.length ? B.feed.map(feedRow).join('') : '<div class="empty">Nothing yet.</div>'}</div>`; }
   if (m.t === 'account') { title = 'My account'; h = `<div class="who">${av(B.me.name, 'lg')}<div><b style="font-size:18px">${esc(B.me.name)}</b><small>${esc(B.me.email)} · ${ROLES[B.me.role].label} at ${esc(B.academy.name)}</small></div></div>
     ${role === 'parent' ? F('ac-ph', 'Your phone (for the academy)', (kids()[0] || {}).parentPhone, { type: 'tel' }) : ''}
@@ -945,6 +994,7 @@ document.addEventListener('click', async e => {
     menu: () => { U.menu = !U.menu; rerender(); },
     close: closeModal, scrim: closeModal,
     more: () => { e.preventDefault(); openModal({ t: 'more' }); },
+    guide: () => { e.preventDefault(); startGuide(); },
     bell: () => { U.seenBefore = B.feedSeenAt; openModal({ t: 'bell' }); act('feed.seen', {}, { quiet: true, keep: true }); },
     goto: () => { U.modal = null; go(d.h); },
     account: () => openModal({ t: 'account' }),

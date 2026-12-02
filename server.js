@@ -180,7 +180,7 @@ function page(mode) {
   h = h.replace(/{{TRIAL}}/g, p.trial).replace(/{{MONTHLY_F}}/g, p.monthly.toLocaleString('en-IN')).replace(/{{YEARLY_F}}/g, p.yearly.toLocaleString('en-IN')).replace(/{{MONTHLY}}/g, p.monthly).replace(/{{YEARLY}}/g, p.yearly).replace(/{{URL}}/g, BASE);
   const V = db.hq.settings.seo.verify; const metas = (mode === 'live' && V.google ? `<meta name="google-site-verification" content="${String(V.google).replace(/[^\w-]/g, '')}">` : '') + (mode === 'live' && V.bing ? `<meta name="msvalidate.01" content="${String(V.bing).replace(/[^\w-]/g, '')}">` : '');
   h = h.replace('<!--CFG-->', `${metas}<script>window.VF_CFG=${JSON.stringify(c).replace(/</g, '\\u003c')}</script><script src="/va.js?v=${VERSION}" defer></script>`);
-  h = h.replace(/(href|src)="(style\.css|app\.css|core\.js|icons\.js|landing\.js|app\.js)"/g, `$1="/$2?v=${VERSION}"`);
+  h = h.replace(/(href|src)="(style\.css|app\.css|core\.js|icons\.js|landing\.js|tour\.js|app\.js)"/g, `$1="/$2?v=${VERSION}"`);
   h = h.replace('<!--LD-->', mode === 'live' ? L.ld(c, BASE) : '');
   if (mode === 'live') h = h.replace('<!--LANDING-->', L.render(c, globalThis.IC));
   else h = h.replace('<meta name="description"', '<meta name="robots" content="noindex"><meta name="description"');

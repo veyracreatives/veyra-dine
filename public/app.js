@@ -550,8 +550,8 @@ function apBlock(pm) {
 }
 function setupView() {
   const y = U.planSel === 'yearly', P = B.plan, pr = CFG.plans;
-  const save = pr.monthly * 12 - pr.yearly;
   const pm = C.planPrice(ACX(), 'monthly', pr), py = C.planPrice(ACX(), 'yearly', pr), cur = y ? py : pm;
+  const save = pm.total * 12 - py.total; // with extra sports too, so the saving matches the two prices shown
   const sub = p => p.extra ? `<span class="faint" style="font-size:12.5px">${inr(p.base)} plan + ${p.extra} extra sport${p.extra > 1 ? 's' : ''} × ${inr(p.fee)}</span>` : '';
   const added = P.sportsPaid && pm.sports > P.sportsPaid ? pm.sports - P.sportsPaid : 0;
   return `<div class="page-head"><div><h2>Settings & plan</h2><p>${esc(B.academy.name)}</p></div></div>
@@ -939,7 +939,7 @@ function guideSteps(role) {
     { el: navEl('manager', 'staffatt'), title: '1. Coach attendance', text: 'Mark which coaches came today. Salaries use these days.' },
     { el: navEl('manager', 'attendance'), title: '2. Player attendance', text: 'Pick a batch and mark present or absent in a tap. Parents see it at once.' },
     { el: navEl('manager', 'admissions'), title: '3. Admissions', text: 'New enquiries and trial players land here. Move them along until they join.' },
-    { el: navEl('manager', 'notices'), title: '4. Notices', text: 'Send a notice to all parents or one batch: holidays, ground changes, match days. Open this guide again with the ? button at the top.' + more }
+    { el: navEl('manager', 'notices'), title: '4. Notices and offers', text: 'Send a notice to all parents or one batch: holidays, ground changes, match days. Camps, kit sales and fee discounts go out from Offers the same way. Open this guide again with the ? button at the top.' + more }
   ];
   if (role === 'coach') return [
     { title: hi, text: `This is your coaching app for ${B.academy.name}. 4 quick tips and you are ready for your next session.` },
@@ -953,7 +953,7 @@ function guideSteps(role) {
     { el: navEl('parent', 'attendance'), title: '1. Attendance', text: 'See every day your child trained or missed, marked by the coach at training.' },
     { el: navEl('parent', 'fees'), title: '2. Pay fees', text: 'Pay the monthly fee to the academy by UPI, then paste the 12-digit transaction ID so they can approve it. Your receipt shows here.' },
     { el: navEl('parent', 'matches'), title: '3. Matches and progress', text: 'Match days, results and the coach\'s notes on your child\'s skills.' },
-    { el: navEl('parent', 'notices'), title: '4. Notices', text: 'Holidays, ground changes and match days from the academy. Open this guide again with the ? button at the top.' + more }
+    { el: navEl('parent', 'notices'), title: '4. Notices and offers', text: 'Holidays, ground changes and match days from the academy. Camps, kit sales and fee discounts show in Offers. Open this guide again with the ? button at the top.' + more }
   ];
 }
 function startGuide() {

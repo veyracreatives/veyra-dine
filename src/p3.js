@@ -62,8 +62,8 @@ function apBlock(pm) {
 }
 function setupView() {
   const y = U.planSel === 'yearly', P = B.plan, pr = CFG.plans;
-  const save = pr.monthly * 12 - pr.yearly;
   const pm = C.planPrice(ACX(), 'monthly', pr), py = C.planPrice(ACX(), 'yearly', pr), cur = y ? py : pm;
+  const save = pm.total * 12 - py.total; // with extra sports too, so the saving matches the two prices shown
   const sub = p => p.extra ? `<span class="faint" style="font-size:12.5px">${inr(p.base)} plan + ${p.extra} extra sport${p.extra > 1 ? 's' : ''} × ${inr(p.fee)}</span>` : '';
   const added = P.sportsPaid && pm.sports > P.sportsPaid ? pm.sports - P.sportsPaid : 0;
   return `<div class="page-head"><div><h2>Settings & plan</h2><p>${esc(B.academy.name)}</p></div></div>

@@ -572,7 +572,7 @@
 
   // ---------- sections: Menu, Game Zone, Rewards, Info (bottom bar) ----------
   function initials(n) { const w = String(n).replace(/\(.*?\)/g, '').trim().split(/[\s\-–]+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : (w[0] || '').slice(1, 2))).toUpperCase(); }
-  const hasRewards = () => !!(D.restaurant.loyalty || (D.offers && D.offers.length) || (D.restaurant.guestLogin && D.table));
+  const hasRewards = () => !!(D.restaurant.loyalty || (D.offers && D.offers.length) || (D.restaurant.guestLogin && (D.table || G)));
   function renderNav(active) {
     let n = document.getElementById('gnav');
     if (!active) { if (n) n.remove(); document.body.classList.remove('has-gnav'); return; }
@@ -878,7 +878,7 @@
         window.__vdKT = setInterval(recheck, 20000);
         window.addEventListener('online', recheck); window.addEventListener('offline', recheck);
       }
-      if (D.restaurant.guestLogin && D.table) { try { G = (await api(`/api/menu/${slug}/guest/me`)).guest; } catch {} if (G) adoptGuestName(); }
+      if (D.restaurant.guestLogin) { try { G = (await api(`/api/menu/${slug}/guest/me`)).guest; } catch {} if (G) adoptGuestName(); } // also without a table: offer notifications and emails open the menu with no table
       applyBrand(D.restaurant.brandColor);
       document.querySelector('meta[name=theme-color]').content = D.restaurant.brandColor;
       route();

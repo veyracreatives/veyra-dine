@@ -13,6 +13,8 @@ const initials = n => String(n || '?').replace(/[^A-Za-z ]/g, '').split(' ').fil
 const TINT = { blue: 'var(--blue)', green: 'var(--green)', red: 'var(--red)', lime: 'var(--brand)', slate: 'var(--slate)' };
 const tintBg = t => ({ blue: '#3B57A8', green: '#1F7A55', red: '#A8493A', lime: '#B07A16', slate: '#5A6070' }[t] || '#5A6070');
 const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+/* discount code from a share link (?code=DECASPORT20): kept so it is filled in at sign-up */
+const linkCode = () => { let c = ''; try { c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24); if (c) localStorage.setItem('vf_code', c); else c = localStorage.getItem('vf_code') || ''; } catch (_) {} return c; };
 const chk = id => { const el = document.getElementById(id); return !!(el && el.checked); };
 
 let B = null;           // what the server (or demo) says this person can see
@@ -109,6 +111,7 @@ const DemoAPI = (() => {
     google() { return no('Google sign-in works on the live site. In this preview, use the demo logins below.'); },
     forgot() { return ok({ msg: 'On the live site we email a reset link. In this preview, use the demo logins.' }); },
     resetPw() { return no('Reset links work on the live site'); },
+    planCode() { return no('Discount codes work on the live site. In this preview, the price stays as shown.'); },
     changePw(oldPw, newPw) { load(); const u = db.users[db.ses.uid]; if (u.pw !== oldPw) return no('Your current password is wrong'); if (String(newPw).length < 8) return no('Use at least 8 characters'); u.pw = newPw; save(); return ok({ msg: 'Password changed' }); },
     activateKey(code) { load(); code = String(code).toUpperCase().trim(); const k = db.hq.keys.find(x => x.code === code); if (!k) return no('This key is not valid. Keys look like VFB-XXXX-XXXX-XXXX'); if (k.used) return no('This key was already used'); if (k.stopped) return no('This key was stopped by Veyra'); const a = ac(); C.applyPlan(a, k.plan, Date.now()); k.used = { aid: a.id, name: a.name, at: Date.now() }; db.hq.activity.unshift({ at: Date.now(), text: `${a.name} activated key ${code}` }); save(); return ok({ msg: 'Key activated. Your plan is on.' }); },
     buyPlan(type) { load(); const a = ac(); const amt = C.planPrice(a, type, db.hq.plans).total; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
@@ -140,7 +143,8 @@ const LiveAPI = (() => {
     resetPw: (token, pw) => req('/api/reset', { token, pw }),
     changePw: (oldPw, newPw) => req('/api/password', { oldPw, newPw }),
     activateKey: code => req('/api/plan/key', { code }),
-    buyPlan: type => buyWithRazorpay(type),
+    buyPlan: (type, code) => buyWithRazorpay(type, code),
+    planCode: code => req('/api/plan/code', { code }),
     autopayStart: () => autopayWithRazorpay(),
     autopayOff: () => req('/api/plan/autopay/off', {}),
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
@@ -162,8 +166,8 @@ const LiveAPI = (() => {
       rz.open();
     });
   }
-  async function buyWithRazorpay(type) {
-    const o = await req('/api/plan/order', { plan: type });
+  async function buyWithRazorpay(type, code) {
+    const o = await req('/api/plan/order', { plan: type, code: code || '' });
     await loadScript('https://checkout.razorpay.com/v1/checkout.js');
     return new Promise((res, rej) => {
       const rz = new window.Razorpay({ key: o.keyId, order_id: o.orderId, amount: o.amount, currency: 'INR', name: 'Veyra Academy', description: o.description, prefill: { name: o.name, email: o.email }, theme: { color: '#0B5EAA' },

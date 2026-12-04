@@ -62,6 +62,7 @@ let db = { config: {}, restaurants: [], categories: [], items: [], tables: [], o
 if (fs.existsSync(DB_FILE)) db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8')));
 if (db.siteContent && db.siteContent.prices) for (const k of PRICE_KEYS) if (Number(db.siteContent.prices[k]) > 0) PLANS[k] = Number(db.siteContent.prices[k]);
 if (!db.coupons) db.coupons = [];
+if (!db.planCodes) db.planCodes = []; // discount codes for buying Veyra plans, made in Veyra HQ (not the restaurants' own coupons for diners)
 if (!db.guests) db.guests = [];
 if (!db.config.secret) db.config.secret = crypto.randomBytes(32).toString('hex');
 let saveTimer = null;
@@ -445,6 +446,49 @@ function payCheck(r, plan) {
   if (a.plan === 'lifetime') return 'You already have a lifetime license';
   return null;
 }
+// ---------- discount codes for buying plans (made in Veyra HQ, e.g. DECASPORT20) ----------
+// A code takes % or ₹ off a one-time plan payment (Razorpay, or HQ "Mark as paid"). Monthly auto-debit always charges the full price.
+// Sign-ups that typed a code (or came from a ?code= link) are counted, and the code is filled in for them when they buy.
+const cleanCode = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 30);
+const codeSales = c => (db.payments || []).filter(x => x.status === 'paid' && x.code === c.code && x.mode !== 'test');
+function planCodeCheck(raw, plan) {
+  const code = cleanCode(raw); if (!code) return { error: 'Type a discount code' };
+  const c = db.planCodes.find(x => x.code === code);
+  if (!c || !c.active) return { error: 'This discount code is not valid' };
+  if (c.from && c.from > istDay()) return { error: 'This discount code starts on ' + fmtDate(c.from) };
+  if (c.until && c.until < istDay()) return { error: 'This discount code has expired' };
+  if (c.maxUses && codeSales(c).length >= c.maxUses) return { error: 'This discount code has been fully used' };
+  if (plan && c.plans && c.plans.length && !c.plans.includes(plan)) return { error: `This code does not work on the ${PLAN_NAMES[plan] || plan}` };
+  return { c };
+}
+const codeOff = (c, price) => { price = Number(price) || 0; const off = c.kind === 'flat' ? Number(c.value) : Math.round(price * Number(c.value) / 100); return Math.max(0, Math.min(off, price - 1)); }; // never below ₹1 (Razorpay minimum)
+const codeLabel = c => (c.kind === 'flat' ? inrTxt(c.value) + ' off' : c.value + '% off') + (c.plans && c.plans.length ? ' the ' + c.plans.map(p => PLAN_NAMES[p] || p).join(', ').replace(/ plan(?=,)/g, '') : ' any plan');
+function codeQuote(c, r) { // prices with this code for every plan it works on
+  const prices = {};
+  for (const p of PAY_PLANS) if (Number(PLANS[p]) > 0 && (!c.plans || !c.plans.length || c.plans.includes(p)) && (!r || !payCheck(r, p))) prices[p] = { was: Number(PLANS[p]), now: Number(PLANS[p]) - codeOff(c, PLANS[p]) };
+  return { code: c.code, label: codeLabel(c), prices, until: c.until || null };
+}
+function planCodeView(c) {
+  const sales = codeSales(c), signups = db.restaurants.filter(r => r.refCode === c.code);
+  return { ...c, label: codeLabel(c), uses: sales.length, revenue: money(sales.reduce((a, x) => a + (Number(x.amount) || 0), 0)), discount: money(sales.reduce((a, x) => a + (Number(x.discount) || 0), 0)),
+    signups: signups.length, buyers: new Set(sales.map(x => x.rid)).size, paidSignups: signups.filter(r => sales.some(x => x.rid === r.id)).length,
+    recent: sales.slice(-20).reverse().map(x => ({ restaurant: x.name, plan: x.plan, amount: x.amount, discount: x.discount || 0, at: x.paidAt, receipt: x.receipt })),
+    people: signups.slice(-50).reverse().map(r => ({ id: r.id, name: r.name, at: r.createdAt, plan: access(r).plan })) };
+}
+function codeSave(b) {
+  const code = cleanCode(b.code), kind = b.kind === 'flat' ? 'flat' : 'percent', value = Math.round(Number(b.value) || 0);
+  if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new Error('Code: 3 to 24 letters or numbers, like DECASPORT20');
+  if (kind === 'percent' ? !(value >= 1 && value <= 95) : !(value >= 1)) throw new Error(kind === 'percent' ? 'Percent off must be 1 to 95' : 'Amount off must be more than ₹0');
+  const plans = (Array.isArray(b.plans) ? b.plans : []).filter(p => PAY_PLANS.includes(p));
+  const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  let c = b.id ? db.planCodes.find(x => x.id === b.id) : null;
+  if (b.id && !c) throw new Error('Code not found');
+  if (db.planCodes.some(x => x.code === code && x !== c)) throw new Error('There is already a code ' + code);
+  if (c && c.code !== code && codeSales(c).length) throw new Error('This code was already used, so its name cannot change. Make a new code instead.');
+  if (!c) { c = { id: id(10), createdAt: now() }; db.planCodes.push(c); }
+  Object.assign(c, { code, kind, value, plans, from: day(b.from), until: day(b.until), maxUses: Math.max(0, Math.round(Number(b.maxUses) || 0)), note: str(b.note, 120), active: b.active !== false, updatedAt: now() });
+  save(); return c;
+}
 // Turn a paid Razorpay order into a plan. Safe to call twice (checkout + webhook): it only applies once.
 function applyPayment(pay, info = {}) {
   if (pay.status === 'paid') return false;
@@ -473,7 +517,7 @@ function applyPayment(pay, info = {}) {
 const fmtDate = iso => iso ? new Date(String(iso).length === 10 ? iso + 'T00:00:00Z' : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '';
 const inrTxt = n => '₹' + Number(n).toLocaleString('en-IN');
 function payLines(pay) {
-  return [['Receipt', pay.receipt], ['Date', fmtDate(pay.paidAt)], ['Plan', PLAN_NAMES[pay.plan] + (pay.auto ? ' (auto-debit)' : '')], ['Amount paid', inrTxt(pay.amount)],
+  return [['Receipt', pay.receipt], ['Date', fmtDate(pay.paidAt)], ['Plan', PLAN_NAMES[pay.plan] + (pay.auto ? ' (auto-debit)' : '')], pay.discount ? ['Price', inrTxt(pay.listPrice || pay.amount + pay.discount)] : null, pay.discount ? ['Discount code ' + pay.code, '- ' + inrTxt(pay.discount)] : null, ['Amount paid', inrTxt(pay.amount)],
     pay.plan === 'lifetime' ? ['Valid', 'Lifetime'] : pay.until && pay.plan !== 'updates' ? ['Active until', fmtDate(pay.until)] : null,
     pay.updatesUntil && (pay.plan === 'lifetime' || pay.plan === 'updates') ? ['Updates until', fmtDate(pay.updatesUntil)] : null,
     pay.mode === 'manual' ? (pay.paymentId ? ['Reference', pay.paymentId] : null) : ['Razorpay payment ID', pay.paymentId || '-'], pay.method ? ['Paid by', pay.method === 'netbanking' ? 'Netbanking' : pay.method.length <= 4 ? pay.method.toUpperCase() : pay.method[0].toUpperCase() + pay.method.slice(1)] : null].filter(Boolean);
@@ -501,18 +545,20 @@ async function payEmail(r, pay) {
   await mailer.send(cfg, { to: r.email, subject: `Payment received: Veyra Dine In ${PLAN_NAMES[pay.plan]} (${pay.receipt})`, text, html });
   pay.emailed = now(); save();
 }
-async function payOrder(r, plan, req) {
+async function payOrder(r, plan, req, dcode) {
   const cfg = rzpCfg(); if (!cfg) { const e = new Error('Online payment is not set up yet'); e.status = 400; throw e; }
   const why = payCheck(r, plan); if (why) { const e = new Error(why); e.status = 400; throw e; }
-  const amount = Number(PLANS[plan]); if (!(amount > 0)) { const e = new Error('This plan has no price yet'); e.status = 400; throw e; }
+  const listPrice = Number(PLANS[plan]); if (!(listPrice > 0)) { const e = new Error('This plan has no price yet'); e.status = 400; throw e; }
+  let c = null; if (cleanCode(dcode)) { const v = planCodeCheck(dcode, plan); if (v.error) { const e = new Error(v.error); e.status = 400; throw e; } c = v.c; }
+  const discount = c ? codeOff(c, listPrice) : 0, amount = listPrice - discount;
   db.payments = db.payments || [];
   const pid = id(12);
-  const o = await rzp.call(cfg, 'POST', '/v1/orders', { amount: Math.round(amount * 100), currency: 'INR', receipt: pid, notes: { restaurant: r.name.slice(0, 200), restaurant_id: r.id, slug: r.slug, plan } });
-  db.payments.push({ id: pid, rid: r.id, name: r.name, plan, amount, orderId: o.id, status: 'created', mode: cfg.mode, createdAt: now(), ip: clientIp(req) });
+  const o = await rzp.call(cfg, 'POST', '/v1/orders', { amount: Math.round(amount * 100), currency: 'INR', receipt: pid, notes: Object.assign({ restaurant: r.name.slice(0, 200), restaurant_id: r.id, slug: r.slug, plan }, c ? { code: c.code, list_price: String(listPrice) } : {}) });
+  db.payments.push(Object.assign({ id: pid, rid: r.id, name: r.name, plan, amount, orderId: o.id, status: 'created', mode: cfg.mode, createdAt: now(), ip: clientIp(req) }, c ? { code: c.code, listPrice, discount } : {}));
   if (db.payments.length > 5000) db.payments = db.payments.filter(x => x.status === 'paid').concat(db.payments.filter(x => x.status !== 'paid').slice(-500));
   save();
   return { keyId: cfg.keyId, orderId: o.id, amount: o.amount, currency: 'INR', mode: cfg.mode, plan, planName: PLAN_NAMES[plan], payId: pid,
-    name: 'Veyra Dine In', description: `${PLAN_NAMES[plan]} for ${r.name}`, prefill: { name: r.ownerName || '', email: r.email || '', contact: (r.ownerPhone || '').replace(/[^\d+]/g, '') } };
+    name: 'Veyra Dine In', description: `${PLAN_NAMES[plan]} for ${r.name}${c ? ` (code ${c.code})` : ''}`, listPrice, discount, dcode: c ? c.code : '', prefill: { name: r.ownerName || '', email: r.email || '', contact: (r.ownerPhone || '').replace(/[^\d+]/g, '') } };
 }
 function payVerify(r, b) {
   const cfg = rzpCfg(); if (!cfg) { const e = new Error('Online payment is not set up'); e.status = 400; throw e; }
@@ -522,15 +568,15 @@ function payVerify(r, b) {
   applyPayment(pay, { paymentId: str(b.razorpay_payment_id, 60), via: 'checkout' });
   return pay;
 }
-const payView = x => ({ id: x.id, plan: x.plan, planName: PLAN_NAMES[x.plan] + (x.auto ? ' (auto-debit)' : ''), auto: !!x.auto, amount: x.amount, status: x.status, receipt: x.receipt || '', paidAt: x.paidAt || null, createdAt: x.createdAt, paymentId: x.paymentId || '', orderId: x.orderId, method: x.method || '', mode: x.mode, until: x.until || null, updatesUntil: x.updatesUntil || null, emailed: !!x.emailed });
+const payView = x => ({ id: x.id, plan: x.plan, planName: PLAN_NAMES[x.plan] + (x.auto ? ' (auto-debit)' : ''), auto: !!x.auto, amount: x.amount, status: x.status, receipt: x.receipt || '', paidAt: x.paidAt || null, createdAt: x.createdAt, paymentId: x.paymentId || '', orderId: x.orderId, method: x.method || '', mode: x.mode, until: x.until || null, updatesUntil: x.updatesUntil || null, emailed: !!x.emailed, code: x.code || '', discount: x.discount || 0, listPrice: x.listPrice || x.amount });
 // Pay link for the Windows app: payment opens in the normal browser (no login there), signed and valid for 2 hours.
-const payToken = (r, plan) => sign(['pay', r.id, plan, Date.now() + 2 * 3600000].join('|'));
+const payToken = (r, plan, dcode) => sign(['pay', r.id, plan, Date.now() + 2 * 3600000, cleanCode(dcode).replace(/\|/g, '')].join('|'));
 function payTokenOf(t) {
   const v = unsign(String(t || '')); if (!v) return null;
-  const [k, rid, plan, exp] = v.split('|');
+  const [k, rid, plan, exp, dcode] = v.split('|');
   if (k !== 'pay' || Date.now() > Number(exp)) return null;
   const r = db.restaurants.find(x => x.id === rid);
-  return r ? { r, plan } : null;
+  return r ? { r, plan, dcode: dcode || '' } : null;
 }
 function receiptHtml(r, pay) {
   const rows = payLines(pay).map(([a, b]) => `<tr><td>${escH(a)}</td><td>${escH(b)}</td></tr>`).join('');
@@ -821,7 +867,7 @@ function updatesUntilOf(pl) {
   const d = new Date((pl.iat || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10);
 }
 const BILL_DEFAULT = { width: '80', gstin: '', fssai: '', footer: 'Thank you! Please visit again.', autoKot: false, showUpi: true };
-function adminRestaurant(r) { return { ...publicRestaurant(r), listed: r.listed === true, platforms: platformsOf(r), hasWaiterPin: !!r.waiterPin, upiId: r.upiId || '', upiName: r.upiName || '', email: r.email || '', ownerName: r.ownerName || '', access: access(r), license: r.licenseKey ? { code: r.licenseCode || null, key: r.licenseKey, to: r.licensedTo || '', at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.licenseKey && verifyKey(r.licenseKey).ok ? updatesUntilOf(verifyKey(r.licenseKey).payload) : null) } : r.paidVia === 'razorpay' && r.plan !== 'trial' ? { code: null, key: '', online: true, to: r.name, at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.plan === 'lifetime' ? null : r.paidUntil ? r.paidUntil.slice(0, 10) : null) } : null, bill: Object.assign({}, BILL_DEFAULT, r.bill || {}), service: Object.assign({ autoAccept: false, payFirst: false }, r.service || {}), loyaltyCfg: Object.assign({}, LOYALTY_DEFAULT, r.loyalty || {}), wifiCfg: Object.assign({ on: false, ssid: '', pass: '' }, r.wifi || {}), gamesCfg: Object.assign({}, GAMES_DEFAULT, r.games || {}), displayCfg: displayCfg(r), kitchenCfg: kitchenCfg(r), geoCfg: geoCfg(r), autopay: apView(r) }; }
+function adminRestaurant(r) { return { ...publicRestaurant(r), listed: r.listed === true, platforms: platformsOf(r), hasWaiterPin: !!r.waiterPin, upiId: r.upiId || '', upiName: r.upiName || '', email: r.email || '', ownerName: r.ownerName || '', access: access(r), license: r.licenseKey ? { code: r.licenseCode || null, key: r.licenseKey, to: r.licensedTo || '', at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.licenseKey && verifyKey(r.licenseKey).ok ? updatesUntilOf(verifyKey(r.licenseKey).payload) : null) } : r.paidVia === 'razorpay' && r.plan !== 'trial' ? { code: null, key: '', online: true, to: r.name, at: r.activatedAt || null, updatesUntil: r.updatesUntil || (r.plan === 'lifetime' ? null : r.paidUntil ? r.paidUntil.slice(0, 10) : null) } : null, bill: Object.assign({}, BILL_DEFAULT, r.bill || {}), service: Object.assign({ autoAccept: false, payFirst: false }, r.service || {}), loyaltyCfg: Object.assign({}, LOYALTY_DEFAULT, r.loyalty || {}), wifiCfg: Object.assign({ on: false, ssid: '', pass: '' }, r.wifi || {}), gamesCfg: Object.assign({}, GAMES_DEFAULT, r.games || {}), displayCfg: displayCfg(r), kitchenCfg: kitchenCfg(r), geoCfg: geoCfg(r), autopay: apView(r), refCode: r.refCode && (() => { const v = planCodeCheck(r.refCode); return v.c ? v.c.code : ''; })() || '' }; }
 function newRestaurant({ name, slug, password, email, ownerName, phone, plan = 'trial' }) {
   let s = slugify(slug || name), n = 2;
   while (db.restaurants.some(r => r.slug === s)) s = slugify(slug || name) + '-' + n++;
@@ -1514,15 +1560,15 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   }
   if (m === 'POST' && (p === '/api/pay/info' || p === '/api/pay/order' || p === '/api/pay/verify')) { // pay page opened from the Windows app (signed link, no login)
     const t = payTokenOf(body.t); if (!t) return fail(res, 401, 'This payment link has expired. Go back to the app and tap Buy again.');
-    const { r, plan } = t;
+    const { r, plan, dcode } = t;
     if (plan === 'autopay') try { // monthly auto-debit, set up in the browser
       if (p === '/api/pay/info') { const a = access(r), until = a.active && a.until && Date.parse(a.until) > Date.now() + DAY ? a.until : null; return send(res, 200, { autopay: true, restaurant: r.name, plan, planName: 'Monthly plan with auto-debit', amount: PLANS.monthly, firstDebit: until, on: !!rzpCfg(), why: apCheck(r), access: a }); }
       if (p === '/api/pay/order') return send(res, 200, await apStart(r));
       const ap = await apVerify(r, body); return send(res, 200, { ok: true, autopay: apView(r), access: access(r), ap: !!ap });
     } catch (e) { return fail(res, e.status || 400, e.message); }
     try {
-      if (p === '/api/pay/info') { const a = access(r); return send(res, 200, { restaurant: r.name, plan, planName: PLAN_NAMES[plan], amount: PLANS[plan], on: !!rzpCfg(), why: payCheck(r, plan), access: a }); }
-      if (p === '/api/pay/order') return send(res, 200, await payOrder(r, plan, req));
+      if (p === '/api/pay/info') { const a = access(r), v = dcode ? planCodeCheck(dcode, plan) : null, off = v && v.c ? codeOff(v.c, PLANS[plan]) : 0; return send(res, 200, { restaurant: r.name, plan, planName: PLAN_NAMES[plan], amount: Number(PLANS[plan]) - off, listPrice: Number(PLANS[plan]), discount: off, dcode: off ? v.c.code : '', codeError: v && v.error ? v.error : '', on: !!rzpCfg(), why: payCheck(r, plan), access: a }); }
+      if (p === '/api/pay/order') { const v = dcode ? planCodeCheck(dcode, plan) : null; return send(res, 200, await payOrder(r, plan, req, v && v.c ? dcode : '')); }
       const pay = payVerify(r, body);
       return send(res, 200, { ok: true, payment: payView(pay), receiptUrl: '/receipt/' + pay.id + '?t=' + encodeURIComponent(sign('rcpt|' + pay.id)), access: access(r) });
     } catch (e) { return fail(res, e.status || 400, e.message); }
@@ -1866,15 +1912,21 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   }
 
   // ===== restaurant admin =====
+  if (m === 'POST' && p === '/api/plan-code') { // website: check a discount code from a ?code= link or the sign-up form
+    const ip = 'pc|' + clientIp(req); if (tooMany(ip)) return fail(res, 429, 'Too many tries. Please wait 10 minutes.');
+    const v = planCodeCheck(body.code); if (v.error) { failCount(ip); return fail(res, 400, v.error); }
+    return send(res, 200, codeQuote(v.c));
+  }
   if (m === 'POST' && p === '/api/signup') {
     if (!str(body.name)) return fail(res, 400, 'Please enter your restaurant name');
+    let refCode = ''; if (cleanCode(body.code)) { const v = planCodeCheck(body.code); if (v.error) return fail(res, 400, v.error + '. Check it, or clear the code box to sign up without one.'); refCode = v.c.code; }
     const email = str(body.email, 120).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, 'Please enter a valid email');
     if (db.restaurants.some(x => x.email === email)) return fail(res, 409, 'An account with this email already exists. Please log in.');
     if (str(body.password).length < 6) return fail(res, 400, 'Password needs at least 6 characters');
     if (!/^[0-9+\s-]{8,16}$/.test(str(body.phone))) return fail(res, 400, 'Please enter a valid mobile number');
     const r = newRestaurant({ name: body.name, password: body.password, email, ownerName: body.ownerName, phone: body.phone, plan: 'trial' });
-    r.phone = str(body.phone, 30);
+    r.phone = str(body.phone, 30); if (refCode) r.refCode = refCode;
     for (const name of ['Starters', 'Main Course', 'Desserts', 'Drinks']) db.categories.push({ id: id(), restaurantId: r.id, name, sort: db.categories.length });
     save();
     r.vid = vidOf(body.vid); r.lastLoginAt = now(); r.logins = 1; VA.server(r.vid, 'signup', { n: r.name, x: email, id: r.id });
@@ -1924,8 +1976,9 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (!r) {
       if (!str(body.name)) return send(res, 200, { needSignup: true, email: gu.email, ownerName: gu.name });
       if (!/^[0-9+\s-]{8,16}$/.test(str(body.phone))) return fail(res, 400, 'Please enter a valid mobile number');
+      let refCode = ''; if (cleanCode(body.code)) { const v = planCodeCheck(body.code); if (v.error) return fail(res, 400, v.error + '. Check it, or clear the code box to sign up without one.'); refCode = v.c.code; }
       r = newRestaurant({ name: body.name, password: crypto.randomBytes(12).toString('hex'), email: gu.email, ownerName: gu.name, phone: body.phone, plan: 'trial' });
-      r.phone = str(body.phone, 30); r.google = true; r.vid = vidOf(body.vid); VA.server(r.vid, 'signup', { n: r.name, x: gu.email, id: r.id });
+      r.phone = str(body.phone, 30); r.google = true; r.vid = vidOf(body.vid); if (refCode) r.refCode = refCode; VA.server(r.vid, 'signup', { n: r.name, x: gu.email, id: r.id });
       for (const name of ['Starters', 'Main Course', 'Desserts', 'Drinks']) db.categories.push({ id: id(), restaurantId: r.id, name, sort: db.categories.length });
       save();
       setCookie(res, 'vd_admin', sign(r.id + '|' + (r.sessionVer || 0)));
@@ -1995,7 +2048,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     catch (e) { if (e.status === 404) failCount(tk); return fail(res, e.status || 400, e.message); }
   }
   // ---- Veyra HQ only: every request is signed with Veyra's private license key ----
-  if (m === 'POST' && (p.startsWith('/api/licenses/') || p.startsWith('/api/hq/')) && ['/api/licenses/status', '/api/licenses/reset', '/api/licenses/revoke', '/api/licenses/unrevoke', '/api/hq/overview', '/api/hq/restaurant', '/api/hq/payment', '/api/hq/lead', '/api/hq/site', '/api/hq/site/save', '/api/hq/site/preview', '/api/hq/site/media', '/api/hq/analytics', '/api/hq/users', '/api/hq/seo', '/api/hq/seo-run', '/api/hq/license-email', '/api/hq/autopay'].includes(p)) {
+  if (m === 'POST' && (p.startsWith('/api/licenses/') || p.startsWith('/api/hq/')) && ['/api/licenses/status', '/api/licenses/reset', '/api/licenses/revoke', '/api/licenses/unrevoke', '/api/hq/overview', '/api/hq/restaurant', '/api/hq/payment', '/api/hq/lead', '/api/hq/site', '/api/hq/site/save', '/api/hq/site/preview', '/api/hq/site/media', '/api/hq/analytics', '/api/hq/users', '/api/hq/seo', '/api/hq/seo-run', '/api/hq/license-email', '/api/hq/autopay', '/api/hq/codes', '/api/hq/codes/save', '/api/hq/codes/delete'].includes(p)) {
     const ts = Number(body.ts), raw = String(body.code || '');
     const { code: _c, ts: _t, sig: _s, ...rest } = body;
     const bh = crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex');
@@ -2051,13 +2104,22 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       try { await mailer.send(cfg, keyMail(code, to, body)); } catch (e) { return fail(res, 502, 'Email failed: ' + e.message); }
       L.emailed = { to, at: now() }; save(); return send(res, 200, { ok: true, to });
     }
+    if (p === '/api/hq/codes') return send(res, 200, { codes: db.planCodes.map(planCodeView).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))), prices: PLANS, plans: PAY_PLANS.map(k => ({ k, name: PLAN_NAMES[k] })), site: SITE_URL });
+    if (p === '/api/hq/codes/save') { try { const c = codeSave(body.item || {}); return send(res, 200, { ok: true, code: planCodeView(c), codes: db.planCodes.map(planCodeView) }); } catch (e) { return fail(res, 400, e.message); } }
+    if (p === '/api/hq/codes/delete') {
+      const c = db.planCodes.find(x => x.id === str(body.id, 20)); if (!c) return fail(res, 404, 'Code not found');
+      if (codeSales(c).length || db.restaurants.some(r => r.refCode === c.code)) return fail(res, 400, 'This code already brought sign-ups or sales, so it is kept for your records. Turn it off instead.');
+      db.planCodes = db.planCodes.filter(x => x !== c); save(); return send(res, 200, { ok: true, codes: db.planCodes.map(planCodeView) });
+    }
     if (p === '/api/hq/payment') { // Veyra HQ "Mark as paid": UPI, cash or bank transfer taken by hand (code = restaurant id)
       const r = db.restaurants.find(x => x.id === raw); if (!r) return fail(res, 404, 'Restaurant not found');
       const plan = str(body.plan, 20), why = payCheck(Object.assign({}, r, { suspended: false }), plan); if (why) return fail(res, 400, why);
-      const amount = body.amount === '' || body.amount == null ? Number(PLANS[plan]) : money(body.amount);
+      let dc = null; if (cleanCode(body.dcode)) { const v = planCodeCheck(body.dcode, plan); if (v.error) return fail(res, 400, v.error); dc = v.c; }
+      const off = dc ? codeOff(dc, PLANS[plan]) : 0;
+      const amount = body.amount === '' || body.amount == null ? Number(PLANS[plan]) - off : money(body.amount);
       const method = ['upi', 'cash', 'bank transfer', 'cheque', 'other'].includes(str(body.method, 20).toLowerCase()) ? str(body.method, 20).toLowerCase() : 'upi';
       db.payments = db.payments || [];
-      const pay = { id: id(12), rid: r.id, name: r.name, plan, amount, orderId: '', status: 'created', mode: 'manual', createdAt: now(), note: str(body.note, 200), by: 'hq' };
+      const pay = Object.assign({ id: id(12), rid: r.id, name: r.name, plan, amount, orderId: '', status: 'created', mode: 'manual', createdAt: now(), note: str(body.note, 200), by: 'hq' }, dc ? { code: dc.code, listPrice: Number(PLANS[plan]), discount: Math.max(0, Number(PLANS[plan]) - amount) } : {});
       db.payments.push(pay); if (r.suspended) r.suspended = false;
       applyPayment(pay, { paymentId: str(body.reference, 80), method, via: 'hq' });
       return send(res, 200, { ok: true, payment: { ...payView(pay), rid: r.id, restaurant: r.name }, access: access(r), emailed: !!(smtpCfg() && r.email), receiptUrl: baseUrl(req) + '/receipt/' + pay.id + '?t=' + encodeURIComponent(sign('rcpt|' + pay.id)) });
@@ -2077,7 +2139,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     // overview: restaurants on the online server, activations and installer downloads
     const lastOrder = {}, orders = {};
     for (const o of db.orders) { orders[o.restaurantId] = (orders[o.restaurantId] || 0) + 1; if (!lastOrder[o.restaurantId] || o.createdAt > lastOrder[o.restaurantId]) lastOrder[o.restaurantId] = o.createdAt; }
-    const restaurants = db.restaurants.map(r => ({ id: r.id, slug: r.slug, name: r.name, ownerName: r.ownerName || '', phone: r.ownerPhone || r.phone || '', email: r.email || '', createdAt: r.createdAt, access: access(r), suspended: !!r.suspended, licenseCode: r.licenseCode || null, licensedTo: r.licensedTo || '', updatesUntil: r.updatesUntil || null, google: !!r.google, items: db.items.filter(i => i.restaurantId === r.id).length, tables: db.tables.filter(t => t.restaurantId === r.id).length, orders: orders[r.id] || 0, lastOrderAt: lastOrder[r.id] || null, hqNote: r.hqNote || '', lastReminder: (r.reminders || [])[0] || null, kitchenOnline: kitchenOnline(r), seenAt: adminSeen.get(r.id) ? new Date(adminSeen.get(r.id)).toISOString() : null, waiterPin: !!r.waiterPin, wifiBackupAt: r.hubAt || null, loyalty: !!(r.loyalty && r.loyalty.on), games: !!(r.games && r.games.on), guestWifi: !!(r.wifi && r.wifi.on), autopay: apView(r) }));
+    const restaurants = db.restaurants.map(r => ({ id: r.id, slug: r.slug, name: r.name, ownerName: r.ownerName || '', phone: r.ownerPhone || r.phone || '', email: r.email || '', createdAt: r.createdAt, access: access(r), suspended: !!r.suspended, licenseCode: r.licenseCode || null, licensedTo: r.licensedTo || '', updatesUntil: r.updatesUntil || null, google: !!r.google, items: db.items.filter(i => i.restaurantId === r.id).length, tables: db.tables.filter(t => t.restaurantId === r.id).length, orders: orders[r.id] || 0, lastOrderAt: lastOrder[r.id] || null, hqNote: r.hqNote || '', lastReminder: (r.reminders || [])[0] || null, kitchenOnline: kitchenOnline(r), seenAt: adminSeen.get(r.id) ? new Date(adminSeen.get(r.id)).toISOString() : null, waiterPin: !!r.waiterPin, wifiBackupAt: r.hubAt || null, loyalty: !!(r.loyalty && r.loyalty.on), games: !!(r.games && r.games.on), guestWifi: !!(r.wifi && r.wifi.on), autopay: apView(r), refCode: r.refCode || '' }));
     const codes = {}; for (const [c, x] of Object.entries(db.licenseCodes)) codes[c] = codeView(c, x);
     const A = db.analytics || {}, analytics = {}; for (const k of Object.keys(A).sort().slice(-120)) analytics[k] = A[k];
     let appVersion = null; try { appVersion = (/^version:\s*(\S+)/m.exec(fs.readFileSync(path.join(DL_DIR, 'latest.yml'), 'utf8')) || [])[1] || null; } catch {}
@@ -2166,12 +2228,19 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       return send(res, 200, { ok: true, restaurant: adminRestaurant(r) });
     }
     // ---- buy a plan online (Razorpay) ----
-    if (m === 'POST' && p === '/api/admin/pay/order') { try { return send(res, 200, await payOrder(r, str(body.plan, 20), req)); } catch (e) { return fail(res, e.status || 400, e.message); } }
+    if (m === 'POST' && p === '/api/admin/pay/order') { try { return send(res, 200, await payOrder(r, str(body.plan, 20), req, body.code)); } catch (e) { return fail(res, e.status || 400, e.message); } }
+    if (m === 'POST' && p === '/api/admin/pay/code') { // "Have a discount code?" on the plan cards
+      const ip = 'pc|' + clientIp(req); if (tooMany(ip)) return fail(res, 429, 'Too many tries. Please wait 10 minutes.');
+      const v = planCodeCheck(body.code); if (v.error) { failCount(ip); return fail(res, 400, v.error); }
+      const q = codeQuote(v.c, r); if (!Object.keys(q.prices).length) return fail(res, 400, 'This code does not work on the plans you can buy now');
+      return send(res, 200, q);
+    }
     if (m === 'POST' && p === '/api/admin/pay/verify') { try { payVerify(r, body); return send(res, 200, { ok: true, restaurant: adminRestaurant(r), payment: payView((db.payments || []).find(x => x.orderId === body.razorpay_order_id)) }); } catch (e) { return fail(res, e.status || 400, e.message); } }
     if (m === 'POST' && p === '/api/admin/pay/link') { // Windows app: open the payment in the normal browser
       if (!rzpCfg()) return fail(res, 400, 'Online payment is not set up yet');
       const why = body.plan === 'autopay' ? apCheck(r) : payCheck(r, str(body.plan, 20)); if (why) return fail(res, 400, why);
-      return send(res, 200, { url: baseUrl(req) + '/pay?t=' + encodeURIComponent(payToken(r, str(body.plan, 20))) });
+      if (body.code && body.plan !== 'autopay') { const v = planCodeCheck(body.code, str(body.plan, 20)); if (v.error) return fail(res, 400, v.error); }
+      return send(res, 200, { url: baseUrl(req) + '/pay?t=' + encodeURIComponent(payToken(r, str(body.plan, 20), body.plan === 'autopay' ? '' : body.code)) });
     }
     // ---- monthly auto-debit ----
     if (m === 'POST' && p === '/api/admin/autopay/start') { try { return send(res, 200, await apStart(r)); } catch (e) { return fail(res, e.status || 400, e.message); } }

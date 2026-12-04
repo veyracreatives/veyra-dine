@@ -47,7 +47,7 @@
     if (info.autopay) return autopay(info);
     c.innerHTML = head + `<h1>${esc(info.planName)}</h1><p class="muted">Pay by UPI, card or netbanking. Your plan starts the moment you pay. There is no key to enter.</p>
       <div class="err" id="er"></div>
-      <div class="box"><span>Restaurant</span><b>${esc(info.restaurant)}</b><span>Plan</span><b>${esc(info.planName)}</b><span>Amount</span><b>${inr(info.amount)}</b></div>
+      <div class="box"><span>Restaurant</span><b>${esc(info.restaurant)}</b><span>Plan</span><b>${esc(info.planName)}</b>${info.discount ? `<span>Price</span><b>${inr(info.listPrice)}</b><span>Code ${esc(info.dcode)}</span><b>- ${inr(info.discount)}</b>` : ''}<span>Amount</span><b>${inr(info.amount)}</b></div>${info.codeError ? `<p class="note">Discount code not used: ${esc(info.codeError)}</p>` : ''}
       <button class="btn" id="go">Pay ${inr(info.amount)}</button><p class="note">Secure payment by Razorpay. No GST is charged.</p>`;
     const go = document.getElementById('go'), er = document.getElementById('er');
     const showErr = m => { er.textContent = m; er.style.display = 'block'; };
@@ -63,7 +63,7 @@
             try {
               const v = await post('/api/pay/verify', resp), p = v.payment;
               c.innerHTML = head + `<div class="ok">✓</div><h1>Payment received</h1><p class="muted">Thank you. Your plan is active now. Go back to the Veyra Dine In app: it updates by itself in a few seconds. You can close this tab.</p>
-                <div class="box"><span>Plan</span><b>${esc(p.planName)}</b><span>Paid</span><b>${inr(p.amount)}</b>${p.until ? `<span>Active until</span><b>${fmtD(p.until)}</b>` : ''}${p.updatesUntil && (p.plan === 'lifetime' || p.plan === 'updates') ? `<span>Updates until</span><b>${fmtD(p.updatesUntil + 'T00:00:00')}</b>` : ''}<span>Receipt</span><b>${esc(p.receipt)}</b></div>
+                <div class="box"><span>Plan</span><b>${esc(p.planName)}</b><span>Paid</span><b>${inr(p.amount)}${p.code ? ` (code ${esc(p.code)})` : ''}</b>${p.until ? `<span>Active until</span><b>${fmtD(p.until)}</b>` : ''}${p.updatesUntil && (p.plan === 'lifetime' || p.plan === 'updates') ? `<span>Updates until</span><b>${fmtD(p.updatesUntil + 'T00:00:00')}</b>` : ''}<span>Receipt</span><b>${esc(p.receipt)}</b></div>
                 <a class="btn" href="${esc(v.receiptUrl)}" target="_blank">Open receipt</a>`;
             } catch (e) { showErr(e.message); go.disabled = false; }
           },

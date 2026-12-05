@@ -453,6 +453,3 @@ a.tick{text-decoration:none}
 .code-on{align-items:center;flex-wrap:wrap}
 .code-on .grow{flex:1 1 0;min-width:150px}
 .plan-opt .amt s.was{font:600 15px/1 var(--f-body);font-stretch:100%;color:var(--ink-3);margin-right:8px;vertical-align:middle}
-.code-strip{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 14px;padding:10px 16px;background:var(--brand);color:#fff;font-size:14.5px;text-align:center;position:relative;z-index:5}
-.code-strip svg{flex:none}
-.code-strip .btn{background:#fff;color:var(--brand)}

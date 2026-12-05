@@ -110,6 +110,7 @@
               <label class="field"><span>Mobile number</span><input class="input" name="phone" required inputmode="tel" maxlength="16" autocomplete="tel"></label></div>
             <label class="field"><span>Email</span><input class="input" name="email" type="email" required autocomplete="email"></label>
             <label class="field"><span>Create a password</span><input class="input" name="password" type="password" minlength="6" required autocomplete="new-password"><small>Staff use this to open orders on their phones.</small></label>
+            ${signupCodeField()}
             <button class="btn btn-primary btn-lg btn-block">Start 10-day free trial</button>
           </div></form>`
         : mode === 'forgot' ? `<div id="rst"><h2>Reset your password</h2><p class="muted">We'll email a 6-digit code to the email you signed up with.</p>
@@ -180,12 +181,13 @@
         card.innerHTML = `<form id="gsf"><span class="trial-chip">${icon('check', 15)} 10-day free trial</span><h2>One more step</h2><p class="muted">Signed in as <b>${esc(r.email)}</b>. Tell us about your restaurant.</p>
           <div class="form"><label class="field"><span>Restaurant name</span><input class="input" name="name" required maxlength="80" autocomplete="organization"></label>
           <label class="field"><span>Mobile number</span><input class="input" name="phone" required inputmode="tel" maxlength="16" autocomplete="tel"></label>
+          ${signupCodeField()}
           <button class="btn btn-primary btn-lg btn-block">Start 10-day free trial</button></div>
           <div class="small-link"><a href="#" id="gback">Use a different account</a></div></form>`;
         card.querySelector('#gback').onclick = e => { e.preventDefault(); renderLogin(mode); };
         card.querySelector('#gsf').onsubmit = async e => {
           e.preventDefault(); const f = new FormData(e.target), btn = e.submitter; if (btn) btn.disabled = true;
-          try { afterLogin(await api('/api/admin/google', { method: 'POST', body: { vid: (window.VA && VA.vid ? VA.vid() : ''), credential, name: f.get('name'), phone: f.get('phone') } }), true); }
+          try { afterLogin(await api('/api/admin/google', { method: 'POST', body: { vid: (window.VA && VA.vid ? VA.vid() : ''), credential, name: f.get('name'), phone: f.get('phone'), code: f.get('code') || '' } }), true); }
           catch (err) { toast(esc(err.message), 'error'); if (btn) btn.disabled = false; }
         };
       } catch (err) { toast(esc(err.message), 'error'); }
@@ -271,6 +273,11 @@
       } catch (err) { go.disabled = false; show(); toast(esc(err.message), 'error'); }
     };
   }
+  // a discount code from a share link (signup?code=DECASPORT20) is kept so it is filled in at sign-up and when buying
+  const linkCode = (() => { let c = ''; try { c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24); if (c) localStorage.setItem('vd_code', c); else c = localStorage.getItem('vd_code') || ''; } catch {} return c; })();
+  function signupCodeField() {
+    return `<details class="code-box su-code"${linkCode ? ' open' : ''}><summary>Have a discount code?</summary><label class="field" style="margin:0"><input class="input" name="code" aria-label="Discount code" value="${esc(linkCode)}" placeholder="e.g. DECASPORT20" maxlength="30" autocomplete="off" spellcheck="false" autocapitalize="characters"><small>It is saved on your account and taken off when you buy a plan.</small></label></details>`;
+  }
   // ---------- trial, license, buying ----------
   // Plans are bought online with Razorpay when Veyra has switched it on (S.me.pay.on); otherwise the Buy buttons open an email to Veyra.
   const inr = n => '₹' + Number(n).toLocaleString('en-IN');
@@ -292,12 +299,12 @@
     if (btn) btn.disabled = true;
     try {
       if (window.vdDesktop) { // the Windows app opens Razorpay in the normal browser, then this screen updates by itself
-        const { url } = await api('/api/admin/pay/link', { method: 'POST', body: { plan } });
+        const { url } = await api('/api/admin/pay/link', { method: 'POST', body: { plan, code: codeFor(plan) } });
         window.open(url, '_blank');
         const before = JSON.stringify(S.me.restaurant.access);
         if (payWait) payWait.close();
         payWait = modal(`<div class="sheet-head"><h3>Finish paying in your browser</h3><button class="icon-btn" data-close>${icon('x', 20)}</button></div><div class="sheet-body">
-          <p class="muted" style="margin:0 0 14px">We opened the Razorpay payment page in your web browser for the <b>${esc(PLAN_LABEL[plan])}</b> plan (${inr(S.me.plans[plan])}). Pay there by UPI, card or netbanking.</p>
+          <p class="muted" style="margin:0 0 14px">We opened the Razorpay payment page in your web browser for the <b>${esc(PLAN_LABEL[plan])}</b> plan (${inr(codePrice(plan))}${codeFor(plan) ? `, code ${esc(codeFor(plan))}` : ''}). Pay there by UPI, card or netbanking.</p>
           <p class="muted" style="margin:0 0 18px">This screen switches on your plan by itself as soon as the payment goes through.</p>
           <div class="pay-wait"><span class="spin"></span> Waiting for payment…</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn" id="pwOpen">Open the payment page again</button><button class="btn" data-close>Close</button></div></div>`);
@@ -308,7 +315,7 @@
         }, 5000);
         return;
       }
-      const [o] = await Promise.all([api('/api/admin/pay/order', { method: 'POST', body: { plan } }), loadRazorpay()]);
+      const [o] = await Promise.all([api('/api/admin/pay/order', { method: 'POST', body: { plan, code: codeFor(plan) } }), loadRazorpay()]);
       const rz = new window.Razorpay({
         key: o.keyId, order_id: o.orderId, amount: o.amount, currency: o.currency, name: o.name, description: o.description,
         prefill: o.prefill, notes: { plan }, theme: { color: '#E4572E' },
@@ -421,11 +428,33 @@
         };
       } };
   }
+  // ---------- discount codes from Veyra (e.g. DECASPORT20): lower the one-time plan prices ----------
+  let planCode = null, codeAuto = false; // planCode = { code, label, prices: { plan: { was, now } } }
+  const codePrice = plan => planCode && planCode.prices[plan] ? planCode.prices[plan].now : S.me.plans[plan];
+  const codeFor = plan => planCode && planCode.prices[plan] ? planCode.code : '';
+  const refreshCards = () => document.querySelectorAll('.plan-cards').forEach(el => { el.outerHTML = planCards(); });
+  async function applyCode(code, quiet) {
+    code = String(code || '').trim().toUpperCase(); if (!code) { if (!quiet) toast('Type the discount code', 'error'); return; }
+    try { planCode = await api('/api/admin/pay/code', { method: 'POST', body: { code } }); refreshCards(); if (!quiet) toast(`${icon('check', 18)} Code ${esc(planCode.code)} applied: ${esc(planCode.label)}`, 'ok'); }
+    catch (err) { if (!quiet) toast(esc(err.message), 'error'); }
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-code-apply]'); if (a) { e.preventDefault(); const box = a.closest('.plan-cards'); applyCode(box && box.querySelector('[data-code-in]').value); return; }
+    if (e.target.closest('[data-code-clear]')) { e.preventDefault(); planCode = null; refreshCards(); }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-code-in]')) { e.preventDefault(); applyCode(e.target.value); } });
+  function codeBox() {
+    if (!payOn()) return '';
+    if (planCode) return `<div class="code-on">${icon('check', 16)}<span>Code <b>${esc(planCode.code)}</b> applied: ${esc(planCode.label)}.</span><button type="button" class="link-btn" data-code-clear>Remove</button></div>`;
+    return `<details class="code-box"><summary>Have a discount code?</summary><div class="key-row"><input class="input" data-code-in placeholder="e.g. DECASPORT20" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="30" aria-label="Discount code"><button class="btn" type="button" data-code-apply>Apply</button></div></details>`;
+  }
   function planCards() {
-    const P = S.me.plans;
-    const card = (plan, best, sub) => payOn() ? `<button type="button" class="buy${best ? ' best' : ''}" data-pay="${plan}"><b>${PLAN_LABEL[plan]}</b><div class="pr">${inr(P[plan])}</div><small>${sub}</small><span class="buy-go">Pay ${inr(P[plan])}</span></button>`
+    const P = S.me.plans, r = S.me.restaurant;
+    if (payOn() && !planCode && !codeAuto && r && r.refCode) { codeAuto = true; setTimeout(() => applyCode(r.refCode, true)); } // they signed up with a code: fill it in
+    const prTxt = plan => planCode && planCode.prices[plan] ? `<s>${inr(P[plan])}</s> ${inr(codePrice(plan))}` : inr(P[plan]);
+    const card = (plan, best, sub) => payOn() ? `<button type="button" class="buy${best ? ' best' : ''}" data-pay="${plan}"><b>${PLAN_LABEL[plan]}</b><div class="pr">${prTxt(plan)}</div><small>${sub}</small><span class="buy-go">Pay ${inr(codePrice(plan))}</span></button>`
       : `<a class="buy${best ? ' best' : ''}" href="${esc(buyLink(plan))}" target="_blank"><b>${PLAN_LABEL[plan]}</b><div class="pr">${inr(P[plan])}</div><small>${sub}</small></a>`;
-    return `<div class="buy-row">${card('yearly', true, 'per year. Best value')}${card('halfyearly', false, 'for 6 months')}${card('monthly', false, 'per month')}</div>${payOn() && !apOn() ? `<button type="button" class="ap-cta" data-autopay>${icon('refresh', 18)}<span><b>Or pay ${inr(P.monthly)} every month automatically</b><small>UPI AutoPay or card. Email before every debit. Turn off any time.</small></span></button>` : ''}`;
+    return `<div class="plan-cards"><div class="buy-row">${card('yearly', true, 'per year. Best value')}${card('halfyearly', false, 'for 6 months')}${card('monthly', false, 'per month')}</div>${codeBox()}${payOn() && !apOn() ? `<button type="button" class="ap-cta" data-autopay>${icon('refresh', 18)}<span><b>Or pay ${inr(P.monthly)} every month automatically</b><small>UPI AutoPay or card. Email before every debit. Turn off any time.${planCode ? ' Discount codes work on one-time payments, so auto-debit is the full price.' : ''}</small></span></button>` : ''}</div>`;
   }
   const payNote = () => `<p class="pay-note">${icon('check', 16)}<span>Pay by UPI, card or netbanking. Your plan starts the moment you pay, with no key to enter. No GST.${S.me.pay && S.me.pay.mode === 'test' ? ' <b>(Test mode: no real money is taken.)</b>' : ''}</span></p>`;
   function buyOptions() {

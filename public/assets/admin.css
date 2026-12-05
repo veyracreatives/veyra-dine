@@ -427,6 +427,15 @@ button.buy small { margin-bottom: 14px; }
 .have-key { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
 .have-key summary { cursor: pointer; font-weight: 700; color: var(--ink-2); font-size: 14.5px; padding: 4px 0; }
 .have-key[open] summary { margin-bottom: 12px; }
+.code-box { margin-top: 14px; }
+.code-box summary { cursor: pointer; font-weight: 700; color: var(--brand); font-size: 14.5px; padding: 4px 0; width: max-content; max-width: 100%; }
+.code-box[open] summary { margin-bottom: 10px; }
+.code-box .input { text-transform: uppercase; }
+.code-on { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #E7F6EC; color: #166534; font-size: 14px; line-height: 1.4; }
+.code-on svg { flex: none; }
+.code-on span { flex: 1 1 200px; min-width: 0; }
+.link-btn { font: inherit; font-weight: 700; background: none; border: 0; padding: 2px 0; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
+.buy .pr s { font-size: .55em; font-weight: 600; color: var(--ink-3, #8a7f73); margin-right: 4px; vertical-align: middle; }
 .pay-wait { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--bg); font-weight: 700; }
 .pay-wait .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--brand); animation: vdspin .8s linear infinite; flex: none; }
 @keyframes vdspin { to { transform: rotate(360deg); } }

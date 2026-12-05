@@ -79,7 +79,7 @@ document.addEventListener('click', async e => {
     staffReset: async () => showCreds(await act('staff.reset', { id: d.s })),
     addBatch: () => { if (role !== 'admin') return; openModal({ t: 'batch' }); },
     editBatch: () => openModal({ t: 'batch', b: d.b }),
-    saveBatch: () => act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp') }),
+    saveBatch: () => act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp'), otherName: val('b-other') }),
     delBatch: () => { if (armed(a, 'Tap again: remove')) act('batch.delete', { id: d.b }); },
     cancelSession: () => openModal({ t: 'cancel', b: d.b }),
     saveCancel: () => act('batch.off', { id: M.b, date: val('cx-d'), why: val('cx-w') }),
@@ -169,10 +169,11 @@ document.addEventListener('click', async e => {
     buyTest: async () => { const r = await DemoAPI.buyPlan(M.plan); await refresh(); U.modal = null; rerender(); toast(r.msg, CFG.hosted ? undefined : { href: 'hq.html', label: 'See it in HQ' }); },
     lic: async () => { const code = val('lic'); if (!/^VFB-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code)) return toast('Keys look like VFB-XXXX-XXXX-XXXX'); try { const r = await API.activateKey(code); await refresh(); rerender(); toast(r.msg || 'Key activated'); } catch (er) { fail(er); } },
     saveFees: () => act('academy.save', { upi: val('s-upi'), payee: val('s-payee'), dueDay: val('s-due'), lateAfter: val('s-lateafter'), lateFee: val('s-late') }),
-    saveAcademy: () => act('academy.save', { name: val('s-name'), place: val('s-place'), sport: val('s-sport'), selfCheckin: !!($('#s-self') || {}).checked }),
+    saveAcademy: () => act('academy.save', { name: val('s-name'), place: val('s-place'), sport: val('s-sport'), otherName: val('s-other'), selfCheckin: !!($('#s-self') || {}).checked }),
     savePw: async () => { try { const r = await API.changePw(val('ac-old'), val('ac-new')); closeModal(); toast(r.msg || 'Password changed'); } catch (er) { fail(er); } },
     savePhone: () => act('parent.phone', { phone: val('ac-ph') })
   };
+  if (!H[act_] && SXH[act_]) { await SXH[act_](d, a); return; }
   if (H[act_]) { if (a.tagName === 'BUTTON' && a.closest('form') && a.type === 'submit') return; await H[act_](); }
 });
 function readSc() { if (!U.modal || !U.modal.sc) return; U.modal.sc = U.modal.sc.map((s, i) => { const sel = document.querySelector(`[data-sc="${i}"]`), n = document.querySelector(`[data-scn="${i}"]`); return [sel ? sel.value : s[0], n ? Math.max(1, +n.value || 1) : s[1]]; }); }
@@ -189,9 +190,11 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'pb') { U.pb = t.value; rerender(); }
+  if (t.id === 'groundSel') { U.ground = t.value; rerender(); }
   if (t.id === 'feeMonth') { U.feeMonth = t.value; rerender(); }
   if (t.id === 'sday') { U.sday = t.value; rerender(); }
   if (t.id === 'progP') { readProg(); U.progP = t.value; rerender(); }
+  if (['f-sport', 's-sport', 'b-sp'].includes(t.id)) { const i = $('#' + t.id.replace(/-(sport|sp)$/, '-other')); const box = i && i.closest('[data-other-for]'); if (box) { box.hidden = t.value !== 'other'; if (t.value === 'other' && !i.value) i.focus(); } }
   if (t.id === 'b-sp') { const n = $('#b-sp-note'); if (n) n.innerHTML = sportNote(t.value, U.modal && U.modal.b ? batch(U.modal.b) : null); }
   if (t.id === 'c-p') { $('#c-months').innerHTML = cashMonths(t.value); }
   if (t.dataset.rule) act('reminders.save', { rules: { [t.dataset.rule]: t.checked } }, { quiet: true }).then(() => toast(t.checked ? 'Reminder on' : 'Reminder off'));
@@ -256,7 +259,7 @@ document.addEventListener('submit', async e => {
     btn.disabled = true;
     try {
       if (kind === 'login') { const r = await API.login(em, pw); await afterLogin(r); }
-      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), code: val('f-code'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true }, r)); toast(`Academy created. Your ${CFG.plans.trial}-day trial has started.`); }
+      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), otherName: val('f-other'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), code: val('f-code'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true }, r)); toast(`Academy created. Your ${CFG.plans.trial}-day trial has started.`); }
       else if (kind === 'forgot') { const r = await API.forgot(em); showAuthErr(''); toast(r.msg || 'If this email has an account, a link is on its way.'); }
       else if (kind === 'reset') { await API.resetPw(f.dataset.token, pw); toast('Password saved. Log in now.'); go('login'); }
     } catch (er) { showAuthErr(er.message); }

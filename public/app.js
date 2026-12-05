@@ -33,17 +33,19 @@ const coachName = b => b.coach ? staff(b.coach).name : 'No coach yet';
 const waHref = (phone, text) => `https://wa.me/${!LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}?text=${encodeURIComponent(text)}`;
 const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
 const mapUrl = g => !g || !g.map ? '' : /^https?:\/\//i.test(g.map) ? g.map : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(g.map);
-const ACX = () => ({ sport: B && B.academy.sport, batches: (B && B.batches) || [] });
+const ACX = () => ({ sport: B && B.academy.sport, otherName: (B && B.academy.otherName) || '', batches: (B && B.batches) || [] });
 const SPK = bid => C.batchSport(ACX(), bid); // sport key of a batch (its own, or the academy's main sport)
-const SPB = bid => C.SPORTS[SPK(bid)];
-const SPT = t => C.SPORTS[C.tournSport(ACX(), t)];
+const SPB = bid => C.sp(ACX(), SPK(bid));
+const SPT = t => C.sp(ACX(), C.tournSport(ACX(), t));
 const MULTI = () => !!B && C.sportsUsed(ACX()).length > 1;
 const SP = () => B ? C.venueSport(ACX()) : C.sportOf(null); // venue words: neutral when the academy runs more than one sport
 // batch form: what picking this sport does to the plan price
 const sportNote = (k, b) => { const others = C.sportsUsed({ sport: B.academy.sport, batches: B.batches.filter(x => !b || x.id !== b.id) }); const pr = CFG.plans;
   if (others.includes(k)) return 'Each batch can have its own sport. Skills, drills and match words follow it.';
-  return `${esc(C.SPORTS[k].name)} is a new sport for your academy: +${inr(C.extraFee(pr, 'monthly'))}/month or +${inr(C.extraFee(pr, 'yearly'))}/year, added to your ${B.plan.type === 'trial' ? 'plan when you buy it' : 'next payment'}. Your first sport is included.`; };
-const ASSISTS = k => /^(football|basketball)$/.test(k);
+  return `${esc(k === 'other' ? 'This sport' : C.spName(ACX(), k))} is a new sport for your academy: +${inr(C.extraFee(pr, 'monthly'))}/month or +${inr(C.extraFee(pr, 'yearly'))}/year, added to your ${B.plan.type === 'trial' ? 'plan when you buy it' : 'next payment'}. Your first sport is included.`; };
+const ASSISTS = k => /^(football|basketball|hockey)$/.test(k);
+// 'Other' sport: a text box for its name, shown only while Other is picked
+const otherBox = (id, sel, val) => `<label class="field" for="${id}" data-other-for="${sel}" ${sel === 'other' ? '' : 'hidden'}><span>Name of your sport</span><input class="input" id="${id}" maxlength="30" placeholder="e.g. Yoga, Dance, Cycling" value="${esc(val || '')}"></label>`;
 const VN = (pl, low) => { const w = SP().vn + (pl ? 's' : ''); return low ? w.toLowerCase() : w; };
 const navL = l => l === 'Grounds' ? VN(1) : l;
 const jersey = (p, cls) => `<span class="jersey ${cls || ''}" style="background:${tintBg(batch(p.batch).tint)}">${p.no || initials(p.name)}</span>`;
@@ -71,7 +73,7 @@ const csv = rows => rows.map(r => r.map(c => { const s = String(c == null ? '' :
 
 /* ---------- data: in-browser demo, or the live server ---------- */
 const DemoAPI = (() => {
-  const KEY = 'vf-demo-v3'; let db = null; let mem = null;
+  const KEY = 'vf-demo-v5'; let db = null; let mem = null;
   const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} } };
   const env = () => ({
     url: location.href.split('#')[0],
@@ -107,7 +109,7 @@ const DemoAPI = (() => {
     login(email, pw) { load(); const u = Object.values(db.users).find(x => x.email === String(email).toLowerCase().trim()); if (!u || u.pw !== pw) return no('That email and password do not match'); const m = db.mem.find(x => x.uid === u.id); if (!m) return no('Your academy has not added you yet'); db.ses = { uid: u.id, aid: m.aid, role: m.role, sid: m.sid }; save(); return ok(); },
     loginAs(role) { load(); const want = { admin: 'owner@kickstart.demo', manager: 'priya@kickstart.demo', coach: 'arjun@kickstart.demo', parent: 'sneha.patil@parent.demo' }[role]; const u = Object.values(db.users).find(x => x.email === want); const m = u && db.mem.find(x => x.uid === u.id && x.aid === db.demoAid); if (!m) { reset(); return this.loginAs(role); } db.ses = { uid: u.id, aid: m.aid, role: m.role, sid: m.sid }; save(); return ok(); },
     switchTo(aid, role) { load(); const m = db.mem.find(x => x.uid === db.ses.uid && x.aid === aid && x.role === role); if (!m) return no('Not allowed'); db.ses = { uid: m.uid, aid, role, sid: m.sid }; save(); return ok(); },
-    signup(f) { load(); if (Object.values(db.users).some(u => u.email === f.email)) return no('This email already has an account. Log in instead.'); const e = env(); const u = e.ensureUser({ email: f.email, name: f.name, pw: f.pw }); const a = C.newAcademy({ name: f.academy, place: f.city, sport: f.sport, now: Date.now(), trialDays: db.hq.plans.trial }); a.payee = f.academy; a.admins.push(u.uid); db.ac[a.id] = a; e.link(u.uid, a.id, 'admin'); db.ses = { uid: u.uid, aid: a.id, role: 'admin', sid: '' }; db.hq.activity.unshift({ at: Date.now(), text: `${f.academy} started a trial` }); save(); return ok(); },
+    signup(f) { load(); if (Object.values(db.users).some(u => u.email === f.email)) return no('This email already has an account. Log in instead.'); const e = env(); const u = e.ensureUser({ email: f.email, name: f.name, pw: f.pw }); const a = C.newAcademy({ name: f.academy, place: f.city, sport: f.sport, otherName: f.otherName, now: Date.now(), trialDays: db.hq.plans.trial }); a.payee = f.academy; a.admins.push(u.uid); db.ac[a.id] = a; e.link(u.uid, a.id, 'admin'); db.ses = { uid: u.uid, aid: a.id, role: 'admin', sid: '' }; db.hq.activity.unshift({ at: Date.now(), text: `${f.academy} started a trial` }); save(); return ok(); },
     logout() { load(); db.ses = null; save(); return ok(); },
     google() { return no('Google sign-in works on the live site. In this preview, use the demo logins below.'); },
     forgot() { return ok({ msg: 'On the live site we email a reset link. In this preview, use the demo logins.' }); },
@@ -220,20 +222,20 @@ const ROLES = {
   admin: { label: 'Admin', tabs: [
     ['home', 'Dashboard', 'home', 'Academy'], ['admissions', 'Admissions', 'board', 'Academy'], ['players', 'Players', 'players', 'Academy'], ['batches', 'Batches', 'batch', 'Academy'],
     ['attendance', 'Attendance', 'check', 'Daily'], ['fees', 'Fees & billing', 'rupee', 'Daily'], ['reminders', 'Fee reminders', 'bell', 'Daily'],
-    ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching'],
+    ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['sport', 'Sport records', 'star', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching'],
     ['staff', 'Coaches & staff', 'players', 'People'], ['parents', 'Parents', 'parent', 'People'], ['notices', 'Notices', 'megaphone', 'People'], ['offers', 'Offers', 'gift', 'People'],
     ['money', 'Expenses & salaries', 'receipt', 'Money & setup'], ['grounds', 'Grounds', 'pin', 'Money & setup'], ['reports', 'Reports', 'chart', 'Money & setup'], ['setup', 'Settings & plan', 'gear', 'Money & setup']],
     bar: ['home', 'attendance', 'fees', 'players'] },
   manager: { label: 'Manager', tabs: [
     ['home', 'Today', 'home', 'Manage'], ['staffatt', 'Coach attendance', 'whistle', 'Manage'], ['attendance', 'Player attendance', 'check', 'Manage'], ['admissions', 'Admissions', 'board', 'Manage'], ['players', 'Players', 'players', 'Manage'], ['batches', 'Batches', 'batch', 'Manage'], ['notices', 'Notices', 'megaphone', 'Manage'], ['offers', 'Offers', 'gift', 'Manage'],
-    ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['grounds', 'Grounds', 'pin', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching']],
+    ['tournaments', 'Tournaments', 'trophy', 'Coaching'], ['training', 'Training plan', 'whistle', 'Coaching'], ['sport', 'Sport records', 'star', 'Coaching'], ['health', 'Health & documents', 'shield', 'Coaching'], ['grounds', 'Grounds', 'pin', 'Coaching'], ['kit', 'Kit & equipment', 'gift', 'Coaching']],
     bar: ['home', 'staffatt', 'attendance', 'admissions'] },
-  coach: { label: 'Coach', tabs: [['home', 'Today', 'home', 'Coach'], ['mark', 'Take attendance', 'check', 'Coach'], ['training', 'Training plan', 'whistle', 'Coach'], ['matches', 'Matches', 'trophy', 'Coach'], ['progress', 'Player progress', 'star', 'Coach'], ['myatt', 'My attendance', 'clock', 'Coach'], ['notices', 'Notices', 'megaphone', 'Coach']],
+  coach: { label: 'Coach', tabs: [['home', 'Today', 'home', 'Coach'], ['mark', 'Take attendance', 'check', 'Coach'], ['training', 'Training plan', 'whistle', 'Coach'], ['matches', 'Matches', 'trophy', 'Coach'], ['progress', 'Player progress', 'star', 'Coach'], ['sport', 'Sport records', 'trophy', 'Coach'], ['myatt', 'My attendance', 'clock', 'Coach'], ['notices', 'Notices', 'megaphone', 'Coach']],
     bar: ['home', 'mark', 'training', 'matches'] },
   parent: { label: 'Parent', tabs: [['home', 'Home', 'home', 'Parent'], ['attendance', 'Attendance', 'check', 'Parent'], ['fees', 'Fees', 'rupee', 'Parent'], ['matches', 'Matches', 'trophy', 'Parent'], ['progress', 'Progress & health', 'star', 'Parent'], ['notices', 'Notices', 'megaphone', 'Parent'], ['offers', 'Offers', 'gift', 'Parent']],
     bar: ['home', 'attendance', 'fees', 'matches'] }
 };
-const SHORT = { mark: 'Mark', myatt: 'My days', progress: 'Progress', staffatt: 'Coaches', training: 'Training', admissions: 'Admissions', home: 'Home' };
+const SHORT = { sport: 'Records', mark: 'Mark', myatt: 'My days', progress: 'Progress', staffatt: 'Coaches', training: 'Training', admissions: 'Admissions', home: 'Home' };
 function route() {
   const h = decodeURIComponent((location.hash || '').replace('#', ''));
   if (h.startsWith('reset-')) return { view: 'reset', token: h.slice(6) };
@@ -262,13 +264,15 @@ function auth(kind, token) {
     ${B && !up && !rs ? `<div class="banner">${ic('ok')}<span class="grow">You are logged in as <b>${esc(B.me.name)}</b>.</span><a class="btn btn-primary btn-sm" href="#${B.me.role}">Open my app</a></div>` : ''}
     ${google ? `<div id="gbtn" class="gwrap"><button class="btn btn-google btn-lg btn-block" type="button" data-act="google">${ic('google')}Continue with Google</button>${LIVE ? '<div class="glayer" aria-hidden="false"></div>' : ''}</div><div class="or">or with email</div>` : ''}
     ${up ? `<label class="field" for="f-ac"><span>Academy name</span><input class="input" id="f-ac" placeholder="e.g. Kickstart Sports Academy" autocomplete="organization" required></label>
-    <label class="field" for="f-sport"><span>Sport</span><select class="select" id="f-sport">${[['football', 'Football'], ['cricket', 'Cricket'], ['badminton', 'Badminton'], ['tennis', 'Tennis'], ['basketball', 'Basketball'], ['swimming', 'Swimming'], ['skating', 'Skating'], ['athletics', 'Athletics'], ['martial', 'Martial arts'], ['other', 'Other sport']].map(([k, n]) => `<option value="${k}" ${k === (new URLSearchParams(location.search).get('sport') || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="field" for="f-sport"><span>Sport</span><select class="select" id="f-sport">${C.sportList(null).map(([k, n]) => `<option value="${k}" ${k === (new URLSearchParams(location.search).get('sport') || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${otherBox('f-other', new URLSearchParams(location.search).get('sport') || '', '')}
     <div class="grid g2"><label class="field" for="f-nm"><span>Your name</span><input class="input" id="f-nm" autocomplete="name" value="${gs ? esc(U.gsign.name || '') : ''}" required></label><label class="field" for="f-city"><span>Area or city</span><input class="input" id="f-city" placeholder="Kharghar, Navi Mumbai"></label></div>
     <label class="field" for="f-ph"><span>Phone or WhatsApp <span class="faint" style="font-weight:500">(optional)</span></span><input class="input" id="f-ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="So we can help you set up"></label>
     <details class="code-box"${linkCode() ? ' open' : ''}><summary>Have a discount code?</summary><label class="field" for="f-code" style="margin-top:10px"><input class="input mono" id="f-code" value="${esc(linkCode())}" placeholder="e.g. DECASPORT20" maxlength="30" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-label="Discount code" style="text-transform:uppercase"><span class="faint" style="font-size:12.5px;font-weight:500">It is saved on your academy and taken off when you buy a plan.</span></label></details>` : ''}
     ${rs ? '' : `<label class="field" for="f-em"><span>Email</span><input class="input" id="f-em" type="email" autocomplete="email" placeholder="you@academy.in" ${gs ? `value="${esc(U.gsign.email)}" readonly style="opacity:.75"` : ''} required></label>`}
     ${fg || gs ? '' : `<label class="field" for="f-pw"><span class="between" style="width:100%"><span>${rs ? 'New password' : 'Password'}</span>${up || rs ? '' : '<a href="#forgot" class="faint" style="font-weight:500">Forgot password?</a>'}</span><input class="input" id="f-pw" type="password" autocomplete="${up || rs ? 'new-password' : 'current-password'}" placeholder="${up || rs ? 'At least 8 characters' : ''}" required></label>`}
     <p class="faint" id="authErr" role="alert" style="font-size:13.5px;color:var(--bad);min-height:0"></p>
+    ${up ? `<p class="faint consent" style="font-size:12.5px;line-height:1.5">By creating an academy you agree that the player, parent and coach details you add are used only to run your academy in this app. Ask parents before you add a child's details. Veyra may use totals with no names (for example, how many cricket players are under 12 in Thane) to improve the product and for reports. Questions: marketing@veyracreatives.com</p>` : ''}
     <button class="btn btn-primary btn-lg btn-block" type="submit">${up ? 'Create academy' : fg ? 'Email me a link' : rs ? 'Save password' : 'Log in'}</button>
     <p class="muted" style="text-align:center;font-size:14px">${up ? 'Already have an account? <a href="#login" style="color:var(--brand);font-weight:600">Log in</a>' : 'New academy? <a href="#signup" style="color:var(--brand);font-weight:600">Start free trial</a>'}</p>
     ${!up && !LIVE ? `<div class="divider"></div><span class="label">Try the apps (demo logins)</span><div class="demo-roles">${[['admin', 'Admin', 'shield'], ['manager', 'Manager', 'whistle'], ['coach', 'Coach', 'check'], ['parent', 'Parent', 'parent']].map(([h, n, i]) => `<a href="#${h}">${ic(i)}${n}</a>`).join('')}</div><span class="faint" style="font-size:12.5px">Or log in with owner@kickstart.demo and demo1234.</span>` : ''}
@@ -288,6 +292,9 @@ function gFinish(x) { U.gsign = { gtoken: x.gtoken, email: x.email, name: x.name
 async function afterLogin(r) { await refresh(); if (!B) return showAuthErr('Could not open your academy. Try again.'); toast(r && r.msg ? r.msg : `Welcome, ${first(B.me.name)}`); go(B.me.role + (r && r.created ? '-setup' : '')); }
 
 /* ---------- app frame ---------- */
+// demo only: a way back to the website and to the free trial, on every screen of every role
+const SITE = () => CFG.hosted ? '/' : location.pathname;
+const demoStrip = role => `<div class="demo-nav" role="note"><a class="demo-back" href="${SITE()}">${ic('arrow')}<span>Back to website</span></a><span class="demo-txt">Demo academy · viewing the ${ROLES[role].label.toLowerCase()} app. Nothing here is real.</span><a class="btn btn-primary btn-sm" href="${SITE()}#signup">Start free trial</a></div>`;
 function shell(role, tab, body) {
   const R = ROLES[role], cur = R.tabs.find(t => t[0] === tab);
   const groups = [...new Set(R.tabs.map(t => t[3]))];
@@ -297,7 +304,7 @@ function shell(role, tab, body) {
   const P = B.plan;
   const planBox = role === 'admin' ? `<div class="plan-box"><div class="between"><b>${P.type === 'trial' ? 'Free trial' : P.type === 'yearly' ? 'Yearly plan' : 'Monthly plan'}</b><span class="mono faint" style="font-size:11px">${P.active ? P.daysLeft + ' DAYS LEFT' : 'ENDED'}</span></div><div class="meter"><i style="width:${Math.max(4, Math.min(100, P.daysLeft / (P.type === 'yearly' ? 365 : P.type === 'monthly' ? 30 : CFG.plans.trial) * 100))}%"></i></div><small>${P.type === 'trial' ? `Then ${inr(CFG.plans.monthly)}/month or ${inr(CFG.plans.yearly)}/year.` : 'Paid until ' + T.full(T.date(P.until))}</small>${P.type === 'trial' || P.daysLeft < 8 ? `<a class="btn btn-primary btn-sm" href="#admin-setup">${P.type === 'trial' ? 'Choose a plan' : 'Renew'}</a>` : ''}</div>` : '';
   const ms = (B.memberships || []);
-  const menuItems = !LIVE ? `${Object.entries(ROLES).map(([k, v]) => `<a href="#${k}" role="menuitem" ${k === role ? 'aria-current="true"' : ''}>${v.label} app<small>${{ admin: 'Nikhil (owner)', manager: 'Priya', coach: 'Arjun', parent: 'Sneha (parent)' }[k]}</small></a>`).join('')}${CFG.hosted ? '' : '<a href="hq.html" role="menuitem">Veyra HQ<small>Veyra only</small></a>'}<a href="#" role="menuitem">Website</a><a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="resetDemo">${ic('swap')}Reset demo data</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`
+  const menuItems = !LIVE ? `${Object.entries(ROLES).map(([k, v]) => `<a href="#${k}" role="menuitem" ${k === role ? 'aria-current="true"' : ''}>${v.label} app<small>${{ admin: 'Nikhil (owner)', manager: 'Priya', coach: 'Arjun', parent: 'Sneha (parent)' }[k]}</small></a>`).join('')}${CFG.hosted ? '' : '<a href="hq.html" role="menuitem">Veyra HQ<small>Veyra only</small></a>'}<a href="${SITE()}" role="menuitem">Back to website</a><a href="${SITE()}#signup" role="menuitem">Start free trial</a><a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="resetDemo">${ic('swap')}Reset demo data</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`
     : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="install">${ic('phone')}Install the app</a><a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
   return `<div class="shell">
   <aside class="side"><a class="brand" href="#${role}">${logo()}<div><b>VEYRA ACADEMY</b><small>${R.label} app</small></div></a>
@@ -313,7 +320,7 @@ function shell(role, tab, body) {
         ${langPicker()}<button class="icon-btn guide-btn" type="button" data-act="guide" aria-label="Quick guide" title="Quick guide">?</button><button class="icon-btn" type="button" data-act="bell" aria-label="Notifications${B.unread ? ', ' + B.unread + ' new' : ''}">${ic('bell')}${B.unread ? `<span class="dot-n">${B.unread > 9 ? '9+' : B.unread}</span>` : ''}</button>
       </div>
     </header>
-    <main class="content ${role === 'parent' || role === 'coach' ? 'narrow' : ''}">${banners(role)}${body}</main>
+    <main class="content ${role === 'parent' || role === 'coach' ? 'narrow' : ''}">${!LIVE ? demoStrip(role) : ''}${banners(role)}${body}</main>
   </div>
   <nav class="tabbar" aria-label="${R.label} tabs">${bar.map(([id, l, i]) => `<a href="#${role}-${id}" ${id === tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${SHORT[id] || (role === 'manager' && id === 'attendance' ? 'Players' : navL(l).split(' ')[0])}</span></a>`).join('')}<a data-act="more" href="javascript:void 0" ${R.bar.includes(tab) ? '' : 'aria-current="page"'}>${ic('menu')}<span>More</span></a></nav>
   ${U.outbox ? `<div class="offline-pill">${U.outbox} waiting to send</div>` : ''}
@@ -588,9 +595,9 @@ function setupView() {
     <div class="grid g3"><label class="field" for="s-due"><span>Due on day</span><input class="input" id="s-due" inputmode="numeric" value="${B.academy.dueDay}"></label><label class="field" for="s-lateafter"><span>Late after day</span><input class="input" id="s-lateafter" inputmode="numeric" value="${B.academy.lateAfter}"></label><label class="field" for="s-late"><span>Late fee (₹)</span><input class="input" id="s-late" inputmode="numeric" value="${B.academy.lateFee}"></label></div>
     <div class="note">${ic('upi')}<span>Parents pay this UPI ID and paste the transaction ID. You approve it under Fees. Money never passes through Veyra.</span></div>
   </div><div class="card-f"><button class="btn btn-primary btn-sm" type="button" data-act="saveFees">Save</button></div></div>
-  <div class="stack"><div class="card"><div class="card-h"><h3>Academy</h3></div><div class="card-b" style="display:grid;gap:14px"><label class="field" for="s-name"><span>Academy name</span><input class="input" id="s-name" value="${esc(B.academy.name)}"></label><label class="field" for="s-place"><span>Area</span><input class="input" id="s-place" value="${esc(B.academy.place)}"></label><label class="field" for="s-sport"><span>Main sport</span><select class="select" id="s-sport">${B.sports.map(([k, n]) => `<option value="${k}" ${k === B.academy.sport ? 'selected' : ''}>${n}</option>`).join('')}</select><small class="faint" style="font-size:12.5px">${MULTI() ? `You run ${esc(C.sportsText(ACX()))}. New batches start with the main sport; each batch keeps its own.` : 'Skills on progress cards and the drill library follow this. Run more than one sport? Pick a sport on each batch. Your plan covers all of them.'}</small></label><label class="check" style="display:flex;gap:10px;align-items:flex-start;font-size:14px"><input type="checkbox" id="s-self" ${B.academy.selfCheckin ? 'checked' : ''} style="margin-top:3px"><span>Coaches can check themselves in<small class="faint" style="display:block;font-size:12.5px">Off: only you (and the manager) mark coach attendance.</small></span></label></div><div class="card-f"><button class="btn btn-primary btn-sm" type="button" data-act="saveAcademy">Save</button></div></div>
+  <div class="stack"><div class="card"><div class="card-h"><h3>Academy</h3></div><div class="card-b" style="display:grid;gap:14px"><label class="field" for="s-name"><span>Academy name</span><input class="input" id="s-name" value="${esc(B.academy.name)}"></label><label class="field" for="s-place"><span>Area</span><input class="input" id="s-place" value="${esc(B.academy.place)}"></label><label class="field" for="s-sport"><span>Main sport</span><select class="select" id="s-sport">${B.sports.map(([k, n]) => `<option value="${k}" ${k === B.academy.sport ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${otherBox('s-other', B.academy.sport, B.academy.otherName)}<small class="faint" style="font-size:12.5px">${MULTI() ? `You run ${esc(C.sportsText(ACX()))}. New batches start with the main sport; each batch keeps its own.` : 'Skills on progress cards and the drill library follow this. Run more than one sport? Pick a sport on each batch. Your plan covers all of them.'}</small></label><label class="check" style="display:flex;gap:10px;align-items:flex-start;font-size:14px"><input type="checkbox" id="s-self" ${B.academy.selfCheckin ? 'checked' : ''} style="margin-top:3px"><span>Coaches can check themselves in<small class="faint" style="display:block;font-size:12.5px">Off: only you (and the manager) mark coach attendance.</small></span></label></div><div class="card-f"><button class="btn btn-primary btn-sm" type="button" data-act="saveAcademy">Save</button></div></div>
   <div class="card"><label class="rule" for="s-google"><div class="grow"><b>Sign in with Google</b><small>Coaches and parents can log in with their Google account</small></div><span class="switch"><input type="checkbox" id="s-google" ${B.academy.settings.google ? 'checked' : ''}><i></i></span></label>
-  <div class="rule"><div class="grow"><b>${VN(1)}</b><small>${B.grounds.map(g => esc(g.name)).join(', ')}</small></div><a class="btn btn-ghost btn-sm" href="#admin-grounds">${ic('pin')}Manage</a></div>
+  <div class="rule"><div class="grow"><b>${VN(1)}</b><small>${B.grounds.slice(0, 3).map(g => esc(g.name)).join(', ')}${B.grounds.length > 3 ? ` and ${B.grounds.length - 3} more` : ''}</small></div><a class="btn btn-ghost btn-sm" href="#admin-grounds">${ic('pin')}Manage</a></div>
   <div class="rule"><div class="grow"><b>Install on your phone</b><small>Works like an app on Android, iPhone and laptop</small></div><button class="btn btn-ghost btn-sm" type="button" data-act="install">${ic('phone')}Install</button></div>
   <div class="rule"><div class="grow"><b>Your data</b><small>${LIVE ? 'Backed up every night. Download a full copy any time.' : 'In this preview, data lives in this browser.'}</small></div><button class="btn btn-ghost btn-sm" type="button" data-act="exportAll">${ic('down')}Download all data</button></div></div></div></div>`;
 }
@@ -695,12 +702,19 @@ function parentAtt() {
   <div class="hstack" style="gap:16px;font-size:14px"><span>Present <b>${v.filter(x => x === 'P').length}</b></span><span>Late <b>${v.filter(x => x === 'L').length}</b></span><span>Absent <b>${v.filter(x => x === 'A').length}</b></span></div></div></div>
   <div class="note">${ic('bell')}<span>You get a notification in this app as soon as the coach marks ${esc(first(p.name))} absent or late.</span></div>`;
 }
+// more than one child: one line per child and the family total, so nothing is missed when switching tabs
+function familyFees() {
+  const k = kids(); if (k.length < 2) return '';
+  const rows = k.map(x => { const ob = openBills(x), due = ob.filter(b => b.st !== 'verify').reduce((t, b) => t + b.amt, 0), chk = ob.some(b => b.st === 'verify'); return { x, due, chk }; }), tot = rows.reduce((t, r) => t + r.due, 0);
+  return `<div class="card"><div class="card-h"><div><h3>All your children</h3><div class="sub">${tot ? inr(tot) + ' due in total' : 'Nothing due right now'}</div></div></div><div class="list">${rows.map(r => `<button type="button" class="row sx-row" data-act="child" data-p="${r.x.id}"><div class="who grow">${jersey(r.x)}<div><b>${esc(r.x.name)}</b><small>${esc(batch(r.x.batch).name)} · ${inr(r.x.fee)} a month</small></div></div>${r.due ? `<b class="tnum">${inr(r.due)}</b>` : r.chk ? '<span class="pill p-warn">Being checked</span>' : '<span class="pill p-ok">Paid</span>'}</button>`).join('')}</div></div>`;
+}
 function parentFees() {
   if (!kids().length) return noKids();
   const tabs = childTabs(); const p = player(U.child);
   const ob = openBills(p); const paid = (B.payments || []).filter(x => x.pid === p.id);
   return `${tabs}<div><h2 style="font-size:24px">Fees</h2><p class="muted" style="margin-top:4px">${inr(p.fee)} a month · due on the ${ord(B.academy.dueDay)} · late fee ${inr(B.academy.lateFee)} after the ${ord(B.academy.lateAfter)}</p></div>
   ${feeCard(p, true)}
+  ${familyFees()}
   <div class="note">${ic('rupee')}<span>Paid in cash to the coach or the office? That counts too. The academy marks it paid and you get a receipt here.</span></div>
   ${ob.length > 1 ? `<div class="card"><div class="card-h"><h3>Open bills</h3></div><div class="list">${ob.map(b => `<div class="row"><div class="grow"><b>${T.monthName(b.m)}</b><small class="faint" style="display:block;font-size:12.5px">${b.st === 'verify' ? (b.utr ? 'Being checked · ID ' + esc(b.utr) : 'Being checked · screenshot sent') : b.st === 'overdue' ? 'Overdue' : 'Due ' + T.short(b.due)}</small></div><b class="tnum">${inr(b.amt)}</b>${b.st === 'verify' ? feePill('verify') : `<button class="btn btn-primary btn-sm" type="button" data-act="pay" data-p="${p.id}" data-m="${b.m}">Pay</button>`}</div>`).join('')}</div></div>` : ''}
   <div class="card"><div class="card-h"><h3>Past payments</h3></div><div class="list">${paid.length ? paid.map(x => `<div class="row"><div class="grow"><b>${T.monthName(x.m)}</b><small class="faint" style="display:block;font-size:12.5px">Paid ${T.short(T.date(x.at))} · ${esc(x.via)} · ${x.receipt}</small></div><span class="tnum" style="font-weight:600">${inr(x.amt)}</span><button class="btn btn-quiet btn-sm" type="button" data-act="receipt" data-p="${p.id}" data-m="${x.m}" aria-label="Receipt ${x.receipt}">${ic('receipt')}</button></div>`).join('') : '<div class="empty">No payments yet.</div>'}</div></div>`;
@@ -714,6 +728,7 @@ function parentProgress() {
   ${pr ? `<div class="card glow"><div class="card-b" style="display:grid;gap:16px">${(pr.skills || SPB(p.batch).skills).map((s, i) => `<div class="skill"><span>${s}</span><span class="pips">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= pr.scores[i] ? 'on' : ''}"></i>`).join('')}</span><b class="tnum">${pr.scores[i]}/5</b></div>`).join('')}
   ${pr.note ? `<div class="divider"></div><div class="who" style="align-items:flex-start">${av(pr.by, 'sm')}<div><b>Coach's note</b><p class="muted" style="font-size:14px;margin-top:4px;white-space:normal">${esc(pr.note)}</p></div></div>` : ''}</div></div>` : `<div class="card"><div class="card-b">${empty('star', 'You get a notification when the coach shares the first progress card.')}</div></div>`}
   ${badges.length ? `<div class="card"><div class="card-h"><h3>Badges</h3></div><div class="card-b hstack" style="gap:10px">${badges.map(b => `<span class="pill p-brand plain" style="height:30px;font-size:13px">${b}</span>`).join('')}</div></div>` : ''}
+  ${parentSport(p)}
   ${parentHealth(p)}`;
 }
 function parentHealth(p) {
@@ -796,7 +811,7 @@ function parentOfferHome() {
 }
 function offersView() {
   const L = B.offers || []; const live = L.filter(o => o.live);
-  const multi = MULTI(); const toOpts = [['all', 'All parents']].concat(multi ? C.sportsUsed(ACX()).map(k => ['sport:' + k, C.SPORTS[k].name + ' parents (all ' + C.SPORTS[k].name.toLowerCase() + ' batches)']) : []).concat(B.batches.map(b => [b.id, b.name + ' parents']));
+  const multi = MULTI(); const toOpts = [['all', 'All parents']].concat(multi ? C.sportsUsed(ACX()).map(k => ['sport:' + k, C.spName(ACX(), k) + ' parents (all ' + C.spName(ACX(), k).toLowerCase() + ' batches)']) : []).concat(B.batches.map(b => [b.id, b.name + ' parents']));
   const phones = B.offerPhones;
   const stat = (l, v, d) => `<div class="card kpi"><span class="label">${l}</span><span class="v">${v}</span><span class="d">${d}</span></div>`;
   return `<div class="page-head"><div><h2>Offers</h2><p>Send a fee discount, holiday camp or kit sale. Parents get a phone notification and see it in their app.</p></div></div>
@@ -836,7 +851,7 @@ function tournDetail(t) {
   <div class="stack"><div class="card glow"><div class="card-h"><div><h3>${esc(t.name)}</h3><div class="sub">${esc(t.format || t.cat)}${t.entry ? ' · entry ' + inr(t.entry) : ''}</div></div><div class="hstack">${am ? `<button class="btn btn-quiet btn-sm" type="button" data-act="editTourn" data-v="${t.id}">Edit</button><button class="btn btn-ghost btn-sm" type="button" data-act="addMatch">${ic('plus')}Add match</button>` : ''}</div></div>
     <div class="list">${t.matches.length ? t.matches.map(m => `<div class="fx"><div class="fx-d"><b>${T.short(m.date)}</b><small>${C.DOW[T.dow(m.date)]}${m.time ? ' · ' + T.t12(m.time) : ''}</small></div>
       <div class="fx-m"><div class="fx-teams"><span>${esc(us())}</span><span class="fx-score tnum">${m.score ? `${m.score[0]}<i>–</i>${m.score[1]}` : '<i>vs</i>'}</span><span>${esc(m.vs)}</span></div><small class="faint">${esc(m.venue)}${m.scorers && m.scorers.length ? ` · ${SPT(t).em} ${m.scorers.map(([p, n]) => esc(first((player(p) || { name: '?' }).name)) + (n > 1 ? ' ×' + n : '')).join(', ')}` : ''}</small></div>
-      <div class="fx-r">${resPill(m)}${ed && t.squad.length ? `<button class="btn ${m.score ? 'btn-quiet' : 'btn-primary'} btn-sm" type="button" data-act="result" data-m="${m.id}">${m.score ? 'Edit' : 'Add result'}</button>` : ''}${m.potm && player(m.potm) ? `<button class="btn btn-quiet btn-sm" type="button" data-act="cert" data-p="${m.potm}" data-m="${m.id}" title="Player of the match certificate">${ic('star')}<span class="hide-sm">${esc(first(player(m.potm).name))}</span></button>` : ''}</div></div>`).join('') : '<div class="empty">No matches added yet.</div>'}</div>
+      <div class="fx-r">${resPill(m)}${ed && t.squad.length ? `<button class="btn ${m.score ? 'btn-quiet' : 'btn-primary'} btn-sm" type="button" data-act="result" data-m="${m.id}">${m.score ? 'Edit' : 'Add result'}</button>` : ''}${ed && m.score && t.squad.length ? `<button class="btn btn-quiet btn-sm" type="button" data-act="sxStats" data-m="${m.id}" title="Player stats">${ic('chart')}<span class="hide-sm">Stats</span></button>` : ''}${m.potm && player(m.potm) ? `<button class="btn btn-quiet btn-sm" type="button" data-act="cert" data-p="${m.potm}" data-m="${m.id}" title="Player of the match certificate">${ic('star')}<span class="hide-sm">${esc(first(player(m.potm).name))}</span></button>` : ''}</div></div>`).join('') : '<div class="empty">No matches added yet.</div>'}</div>
     ${played.length ? `<div class="card-f" style="justify-content:flex-start;gap:8px 16px;font-size:14px;flex-wrap:wrap"><span>Won <b>${played.filter(m => m.score[0] > m.score[1]).length}</b></span><span>Drawn <b>${played.filter(m => m.score[0] === m.score[1]).length}</b></span><span>Lost <b>${played.filter(m => m.score[0] < m.score[1]).length}</b></span><span>${SPT(t).pt} <b>${gf}–${ga}</b></span>${am ? `<button class="btn btn-quiet btn-sm" type="button" data-act="tournResult" data-v="${t.id}" style="margin-left:auto">${t.result ? 'Final place: ' + esc(t.result) : 'Add final place'}</button>` : ''}</div>` : ''}</div></div>
   <div class="stack"><div class="card"><div class="card-h"><div><h3>Squad</h3><div class="sub">${t.squad.length} players picked</div></div>${ed ? `<button class="btn btn-ghost btn-sm" type="button" data-act="squad">${ic('players')}Pick squad</button>` : ''}</div>
     <div class="list">${sq.length ? sq.map(x => `<div class="row"><div class="who grow">${jersey(x.p)}<div><b>${esc(x.p.name)}</b><small>${x.mp} played${x.potm ? ` · ${x.potm}× player of the match` : ''}</small></div></div><span class="stat-chip" title="${SPT(t).pt}">${SPT(t).em} <b class="tnum">${x.g}</b></span>${ASSISTS(C.tournSport(ACX(), t)) ? `<span class="stat-chip" title="Assists">🅰 <b class="tnum">${x.a}</b></span>` : ''}</div>`).join('') : '<div class="empty">No squad picked yet.</div>'}</div></div></div></div>`;
@@ -894,16 +909,16 @@ function groundsView() {
   const cell = (d, s) => { const b = B.batches.find(b => b.ground === g && b.time === s && C.isOn(b, d)); if (b) return `<td><span class="slot" style="--c:${TINT[b.tint]}">${esc(b.name)}</span></td>`;
     const k = B.bookings.find(x => x.gid === g && x.date === d && x.time === s); if (k) return `<td><button class="slot" type="button" style="--c:var(--brand);cursor:pointer" data-act="unbook" data-id="${k.id}" title="${esc(k.what)} · tap to remove">${esc(k.what)}</button></td>`;
     return `<td><button class="slot free" type="button" data-act="book" data-d="${d}" data-t="${s}">Free</button></td>`; };
-  return `<div class="page-head"><div><h2>${VN(1)}</h2><p>Which batch is on which ${VN(0, 1)} this week. Tap a free slot to book it.</p></div><div class="hstack">${B.grounds.length > 1 ? `<div class="seg" role="group" aria-label="${VN()}">${B.grounds.map(x => `<button type="button" data-act="ground" data-v="${x.id}" aria-pressed="${g === x.id}">${esc(x.name.split(',')[0])}</button>`).join('')}</div>` : ''}${role === 'admin' ? `<button class="btn btn-ghost" type="button" data-act="addGround">${ic('plus')}${VN()}</button>` : ''}</div></div>
+  return `<div class="page-head"><div><h2>${VN(1)}</h2><p>Which batch is on which ${VN(0, 1)} this week. Tap a free slot to book it.</p></div><div class="hstack">${B.grounds.length > 4 ? `<select class="select" id="groundSel" aria-label="${VN()}" style="max-width:320px">${B.grounds.map(x => `<option value="${x.id}" ${g === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : B.grounds.length > 1 ? `<div class="seg" role="group" aria-label="${VN()}">${B.grounds.map(x => `<button type="button" data-act="ground" data-v="${x.id}" aria-pressed="${g === x.id}">${esc(x.name.split(',')[0])}</button>`).join('')}</div>` : ''}${role === 'admin' ? `<button class="btn btn-ghost" type="button" data-act="addGround">${ic('plus')}${VN()}</button>` : ''}</div></div>
   ${B.grounds.length ? `<div class="card glow"><div class="card-h"><div><h3>${esc(ground(g).name)}</h3><div class="sub">Next 7 days</div></div>${role === 'admin' ? `<button class="btn btn-quiet btn-sm" type="button" data-act="editGround" data-v="${g}">Edit</button>` : ''}</div><div class="table-wrap"><table class="t grid-t"><thead><tr><th>Time</th>${days.map(d => `<th class="c">${d === B.today ? 'Today' : C.DOW[T.dow(d)] + ' ' + +d.slice(8)}</th>`).join('')}</tr></thead><tbody>${times.map(s => `<tr><td class="mono" style="font-size:12.5px">${T.t12(s)}</td>${days.map(d => cell(d, s)).join('')}</tr>`).join('')}</tbody></table></div></div>` : ''}
   <div class="note">${ic('pin')}<span>Bookings show up for coaches and the manager straight away.</span></div>`;
 }
 
 /* ---------- screens per app ---------- */
 const VIEWS = {
-  admin: { offers: offersView, home: adminHome, admissions: admissionsView, players: () => playersView('admin'), batches: () => batchesView('admin'), attendance: () => attendanceView('admin'), fees: feesView, reminders: remindersView, staff: staffView, parents: parentsView, notices: () => `<div class="page-head"><div><h2>Notices</h2><p>Post to all parents, one batch, or coaches.</p></div></div>${noticesView(true)}`, reports: reportsView, setup: setupView, tournaments: () => tournamentsView('admin'), training: () => trainingView('admin'), health: healthView, kit: kitView, money: moneyView, grounds: groundsView },
-  manager: { offers: offersView, home: managerHome, staffatt: () => `<div class="page-head"><div><h2>Coach attendance</h2><p>Mark each coach as they arrive. The time is saved.</p></div></div>${staffMark(true)}`, attendance: () => attendanceView('manager'), admissions: admissionsView, players: () => playersView('manager'), batches: () => batchesView('manager'), notices: () => `<div class="page-head"><div><h2>Notices</h2></div></div>${noticesView(true)}`, tournaments: () => tournamentsView('manager'), training: () => trainingView('manager'), health: healthView, grounds: groundsView, kit: kitView },
-  coach: { home: coachHome, mark: coachMark, training: () => trainingView('coach'), matches: () => tournamentsView('coach'), progress: coachProgress, myatt: coachMyAtt, notices: () => `<div><h2 style="font-size:24px">Notices</h2></div>${noticesView(B.myBatches.length > 0)}` },
+  admin: { sport: () => sportView('admin'), offers: offersView, home: adminHome, admissions: admissionsView, players: () => playersView('admin'), batches: () => batchesView('admin'), attendance: () => attendanceView('admin'), fees: feesView, reminders: remindersView, staff: staffView, parents: parentsView, notices: () => `<div class="page-head"><div><h2>Notices</h2><p>Post to all parents, one batch, or coaches.</p></div></div>${noticesView(true)}`, reports: reportsView, setup: setupView, tournaments: () => tournamentsView('admin'), training: () => trainingView('admin'), health: healthView, kit: kitView, money: moneyView, grounds: groundsView },
+  manager: { sport: () => sportView('manager'), offers: offersView, home: managerHome, staffatt: () => `<div class="page-head"><div><h2>Coach attendance</h2><p>Mark each coach as they arrive. The time is saved.</p></div></div>${staffMark(true)}`, attendance: () => attendanceView('manager'), admissions: admissionsView, players: () => playersView('manager'), batches: () => batchesView('manager'), notices: () => `<div class="page-head"><div><h2>Notices</h2></div></div>${noticesView(true)}`, tournaments: () => tournamentsView('manager'), training: () => trainingView('manager'), health: healthView, grounds: groundsView, kit: kitView },
+  coach: { sport: () => sportView('coach'), home: coachHome, mark: coachMark, training: () => trainingView('coach'), matches: () => tournamentsView('coach'), progress: coachProgress, myatt: coachMyAtt, notices: () => `<div><h2 style="font-size:24px">Notices</h2></div>${noticesView(B.myBatches.length > 0)}` },
   parent: { offers: parentOffers, home: parentHome, attendance: parentAtt, fees: parentFees, matches: parentMatches, progress: parentProgress, notices: () => `${childTabs()}<div><h2 style="font-size:24px">Notices</h2></div>${noticesView(false)}` }
 };
 function parentMatches() {
@@ -1090,7 +1105,7 @@ function modal() {
   if (m.t === 'kitGive') { const p = player(m.p); title = 'Kit for ' + p.name; h = `${SEL('kg-s', 'Size', ['XS', 'S', 'M', 'L', 'XL'].map(x => [x, x]), 'M')}<p class="faint" style="font-size:13px">Number ${p.no} and name printed on the kit.</p>`; foot = btns('Cancel', 'Mark given', 'saveKit', 'ok'); }
   if (m.t === 'batch') { const b = m.b ? batch(m.b) : null; title = b ? 'Edit ' + b.name : 'New batch'; const days = b ? b.days : [1, 3, 5];
     h = `<div class="grid g2">${F('b-n', 'Batch name', b ? b.name : '', { ph: 'e.g. U-10 Morning' })}${F('b-a', 'Ages', b ? b.age : '', { ph: 'e.g. 8 to 10 yrs' })}</div>
-    <label class="field" for="b-sp"><span>Sport</span><select class="select" id="b-sp">${B.sports.map(([k, nm]) => `<option value="${k}" ${k === (b ? SPK(b.id) : B.academy.sport || 'football') ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select><small class="faint" style="font-size:12.5px" id="b-sp-note">${sportNote(b ? SPK(b.id) : B.academy.sport || 'football', b)}</small></label>
+    <label class="field" for="b-sp"><span>Sport</span><select class="select" id="b-sp">${B.sports.map(([k, nm]) => `<option value="${k}" ${k === (b ? SPK(b.id) : B.academy.sport || 'football') ? 'selected' : ''}>${esc(nm)}</option>`).join('')}</select><small class="faint" style="font-size:12.5px" id="b-sp-note">${sportNote(b ? SPK(b.id) : B.academy.sport || 'football', b)}</small></label>${otherBox('b-other', b ? SPK(b.id) : B.academy.sport || 'football', B.academy.otherName)}
     <div class="field"><span>Training days</span><div class="daypick">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" data-day="${d}" ${days.includes(d) ? 'checked' : ''} aria-label="${C.DOW[d]}"><span>${C.DOW[d]}</span></label>`).join('')}</div></div>
     <div class="grid g3">${F('b-t', 'Start time', b ? b.time : '07:00', { type: 'time' })}${F('b-m', 'Minutes', b ? b.mins : 60, { im: 'numeric' })}${F('b-f', 'Monthly fee (₹)', b ? b.fee : '', { im: 'numeric' })}</div>
     <div class="grid g2">${SEL('b-g', VN(), B.grounds.map(g => [g.id, g.name]), b ? b.ground : (B.grounds[0] || {}).id)}${SEL('b-c', 'Coach', [['', 'No coach yet'], ...B.staff.filter(s => s.role === 'coach').map(s => [s.id, s.name])], b ? b.coach : '')}</div>
@@ -1100,7 +1115,7 @@ function modal() {
     h = `${next.length ? SEL('cx-d', 'Which day', next.map(d => [d, T.long(d)]), next[0]) + F('cx-w', 'Reason (parents see this)', '', { ph: 'e.g. ' + VN() + ' under maintenance' }) : '<p class="muted">No sessions in the next 7 days.</p>'}${offs.length ? `<span class="label">Already cancelled</span>${offs.map(d => `<div class="between"><span>${T.long(d)}</span><button class="btn btn-quiet btn-sm" type="button" data-act="undoOff" data-b="${b.id}" data-d="${d}">Put back on</button></div>`).join('')}` : ''}`;
     foot = next.length ? btns('Close', 'Cancel session and tell parents', 'saveCancel', 'bell') : ''; }
   if (m.t === 'tourn') { const t = m.id ? B.tournaments.find(x => x.id === m.id) : null; title = t ? 'Edit tournament' : 'New tournament';
-    h = `${F('t-n', 'Name', t ? t.name : '', { ph: 'e.g. Navi Mumbai Youth Cup' })}<div class="grid g2">${SEL('t-c', 'Type', ['League', 'Cup', 'Friendly', 'Festival'].map(x => [x, x]), t ? t.cat : 'Cup')}${SEL('t-b', 'Batch', [['', 'Any batch'], ...B.batches.map(b => [b.id, b.name + (MULTI() ? ' · ' + SPB(b.id).name : '')])], t ? t.batch : '')}</div>${MULTI() ? SEL('t-sp', 'Sport (when it is for any batch)', C.sportsUsed(ACX()).map(k => [k, C.SPORTS[k].name]), t ? C.tournSport(ACX(), t) : B.academy.sport || 'football') : ''}
+    h = `${F('t-n', 'Name', t ? t.name : '', { ph: 'e.g. Navi Mumbai Youth Cup' })}<div class="grid g2">${SEL('t-c', 'Type', ['League', 'Cup', 'Friendly', 'Festival'].map(x => [x, x]), t ? t.cat : 'Cup')}${SEL('t-b', 'Batch', [['', 'Any batch'], ...B.batches.map(b => [b.id, b.name + (MULTI() ? ' · ' + SPB(b.id).name : '')])], t ? t.batch : '')}</div>${MULTI() ? SEL('t-sp', 'Sport (when it is for any batch)', C.sportsUsed(ACX()).map(k => [k, C.spName(ACX(), k)]), t ? C.tournSport(ACX(), t) : B.academy.sport || 'football') : ''}
     <div class="grid g2">${F('t-s', 'Starts', t ? t.start : '', { type: 'date' })}${F('t-e', 'Ends', t ? t.end : '', { type: 'date' })}</div>${F('t-v', 'Venue', t ? t.venue : '')}<div class="grid g2">${F('t-f', 'Format', t ? t.format : '', { ph: 'e.g. Groups, then knockouts' })}${F('t-x', 'Entry fee (₹)', t ? t.entry : '', { im: 'numeric', ph: 'Added to expenses' })}</div>`;
     foot = (t && role === 'admin' ? `<button class="btn btn-quiet" type="button" data-act="delTourn" data-v="${t.id}">Remove</button>` : '') + btns('Cancel', 'Save', 'saveTourn', 'ok'); }
   if (m.t === 'match') { const t = B.tournaments.find(x => x.id === U.tourn); title = 'Add match · ' + t.name; h = `${F('mt-vs', 'Against', '', { ph: 'Other team' })}<div class="grid g2">${F('mt-d', 'Date', t.start >= B.today ? t.start : B.today, { type: 'date' })}${F('mt-t', SPT(t).start, '08:00', { type: 'time' })}</div>${F('mt-v', 'Venue', t.venue)}`; foot = btns('Cancel', 'Add match', 'saveMatch', 'plus'); }
@@ -1133,6 +1148,7 @@ function modal() {
     else h = `<div class="steps">${st(1, 'Android (Chrome)', 'Tap the ⋮ menu, then Install app or Add to Home screen.')}${st(2, 'iPhone and iPad (Safari)', 'Tap Share, then Add to Home Screen.')}${st(3, 'Laptop (Chrome or Edge)', 'Click the install icon at the right end of the address bar.')}</div>`;
     h += `<p class="faint" style="font-size:13px">The app always opens the latest version. There is nothing to update by hand.</p>`;
     foot = `<button class="btn btn-primary" type="button" data-act="close">Got it</button>`; }
+  { const sx = B && sxModal(m); if (sx) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, sx)); }
   return `<div class="scrim" data-act="scrim"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="card-h"><h3>${esc(title)}</h3><button class="icon-btn" type="button" data-act="close" aria-label="Close" style="width:34px;height:34px">${ic('x')}</button></div><div class="card-b">${h}</div>${foot ? `<div class="card-f">${foot}</div>` : ''}</div></div>`;
 }
 function cashMonths(pid, sel) { const p = player(pid); const ob = (p.bills || []).filter(b => b.st === 'due' || b.st === 'overdue' || b.st === 'verify'); if (!ob.length) return '<p class="faint">Nothing open for this player.</p>'; return SEL('c-m', 'For which month', ob.map(b => [b.m, `${T.monthName(b.m)} · ${inr(b.amt)}${b.st === 'verify' ? ' · UPI being checked' : ''}`]), sel || ob[0].m); }
@@ -1217,7 +1233,7 @@ document.addEventListener('click', async e => {
     staffReset: async () => showCreds(await act('staff.reset', { id: d.s })),
     addBatch: () => { if (role !== 'admin') return; openModal({ t: 'batch' }); },
     editBatch: () => openModal({ t: 'batch', b: d.b }),
-    saveBatch: () => act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp') }),
+    saveBatch: () => act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp'), otherName: val('b-other') }),
     delBatch: () => { if (armed(a, 'Tap again: remove')) act('batch.delete', { id: d.b }); },
     cancelSession: () => openModal({ t: 'cancel', b: d.b }),
     saveCancel: () => act('batch.off', { id: M.b, date: val('cx-d'), why: val('cx-w') }),
@@ -1307,10 +1323,11 @@ document.addEventListener('click', async e => {
     buyTest: async () => { const r = await DemoAPI.buyPlan(M.plan); await refresh(); U.modal = null; rerender(); toast(r.msg, CFG.hosted ? undefined : { href: 'hq.html', label: 'See it in HQ' }); },
     lic: async () => { const code = val('lic'); if (!/^VFB-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code)) return toast('Keys look like VFB-XXXX-XXXX-XXXX'); try { const r = await API.activateKey(code); await refresh(); rerender(); toast(r.msg || 'Key activated'); } catch (er) { fail(er); } },
     saveFees: () => act('academy.save', { upi: val('s-upi'), payee: val('s-payee'), dueDay: val('s-due'), lateAfter: val('s-lateafter'), lateFee: val('s-late') }),
-    saveAcademy: () => act('academy.save', { name: val('s-name'), place: val('s-place'), sport: val('s-sport'), selfCheckin: !!($('#s-self') || {}).checked }),
+    saveAcademy: () => act('academy.save', { name: val('s-name'), place: val('s-place'), sport: val('s-sport'), otherName: val('s-other'), selfCheckin: !!($('#s-self') || {}).checked }),
     savePw: async () => { try { const r = await API.changePw(val('ac-old'), val('ac-new')); closeModal(); toast(r.msg || 'Password changed'); } catch (er) { fail(er); } },
     savePhone: () => act('parent.phone', { phone: val('ac-ph') })
   };
+  if (!H[act_] && SXH[act_]) { await SXH[act_](d, a); return; }
   if (H[act_]) { if (a.tagName === 'BUTTON' && a.closest('form') && a.type === 'submit') return; await H[act_](); }
 });
 function readSc() { if (!U.modal || !U.modal.sc) return; U.modal.sc = U.modal.sc.map((s, i) => { const sel = document.querySelector(`[data-sc="${i}"]`), n = document.querySelector(`[data-scn="${i}"]`); return [sel ? sel.value : s[0], n ? Math.max(1, +n.value || 1) : s[1]]; }); }
@@ -1327,9 +1344,11 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'pb') { U.pb = t.value; rerender(); }
+  if (t.id === 'groundSel') { U.ground = t.value; rerender(); }
   if (t.id === 'feeMonth') { U.feeMonth = t.value; rerender(); }
   if (t.id === 'sday') { U.sday = t.value; rerender(); }
   if (t.id === 'progP') { readProg(); U.progP = t.value; rerender(); }
+  if (['f-sport', 's-sport', 'b-sp'].includes(t.id)) { const i = $('#' + t.id.replace(/-(sport|sp)$/, '-other')); const box = i && i.closest('[data-other-for]'); if (box) { box.hidden = t.value !== 'other'; if (t.value === 'other' && !i.value) i.focus(); } }
   if (t.id === 'b-sp') { const n = $('#b-sp-note'); if (n) n.innerHTML = sportNote(t.value, U.modal && U.modal.b ? batch(U.modal.b) : null); }
   if (t.id === 'c-p') { $('#c-months').innerHTML = cashMonths(t.value); }
   if (t.dataset.rule) act('reminders.save', { rules: { [t.dataset.rule]: t.checked } }, { quiet: true }).then(() => toast(t.checked ? 'Reminder on' : 'Reminder off'));
@@ -1394,7 +1413,7 @@ document.addEventListener('submit', async e => {
     btn.disabled = true;
     try {
       if (kind === 'login') { const r = await API.login(em, pw); await afterLogin(r); }
-      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), code: val('f-code'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true }, r)); toast(`Academy created. Your ${CFG.plans.trial}-day trial has started.`); }
+      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), otherName: val('f-other'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), code: val('f-code'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true }, r)); toast(`Academy created. Your ${CFG.plans.trial}-day trial has started.`); }
       else if (kind === 'forgot') { const r = await API.forgot(em); showAuthErr(''); toast(r.msg || 'If this email has an account, a link is on its way.'); }
       else if (kind === 'reset') { await API.resetPw(f.dataset.token, pw); toast('Password saved. Log in now.'); go('login'); }
     } catch (er) { showAuthErr(er.message); }
@@ -1749,4 +1768,179 @@ function trDom(root) {
   root.querySelectorAll('[placeholder],[aria-label],[title]').forEach(e => ['placeholder', 'aria-label', 'title'].forEach(a => { const v = e.getAttribute(a); if (v) { const t = trS(v); if (t !== v) e.setAttribute(a, t); } }));
 }
 document.addEventListener('change', e => { if (e.target.matches && e.target.matches('[data-lang]')) setLang(e.target.value); });
+
+/* ---------- sport records (1.12.0): levels/belts, gradings, personal bests, fitness, weight, ladder, trials, match stats ---------- */
+const SXD = () => (B && B.sx) || { prof: {}, best: {}, recs: [], stats: {}, wl: {}, age: {}, ladders: {}, ladderLog: [], gradings: [], trials: [], ready: [] };
+const SXC = k => C.sxOf(k);
+const sxProf = pid => SXD().prof[pid] || { lv: 0, hist: [], vids: [], pos: '', reg: '', x: {} };
+const sxEvents = k => C.sxEvents(k);
+const fmtV = (unit, v) => esc(C.fmtVal(unit, v));
+const lvName = (k, lv) => SXC(k).lv[lv || 0] || SXC(k).lv[0];
+const sxPool = () => B.players.filter(p => B.me.role !== 'coach' || B.myBatches.includes(p.batch));
+const sxBatches = () => B.batches.filter(b => B.me.role !== 'coach' || B.myBatches.includes(b.id));
+const trend = o => o.prev == null || o.dir === 'none' ? '' : o.last === o.prev ? '<span class="faint">=</span>' : ((o.dir === 'low') === (o.last < o.prev) ? '<span class="sx-up" title="Better than last time">▲</span>' : '<span class="sx-down" title="Not as good as last time">▼</span>');
+const latestWt = pid => { const o = (SXD().best[pid] || {}).wt; return o ? o.last : null; };
+// stat totals in words, per sport
+function statLine(k, t) {
+  if (!t || !t.mp) return '';
+  t = C.statDerive(Object.assign({}, t));
+  const X = SXC(k), parts = [`${t.mp} match${t.mp > 1 ? 'es' : ''}`];
+  if (k === 'cricket') { if (t.r != null) parts.push(`${t.r} runs${t.b ? ` off ${t.b} balls (SR ${t.sr})` : ''}${t.avg != null ? `, avg ${t.avg}` : ''}`); if (t.w != null || t.ov) parts.push(`${t.w || 0} wkts${t.econ != null ? `, econ ${t.econ}` : ''}`); if (t.ct) parts.push(`${t.ct} catches`); if (t.f4 || t.s6) parts.push(`${t.f4 || 0}×4, ${t.s6 || 0}×6`); return parts.join(' · '); }
+  X.st.forEach(([key, label]) => { if (t[key] != null && key !== 'pos') parts.push(`${t[key]} ${label.replace(/ \(.*\)$/, '').toLowerCase()}`); });
+  return parts.join(' · ');
+}
+/* ---------- staff page ---------- */
+function sportView(role) {
+  const bs = sxBatches(); if (!bs.length) return `<div class="page-head"><div><h2>Sport records</h2></div></div><div class="card"><div class="card-b">${empty('star', 'Add a batch first. Records, levels and trials follow each batch\'s sport.')}</div></div>`;
+  if (!bs.some(b => b.id === U.sxB)) U.sxB = bs[0].id;
+  const b = batch(U.sxB), k = SPK(b.id), S = SPB(b.id), X = SXC(k), tabs = [['squad', 'Squad'], ['levels', X.lw === 'Belt' ? 'Belts & gradings' : X.lw + 's & gradings'], ['records', 'Records & fitness']].concat(X.ladder ? [['ladder', 'Ladder']] : []).concat([['trials', 'Trials']]);
+  if (!tabs.some(t => t[0] === U.sxTab)) U.sxTab = 'squad';
+  const head = `<div class="page-head"><div><h2>Sport records</h2><p>${X.lw === 'Belt' ? 'Belts' : X.lw + 's'}, personal bests, fitness tests, match stats and team trials. Parents see their child's records in their app.</p></div></div>
+  <div class="sx-bar"><label class="field" for="sxB" style="min-width:0"><span>Batch</span><select class="select" id="sxB">${bs.map(x => `<option value="${x.id}" ${x.id === b.id ? 'selected' : ''}>${esc(x.name)} · ${esc(C.spName(ACX(), SPK(x.id)))}</option>`).join('')}</select></label>
+  <div class="seg sx-tabs" role="group" aria-label="Section">${tabs.map(([v, l]) => `<button type="button" data-act="sxTab" data-v="${v}" aria-pressed="${U.sxTab === v}">${l}</button>`).join('')}</div></div>`;
+  const ps = B.players.filter(p => p.batch === b.id);
+  const body = { squad: sxSquad, levels: sxLevels, records: sxRecords, ladder: sxLadder, trials: sxTrials }[U.sxTab](b, k, S, X, ps);
+  return head + body;
+}
+function sxSquad(b, k, S, X, ps) {
+  if (!ps.length) return `<div class="card"><div class="card-b">${empty('players', 'No players in this batch yet.')}</div></div>`;
+  const D = SXD(), lad = D.ladders[b.id] || [];
+  return `<div class="card"><div class="card-h"><div><h3>${esc(b.name)}</h3><div class="sub">${S.em || ''} ${esc(S.name)} · ${ps.length} players · tap a player for the full record</div></div></div>
+  <div class="list sx-l">${ps.map(p => { const pr = sxProf(p.id), best = D.best[p.id] || {}, bits = [D.age[p.id], pr.pos].filter(Boolean);
+    const key = X.rating && best.elo ? `Rating ${best.elo.last}` : X.ladder && lad.includes(p.id) ? `Ladder #${lad.indexOf(p.id) + 1} · ${D.wl[p.id].w}W ${D.wl[p.id].l}L` : (() => { const e = X.ev.find(x => best[x[0]]); return e ? `${e[1]}: ${C.fmtVal(e[2], best[e[0]].best)}` : ''; })();
+    const wt = latestWt(p.id), wc = wt ? C.weightCat(k, wt) : '';
+    return `<button type="button" class="row sx-row" data-act="sxP" data-p="${p.id}"><div class="who grow">${jersey(p)}<div><b>${esc(p.name)}</b><small>${esc(bits.join(' · ') || 'No position yet')}${key ? ' · ' + esc(key) : ''}${wc ? ' · ' + esc(wc) : ''}</small></div></div><span class="pill p-brand plain sx-lv">${esc(lvName(k, pr.lv))}</span></button>`; }).join('')}</div></div>`;
+}
+function sxLevels(b, k, S, X, ps) {
+  const D = SXD(), ready = D.ready.filter(r => ps.some(p => p.id === r.pid)), gs = D.gradings.filter(g => g.bid === b.id);
+  const counts = X.lv.map((_, i) => ps.filter(p => (sxProf(p.id).lv || 0) === i).length);
+  return `<div class="grid g2 sx-g">
+  <div class="card"><div class="card-h"><div><h3>Ready for the next ${X.lw.toLowerCase()}</h3><div class="sub">${X.min}+ sessions attended since their last ${X.lw.toLowerCase()}</div></div>${ready.length ? `<button class="btn btn-primary btn-sm" type="button" data-act="sxGrade" data-ready="1">${ic('plus')}Plan grading</button>` : ''}</div>
+  <div class="list sx-l">${ready.length ? ready.map(r => { const p = player(r.pid); return `<div class="row"><div class="who grow">${jersey(p)}<div><b>${esc(p.name)}</b><small>${esc(lvName(k, sxProf(p.id).lv))} → ${esc(lvName(k, (sxProf(p.id).lv || 0) + 1))}</small></div></div><span class="pill p-ok plain">${r.n} sessions</span></div>`; }).join('') : `<div class="card-b">${empty('star', 'Nobody has enough sessions yet. Players show here once they are ready.')}</div>`}</div></div>
+  <div class="card"><div class="card-h"><h3>${X.lw}s in this batch</h3></div><div class="card-b sx-ladder-bars">${X.lv.map((l, i) => `<div class="sx-bar-row"><span>${esc(l)}</span><i style="--w:${ps.length ? Math.round(counts[i] / ps.length * 100) : 0}%"></i><b class="tnum">${counts[i]}</b></div>`).join('')}</div></div></div>
+  <div class="card"><div class="card-h"><div><h3>Gradings</h3><div class="sub">Plan a ${X.lw.toLowerCase()} test, then mark pass or fail. Passing moves the player up and their parent gets a certificate.</div></div><button class="btn btn-ghost btn-sm" type="button" data-act="sxGrade">${ic('plus')}New grading</button></div>
+  <div class="list sx-l">${gs.length ? gs.map(g => { const pass = g.cands.filter(id => g.res[id] === 'pass').length, fail = g.cands.filter(id => g.res[id] === 'fail').length;
+    return `<div class="row"><div class="grow"><b>${esc(g.title)}</b><small>${T.full(g.date)} · ${g.cands.length} player${g.cands.length > 1 ? 's' : ''}${pass || fail ? ` · ${pass} passed, ${fail} not yet` : ''}</small></div><div class="hstack">${g.done ? '<span class="pill p-ok">Done</span>' : g.date < B.today ? '<span class="pill p-warn">Add results</span>' : '<span class="pill p-brand plain">Coming up</span>'}<button class="btn btn-quiet btn-sm" type="button" data-act="sxGrade" data-g="${g.id}">Edit</button><button class="btn ${g.done ? 'btn-ghost' : 'btn-primary'} btn-sm" type="button" data-act="sxGradeRes" data-g="${g.id}">Results</button></div></div>`; }).join('') : `<div class="card-b">${empty('calendar', 'No gradings planned for this batch.')}</div>`}</div></div>`;
+}
+function sxRecords(b, k, S, X, ps) {
+  const D = SXD(), evs = sxEvents(k); if (!evs.some(e => e[0] === U.sxEv)) U.sxEv = (evs[0] || [])[0];
+  const e = evs.find(x => x[0] === U.sxEv), rows = ps.map(p => ({ p, o: (D.best[p.id] || {})[e[0]] })).filter(x => x.o).sort((a, c) => e[3] === 'low' ? a.o.best - c.o.best : c.o.best - a.o.best);
+  const recent = D.recs.filter(r => ps.some(p => p.id === r.pid)).sort((a, c) => c.date < a.date ? -1 : c.date > a.date ? 1 : c.at - a.at).slice(0, 12);
+  return `<div class="card"><div class="card-h"><div><h3>Leaderboard</h3><div class="sub">Best ${e[3] === 'low' ? '(fastest)' : ''} for each player in ${esc(b.name)}</div></div><button class="btn btn-primary btn-sm" type="button" data-act="sxRec">${ic('plus')}Add a result</button></div>
+  <div class="card-b" style="padding-bottom:0"><label class="field" for="sxEv"><span>Event or test</span><select class="select" id="sxEv">${[['Sport', X.ev], ['Fitness tests', C.FITNESS], ['Body', evs.filter(x => x[0] === 'wt')]].filter(g => g[1].length).map(([gl, list]) => `<optgroup label="${gl}">${list.map(x => `<option value="${x[0]}" ${x[0] === e[0] ? 'selected' : ''}>${esc(x[1])}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
+  <div class="list sx-l">${rows.length ? rows.map((x, i) => `<div class="row"><span class="sx-rank tnum">${e[3] === 'none' ? '' : i + 1}</span><div class="who grow">${jersey(x.p)}<div><b>${esc(x.p.name)}</b><small>${e[3] === 'none' ? 'Latest ' + T.short(x.o.lastDate) : 'Best on ' + T.short(x.o.bestDate)} · ${x.o.n} result${x.o.n > 1 ? 's' : ''}${e[0] === 'wt' && C.weightCat(k, x.o.last) ? ' · ' + esc(C.weightCat(k, x.o.last)) : ''}</small></div></div><b class="tnum">${fmtV(e[2], e[3] === 'none' ? x.o.last : x.o.best)}</b>${trend(x.o)}</div>`).join('') : `<div class="card-b">${empty('chart', 'No results for this yet. Add one after a session or test day.')}</div>`}</div></div>
+  <div class="card"><div class="card-h"><h3>Latest results</h3></div><div class="list sx-l">${recent.length ? recent.map(r => { const p = player(r.pid), ev = C.sxEvent(k, r.ev) || ['', r.ev, 'n']; return `<div class="row"><div class="grow"><b>${esc(p ? p.name : '')}</b><small>${esc(ev[1])} · ${T.short(r.date)} · ${esc(r.by)}${r.note ? ' · ' + esc(r.note) : ''}</small></div><b class="tnum">${fmtV(ev[2], r.val)}</b><button class="btn btn-quiet btn-sm" type="button" data-act="sxRecDel" data-id="${r.id}" aria-label="Remove">${ic('x')}</button></div>`; }).join('') : `<div class="card-b"><p class="faint">Nothing yet.</p></div>`}</div></div>`;
+}
+function sxLadder(b, k, S, X, ps) {
+  const D = SXD(), L = (D.ladders[b.id] || []).map(player).filter(Boolean), log = D.ladderLog.filter(x => x.bid === b.id).slice(0, 10);
+  return `<div class="grid g2 sx-g"><div class="card"><div class="card-h"><div><h3>Ranking ladder</h3><div class="sub">Win against a player above you and you take their place.</div></div><button class="btn btn-primary btn-sm" type="button" data-act="sxLad">${ic('plus')}Add result</button></div>
+  <div class="list sx-l">${L.length ? L.map((p, i) => `<div class="row"><span class="sx-rank tnum">${i + 1}</span><div class="who grow">${jersey(p)}<div><b>${esc(p.name)}</b><small>${D.wl[p.id].w} won · ${D.wl[p.id].l} lost</small></div></div>${i === 0 ? '<span class="pill p-ok plain">Top</span>' : ''}</div>`).join('') : `<div class="card-b">${empty('trophy', 'No players yet.')}</div>`}</div></div>
+  <div class="card"><div class="card-h"><h3>Recent ladder matches</h3></div><div class="list sx-l">${log.length ? log.map(x => `<div class="row"><div class="grow"><b>${esc((player(x.w) || {}).name || '')} beat ${esc((player(x.l) || {}).name || '')}</b><small>${T.short(x.date)}${x.score ? ' · ' + esc(x.score) : ''} · ${esc(x.by)}</small></div></div>`).join('') : `<div class="card-b"><p class="faint">No ladder matches yet.</p></div>`}</div></div></div>`;
+}
+function sxTrials() {
+  const D = SXD(), ts = D.trials;
+  return `<div class="card"><div class="card-h"><div><h3>Selection trials and team picks</h3><div class="sub">Rate players out of 10, pick the team, and the picked players' parents are told.</div></div><button class="btn btn-primary btn-sm" type="button" data-act="sxTrial">${ic('plus')}New trial</button></div>
+  <div class="list sx-l">${ts.length ? ts.map(t => `<div class="row"><div class="grow"><b>${esc(t.title)}</b><small>${T.full(t.date)} · ${t.cands.length} trying out${t.spots ? ` · ${t.spots} places` : ''}${t.picked.length ? ` · ${t.picked.length} picked` : ''}</small></div><div class="hstack"><button class="btn btn-quiet btn-sm" type="button" data-act="sxTrial" data-t="${t.id}">Edit</button><button class="btn ${t.done ? 'btn-ghost' : 'btn-primary'} btn-sm" type="button" data-act="sxTrialScore" data-t="${t.id}">Rate and pick</button></div></div>`).join('') : `<div class="card-b">${empty('trophy', 'No trials yet. Use one for district team selection, a school team or the academy\'s A team.')}</div>`}</div></div>`;
+}
+/* ---------- parent: the child's sport record (inside Progress & health) ---------- */
+function parentSport(p) {
+  const D = SXD(), k = SPK(p.batch), X = SXC(k), pr = sxProf(p.id), best = D.best[p.id] || {}, st = D.stats[p.id], wl = D.wl[p.id] || { w: 0, l: 0 };
+  const lad = D.ladders[p.batch] || [], wt = latestWt(p.id), grade = D.gradings.find(g => g.cands.includes(p.id) && !g.res[p.id] && g.date >= B.today);
+  const sportEv = X.ev.filter(e => best[e[0]]), fit = C.FITNESS.filter(e => best[e[0]]), trials = D.trials.filter(t => t.cands.includes(p.id));
+  const facts = [['Age group', D.age[p.id]], [X.pos.length ? 'Position / event' : '', pr.pos]].concat(X.prof.map(([key, label]) => [label, (pr.x || {})[key]])).concat([[X.reg, pr.reg]]).filter(x => x[0] && x[1]);
+  const evRow = e => { const o = best[e[0]]; return `<div class="row"><div class="grow"><b>${esc(e[1])}</b><small>${o.dir === 'none' ? 'Latest ' + T.short(o.lastDate) : `Best on ${T.short(o.bestDate)}${o.n > 1 ? ` · latest ${C.fmtVal(e[2], o.last)}` : ''}`}</small></div><b class="tnum">${fmtV(e[2], o.dir === 'none' ? o.last : o.best)}</b>${trend(o)}</div>`; };
+  return `<div class="card glow sx-parent"><div class="card-h"><div><h3>${SPB(p.batch).em || ''} ${esc(C.spName(ACX(), k))} record</h3><div class="sub">${esc(batch(p.batch).name)}</div></div><button class="btn btn-ghost btn-sm" type="button" data-act="sxCert" data-p="${p.id}">${ic('down')}Certificate</button></div>
+  <div class="card-b" style="display:grid;gap:14px"><div class="sx-belt"><span class="label">${X.lw}</span><b class="disp">${esc(lvName(k, pr.lv))}</b><div class="sx-steps">${X.lv.map((l, i) => `<i class="${i <= (pr.lv || 0) ? 'on' : ''}" title="${esc(l)}"></i>`).join('')}</div>${pr.hist[0] ? `<small class="faint">Since ${T.full(pr.hist[0].date)} · ${esc(pr.hist[0].by)}</small>` : ''}</div>
+  ${grade ? `<div class="note">${ic('calendar')}<span><b>${esc(grade.title)}</b> on ${T.full(grade.date)}. ${esc(first(p.name))} is taking part.</span></div>` : ''}
+  ${X.ladder && lad.includes(p.id) ? `<div class="kpis sx-k"><div class="card kpi"><span class="label">Ladder rank</span><span class="v tnum">#${lad.indexOf(p.id) + 1}<small> of ${lad.length}</small></span></div><div class="card kpi"><span class="label">Won · lost</span><span class="v tnum">${wl.w} · ${wl.l}</span></div>${X.rating && best.elo ? `<div class="card kpi"><span class="label">Rating</span><span class="v tnum">${best.elo.last}</span></div>` : ''}</div>` : ''}
+  ${wt ? `<div class="row" style="padding:0"><div class="grow"><b>Weight ${esc(C.fmtVal('kg', wt))}</b><small style="display:block">${C.weightCat(k, wt) ? 'Category: ' + esc(C.weightCat(k, wt)) + ' · ' : ''}checked ${T.short(best.wt.lastDate)}</small></div></div>` : ''}
+  ${facts.length ? `<div class="sx-facts">${facts.map(([l, v]) => `<div><span class="label">${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}</div>
+  ${sportEv.length ? `<div class="card-h sx-sub"><h3>Personal bests</h3></div><div class="list sx-l">${sportEv.map(evRow).join('')}</div>` : ''}
+  ${fit.length ? `<div class="card-h sx-sub"><h3>Fitness tests</h3></div><div class="list sx-l">${fit.map(evRow).join('')}</div>` : ''}
+  ${st && st.mp ? `<div class="card-h sx-sub"><h3>Match stats</h3></div><div class="card-b"><p style="font-size:14px">${esc(statLine(k, st))}</p></div>` : ''}
+  ${trials.length ? `<div class="card-h sx-sub"><h3>Trials</h3></div><div class="list sx-l">${trials.map(t => `<div class="row"><div class="grow"><b>${esc(t.title)}</b><small>${T.full(t.date)}</small></div>${t.picked.includes(p.id) ? '<span class="pill p-ok">Selected</span>' : t.done ? '<span class="pill">Not this time</span>' : '<span class="pill p-brand plain">Trying out</span>'}</div>`).join('')}</div>` : ''}
+  ${pr.vids.length ? `<div class="card-h sx-sub"><h3>Videos from the coach</h3></div><div class="list sx-l">${pr.vids.map(v => `<a class="row" href="${esc(v.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(v.title)}</b><small>${T.short(v.date)} · ${esc(v.by)}</small></div>${ic('arrow')}</a>`).join('')}</div>` : ''}
+  ${pr.hist.length > 1 ? `<div class="card-h sx-sub"><h3>${X.lw} history</h3></div><div class="list sx-l">${pr.hist.slice(0, 8).map(h => `<div class="row"><div class="grow"><b>${esc(lvName(h.sport || k, h.lv))}</b><small>${T.full(h.date)} · ${esc(h.by)}${h.note ? ' · ' + esc(h.note) : ''}</small></div></div>`).join('')}</div>` : ''}</div>`;
+}
+/* ---------- pop-ups ---------- */
+function sxModal(m) {
+  const D = SXD(), role = B.me.role;
+  if (m.t === 'sxP') { const p = player(m.p), k = SPK(p.batch), X = SXC(k), pr = sxProf(p.id), best = D.best[p.id] || {}, st = D.stats[p.id], wl = D.wl[p.id];
+    const evs = sxEvents(k).filter(e => best[e[0]]);
+    const h = `<div class="who">${jersey(p)}<div><b>${esc(p.name)}</b><small>${esc(batch(p.batch).name)} · ${esc(D.age[p.id] || 'add date of birth for age group')}</small></div></div>
+    <div class="sx-belt"><span class="label">${X.lw}</span><b class="disp">${esc(lvName(k, pr.lv))}</b><div class="sx-steps">${X.lv.map((l, i) => `<i class="${i <= (pr.lv || 0) ? 'on' : ''}"></i>`).join('')}</div></div>
+    <div class="grid g2">${SEL('sx-lv', 'Change ' + X.lw.toLowerCase(), X.lv.map((l, i) => [i, l]), pr.lv || 0)}${F('sx-lvd', 'From date', B.today, { type: 'date' })}</div><button class="btn btn-ghost btn-sm" type="button" data-act="sxLvSave" style="justify-self:start">${ic('ok')}Save ${X.lw.toLowerCase()}</button>
+    <div class="divider"></div><span class="label">Profile</span>
+    <div class="grid g2">${X.pos.length ? SEL('sx-pos', 'Position / event', [['', 'Not set']].concat(X.pos.map(x => [x, x])), pr.pos) : ''}${X.prof.map(([key, label, opts]) => opts ? SEL('sx-x-' + key, label, [['', 'Not set']].concat(opts.map(x => [x, x])), (pr.x || {})[key] || '') : F('sx-x-' + key, label, (pr.x || {})[key] || '')).join('')}${F('sx-reg', X.reg, pr.reg, { ph: 'Registration number' })}</div>
+    <button class="btn btn-ghost btn-sm" type="button" data-act="sxProfSave" style="justify-self:start">${ic('ok')}Save profile</button>
+    <div class="divider"></div><div class="between"><span class="label">Records and personal bests</span><button class="btn btn-quiet btn-sm" type="button" data-act="sxRec" data-p="${p.id}">${ic('plus')}Add</button></div>
+    ${evs.length ? `<div class="list sx-l sx-mini">${evs.map(e => { const o = best[e[0]]; return `<div class="row"><div class="grow"><b>${esc(e[1])}</b><small>${o.n} result${o.n > 1 ? 's' : ''} · latest ${C.fmtVal(e[2], o.last)}</small></div><b class="tnum">${fmtV(e[2], o.dir === 'none' ? o.last : o.best)}</b>${trend(o)}</div>`; }).join('')}</div>` : '<p class="faint">No results yet.</p>'}
+    ${latestWt(p.id) && C.weightCat(k, latestWt(p.id)) ? `<p class="faint" style="font-size:13px">Weight category: ${esc(C.weightCat(k, latestWt(p.id)))}</p>` : ''}
+    ${st && st.mp ? `<div class="divider"></div><span class="label">Match stats</span><p style="font-size:14px">${esc(statLine(k, st))}</p>` : ''}${X.ladder ? `<p class="faint" style="font-size:13px">Ladder and match record: ${wl.w} won, ${wl.l} lost</p>` : ''}
+    <div class="divider"></div><span class="label">Video links for the parent</span>
+    ${pr.vids.length ? `<div class="list sx-l sx-mini">${pr.vids.map(v => `<div class="row"><a class="grow" href="${esc(v.url)}" target="_blank" rel="noopener"><b>${esc(v.title)}</b><small>${T.short(v.date)} · ${esc(v.by)}</small></a><button class="btn btn-quiet btn-sm" type="button" data-act="sxVidDel" data-id="${v.id}" aria-label="Remove">${ic('x')}</button></div>`).join('')}</div>` : ''}
+    <div class="grid g2">${F('sx-vu', 'Link (YouTube, Google Drive)', '', { ph: 'https://' })}${F('sx-vt', 'Title', '', { ph: 'e.g. Cover drive in the nets' })}</div><button class="btn btn-ghost btn-sm" type="button" data-act="sxVidAdd" style="justify-self:start">${ic('plus')}Share video link</button>
+    <p class="faint" style="font-size:12.5px">Videos stay on YouTube or Drive. Only the link is saved here.</p>`;
+    return { title: 'Sport record', h, foot: `<button class="btn btn-ghost" type="button" data-act="sxCert" data-p="${p.id}">${ic('down')}Certificate</button><button class="btn btn-primary" type="button" data-act="close">Done</button>`, wide: true }; }
+  if (m.t === 'sxRec') { const pool = m.p ? [player(m.p)] : B.players.filter(p => p.batch === U.sxB); const k = SPK((pool[0] || {}).batch || U.sxB), evs = sxEvents(k), ev = m.ev || U.sxEv || evs[0][0], e = evs.find(x => x[0] === ev) || evs[0];
+    const h = `${SEL('sxr-p', 'Player', pool.map(p => [p.id, p.name]), m.p || '')}<label class="field" for="sxr-e"><span>Event or test</span><select class="select" id="sxr-e">${[['Sport', SXC(k).ev], ['Fitness tests', C.FITNESS], ['Body', evs.filter(x => x[0] === 'wt')]].filter(g => g[1].length).map(([gl, list]) => `<optgroup label="${gl}">${list.map(x => `<option value="${x[0]}" ${x[0] === e[0] ? 'selected' : ''}>${esc(x[1])}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <div class="grid g2">${F('sxr-v', 'Result', '', { im: 'decimal', ph: e[2] === 'time' ? 'e.g. 32.45 or 1:05.20' : ({ m: 'metres, e.g. 4.25', cm: 'cm', kmh: 'km/h', kg: 'kg', lvl: 'e.g. 8.5', n: 'number', pts: 'score' })[e[2]] || '' })}${F('sxr-d', 'Date', B.today, { type: 'date' })}</div>${F('sxr-n', e[0] === 'wt' ? 'Diet or note (optional)' : 'Note (optional)', '', { ph: e[0] === 'wt' ? 'e.g. cutting for 44 kg, less rice at night' : 'e.g. district meet, heat 2' })}`;
+    return { title: 'Add a result', h, foot: btns('Cancel', 'Save result', 'sxRecSave', 'ok') }; }
+  if (m.t === 'sxGrade') { const g = m.g ? D.gradings.find(x => x.id === m.g) : null, b = batch(g ? g.bid : U.sxB), k = SPK(b.id), X = SXC(k), ps = B.players.filter(p => p.batch === b.id);
+    const sel = g ? g.cands : m.ready ? D.ready.filter(r => ps.some(p => p.id === r.pid)).map(r => r.pid) : [];
+    const h = `<div class="grid g2">${F('sxg-t', 'Name', g ? g.title : `${X.lw} test`, { ph: 'e.g. Yellow belt grading' })}${F('sxg-d', 'Date', g ? g.date : T.add(B.today, 14), { type: 'date' })}</div><span class="label">Who is taking it (${esc(b.name)})</span>
+    <div class="sx-checks">${ps.map(p => `<label class="check"><input type="checkbox" data-sxc="${p.id}" ${sel.includes(p.id) ? 'checked' : ''}><span>${esc(p.name)} <small class="faint">${esc(lvName(k, sxProf(p.id).lv))}</small></span></label>`).join('')}</div><div class="note">${ic('bell')}<span>Their parents get the date in the app.</span></div>`;
+    return { title: g ? 'Edit grading' : 'Plan a grading', h, foot: `${g && role !== 'coach' ? `<button class="btn btn-quiet" type="button" data-act="sxGradeDel" style="margin-right:auto">Delete</button>` : ''}${btns('Cancel', 'Save', 'sxGradeSave', 'ok')}` }; }
+  if (m.t === 'sxGradeRes') { const g = D.gradings.find(x => x.id === m.g), k = g.sport, X = SXC(k);
+    const h = `<p class="muted">${esc(g.title)} · ${T.full(g.date)}</p><div class="list sx-l sx-mini">${g.cands.map(pid => { const p = player(pid); if (!p) return ''; const v = g.res[pid] || ''; return `<div class="row"><div class="grow"><b>${esc(p.name)}</b><small>${esc(lvName(k, sxProf(pid).lv))}${v === 'pass' ? '' : ' → ' + esc(lvName(k, (sxProf(pid).lv || 0) + 1))}</small></div><select class="select sx-res" data-sxr="${pid}" aria-label="Result for ${esc(p.name)}">${[['', 'Not marked'], ['pass', 'Passed'], ['fail', 'Not yet']].map(([a, l]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`; }).join('')}</div><div class="note">${ic('star')}<span>Passed players move up one ${X.lw.toLowerCase()} and get a certificate in their parent's app.</span></div>`;
+    return { title: 'Grading results', h, foot: btns('Cancel', 'Save results', 'sxGradeResSave', 'ok') }; }
+  if (m.t === 'sxLad') { const L = (D.ladders[U.sxB] || []).map(player).filter(Boolean), o = L.map(p => [p.id, p.name]);
+    const h = `<div class="grid g2">${SEL('sxl-w', 'Winner', o, (L[1] || {}).id)}${SEL('sxl-l', 'Lost to the winner', o, (L[0] || {}).id)}</div><div class="grid g2">${F('sxl-s', 'Score', '', { ph: 'e.g. 21-17, 19-21, 21-15' })}${F('sxl-d', 'Date', B.today, { type: 'date' })}</div>`;
+    return { title: 'Ladder match', h, foot: btns('Cancel', 'Save', 'sxLadSave', 'ok') }; }
+  if (m.t === 'sxTrial') { const t = m.t2 ? D.trials.find(x => x.id === m.t2) : null, pool = sxPool(), sel = t ? t.cands : [];
+    const groups = sxBatches().map(b => [b, pool.filter(p => p.batch === b.id)]).filter(x => x[1].length);
+    const h = `${F('sxt-t', 'Name', t ? t.title : '', { ph: 'e.g. District U-14 team selection' })}<div class="grid g2">${F('sxt-d', 'Date', t ? t.date : T.add(B.today, 7), { type: 'date' })}${F('sxt-s', 'Places in the team (optional)', t && t.spots ? t.spots : '', { im: 'numeric', ph: 'e.g. 11' })}</div>${F('sxt-n', 'Note (optional)', t ? t.note : '', { ph: 'What the selectors look for' })}
+    <span class="label">Who is trying out</span>${groups.map(([b, ps]) => `<details class="sx-grp" ${ps.some(p => sel.includes(p.id)) || groups.length === 1 ? 'open' : ''}><summary>${esc(b.name)} <small class="faint">${esc(C.spName(ACX(), SPK(b.id)))}</small></summary><div class="sx-checks">${ps.map(p => `<label class="check"><input type="checkbox" data-sxc="${p.id}" ${sel.includes(p.id) ? 'checked' : ''}><span>${esc(p.name)}</span></label>`).join('')}</div></details>`).join('')}`;
+    return { title: t ? 'Edit trial' : 'New selection trial', h, foot: `${t && role !== 'coach' ? `<button class="btn btn-quiet" type="button" data-act="sxTrialDel" style="margin-right:auto">Delete</button>` : ''}${btns('Cancel', 'Save', 'sxTrialSave', 'ok')}` }; }
+  if (m.t === 'sxTrialScore') { const t = D.trials.find(x => x.id === m.t2);
+    const h = `<p class="muted">${esc(t.title)} · ${T.full(t.date)}${t.spots ? ` · ${t.spots} places` : ''}</p><div class="list sx-l sx-mini">${t.cands.map(pid => { const p = player(pid); if (!p) return ''; return `<div class="row"><div class="who grow">${jersey(p)}<div><b>${esc(p.name)}</b><small>${esc(batch(p.batch).name)}</small></div></div><input class="input tnum sx-rate" data-sxrate="${pid}" inputmode="numeric" value="${t.rate[pid] != null ? t.rate[pid] : ''}" placeholder="/10" aria-label="Rating out of 10 for ${esc(p.name)}"><label class="check"><input type="checkbox" data-sxpick="${pid}" ${t.picked.includes(pid) ? 'checked' : ''}><span>Pick</span></label></div>`; }).join('')}</div>
+    <label class="check"><input type="checkbox" id="sxt-done" ${t.done ? 'checked' : ''}><span>Selection is final (parents of players not picked see "Not this time")</span></label>`;
+    return { title: 'Rate and pick', h, foot: btns('Cancel', 'Save and tell parents', 'sxTrialScoreSave', 'ok'), wide: true }; }
+  if (m.t === 'sxStats') { let t, mt; B.tournaments.forEach(x => x.matches.forEach(y => { if (y.id === m.m) { t = x; mt = y; } })); const k = C.tournSport(ACX(), t), X = SXC(k), cur = mt.stats || {};
+    const h = `<p class="muted">${esc(t.name)} · vs ${esc(mt.vs)} · ${T.full(mt.date)}</p>${t.squad.map(pid => { const p = player(pid); if (!p) return ''; const s = cur[pid] || {}; return `<details class="sx-grp" ${Object.keys(s).length ? 'open' : ''}><summary>${esc(p.name)}${Object.keys(s).length ? ' <small class="faint">' + esc(statLine(k, Object.assign({ mp: 1 }, s)).replace(/^1 match · ?/, '')) + '</small>' : ''}</summary><div class="sx-stats">${X.st.map(([key, label]) => `<label class="field"><span>${esc(label)}</span><input class="input tnum" data-sxst="${pid}" data-k="${key}" inputmode="decimal" value="${s[key] != null ? s[key] : ''}"></label>`).join('')}</div></details>`; }).join('')}`;
+    return { title: 'Player stats', h, foot: btns('Cancel', 'Save stats', 'sxStatsSave', 'ok'), wide: true }; }
+  if (m.t === 'sxCert') { const p = player(m.p), k = SPK(p.batch), X = SXC(k), pr = sxProf(p.id), h0 = pr.hist[0];
+    const h = `<div class="cert printable"><div class="hstack" style="justify-content:center">${logo()}<b class="mono" style="font-size:11px;letter-spacing:.14em">${esc(B.academy.name.toUpperCase())}</b></div><span class="label">${esc(C.spName(ACX(), k))} · ${X.lw} certificate</span><h2 class="disp" style="font-size:38px">${esc(p.name)}</h2><p class="muted">has reached</p><div class="cert-score">${esc(lvName(k, pr.lv))}</div><p class="muted">${h0 ? T.full(h0.date) : T.full(B.today)} · ${esc(batch(p.batch).name)}</p><div class="cert-sign"><span>${esc(coachName(batch(p.batch)))}<small>Coach</small></span><span>${esc(B.academy.name)}<small>Academy</small></span></div></div>`;
+    return { title: 'Certificate', h, foot: `<button class="btn btn-ghost" type="button" data-act="close">Close</button><button class="btn btn-primary" type="button" data-act="print">${ic('down')}Print or save PDF</button>`, wide: true }; }
+  return null;
+}
+/* ---------- taps ---------- */
+const checked = attr => [...document.querySelectorAll(`[${attr}]`)].filter(x => x.checked).map(x => x.getAttribute(attr));
+const SXH = {
+  sxTab: d => { U.sxTab = d.v; rerender(); },
+  sxP: d => openModal({ t: 'sxP', p: d.p }),
+  sxRec: d => openModal({ t: 'sxRec', p: d.p || (U.modal && U.modal.t === 'sxP' ? U.modal.p : ''), back: U.modal && U.modal.t === 'sxP' ? U.modal.p : '' }),
+  sxRecSave: async () => { const M = U.modal; const r = await act('sx.rec', { pid: val('sxr-p'), ev: val('sxr-e'), val: val('sxr-v'), date: val('sxr-d'), note: val('sxr-n') }, { keep: !!M.back }); if (r && M.back) { U.modal = { t: 'sxP', p: M.back }; rerender(); } },
+  sxRecDel: async (d, a) => { if (!armed(a, 'Tap again')) return; await act('sx.recDel', { id: d.id }); },
+  sxLvSave: () => act('sx.level', { pid: U.modal.p, lv: val('sx-lv'), date: val('sx-lvd') }, { keep: true }),
+  sxProfSave: () => { const p = player(U.modal.p), X = SXC(SPK(p.batch)), prof = {}; X.prof.forEach(([key]) => { prof[key] = val('sx-x-' + key); }); return act('sx.profile', { pid: p.id, pos: X.pos.length ? val('sx-pos') : undefined, reg: val('sx-reg'), prof }, { keep: true }); },
+  sxVidAdd: () => act('sx.video', { pid: U.modal.p, url: val('sx-vu'), title: val('sx-vt') }, { keep: true }),
+  sxVidDel: async (d, a) => { if (!armed(a, 'Tap again')) return; await act('sx.videoDel', { pid: U.modal.p, id: d.id }, { keep: true }); },
+  sxCert: d => openModal({ t: 'sxCert', p: d.p }),
+  sxGrade: d => openModal({ t: 'sxGrade', g: d.g || '', ready: !!d.ready }),
+  sxGradeSave: () => { const g = U.modal.g ? SXD().gradings.find(x => x.id === U.modal.g) : null; return act('sx.grading', { id: U.modal.g || '', bid: g ? g.bid : U.sxB, title: val('sxg-t'), date: val('sxg-d'), cands: checked('data-sxc') }); },
+  sxGradeDel: async (d, a) => { if (!armed(a, 'Tap again to delete')) return; await act('sx.gradingDel', { id: U.modal.g }); },
+  sxGradeRes: d => openModal({ t: 'sxGradeRes', g: d.g }),
+  sxGradeResSave: () => { const res = {}; document.querySelectorAll('[data-sxr]').forEach(s => { res[s.dataset.sxr] = s.value; }); return act('sx.gradingResult', { id: U.modal.g, res }); },
+  sxLad: () => openModal({ t: 'sxLad' }),
+  sxLadSave: () => act('sx.ladder', { bid: U.sxB, w: val('sxl-w'), l: val('sxl-l'), score: val('sxl-s'), date: val('sxl-d') }),
+  sxTrial: d => openModal({ t: 'sxTrial', t2: d.t || '' }),
+  sxTrialSave: () => act('sx.trial', { id: U.modal.t2 || '', title: val('sxt-t'), date: val('sxt-d'), spots: val('sxt-s'), note: val('sxt-n'), cands: checked('data-sxc') }),
+  sxTrialDel: async (d, a) => { if (!armed(a, 'Tap again to delete')) return; await act('sx.trialDel', { id: U.modal.t2 }); },
+  sxTrialScore: d => openModal({ t: 'sxTrialScore', t2: d.t }),
+  sxTrialScoreSave: () => { const rate = {}; document.querySelectorAll('[data-sxrate]').forEach(i => { if (i.value.trim() !== '') rate[i.dataset.sxrate] = i.value; }); return act('sx.trialScore', { id: U.modal.t2, rate, picked: checked('data-sxpick'), done: !!($('#sxt-done') || {}).checked }); },
+  sxStats: d => openModal({ t: 'sxStats', m: d.m }),
+  sxStatsSave: () => { let t; B.tournaments.forEach(x => { if (x.matches.some(y => y.id === U.modal.m)) t = x; }); const stats = {}; document.querySelectorAll('[data-sxst]').forEach(i => { if (i.value.trim() === '') return; (stats[i.dataset.sxst] = stats[i.dataset.sxst] || {})[i.dataset.k] = i.value.trim(); }); return act('match.stats', { tid: t.id, mid: U.modal.m, stats }); }
+};
+document.addEventListener('change', e => { const t = e.target; if (t.id === 'sxB') { U.sxB = t.value; rerender(); } if (t.id === 'sxEv') { U.sxEv = t.value; rerender(); } if (t.id === 'sxr-e' && U.modal) { U.modal.ev = t.value; const keep = { p: val('sxr-p'), v: val('sxr-v'), d: val('sxr-d'), n: val('sxr-n') }; U.modal.p = U.modal.p || ''; rerender(); const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; }; set('sxr-p', keep.p); set('sxr-v', keep.v); set('sxr-d', keep.d); set('sxr-n', keep.n); } });
 })();

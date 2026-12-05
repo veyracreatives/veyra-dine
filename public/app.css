@@ -425,9 +425,9 @@ a.tick{text-decoration:none}
 .sp-list li{display:grid;gap:2px;font-size:14px}.sp-list small{color:var(--ink-3);font-size:12.5px}
 .sp-ok li{display:flex;gap:8px;align-items:flex-start}.sp-ok svg{flex:none;width:16px;height:16px;margin-top:2px;color:var(--brand)}
 @media (max-width:900px){.sp-grid{grid-template-columns:1fr}.sp-panel{padding:18px}}
-#sp-football:checked~.sp-football,#sp-cricket:checked~.sp-cricket,#sp-badminton:checked~.sp-badminton,#sp-tennis:checked~.sp-tennis,#sp-basketball:checked~.sp-basketball,#sp-swimming:checked~.sp-swimming,#sp-skating:checked~.sp-skating,#sp-athletics:checked~.sp-athletics,#sp-martial:checked~.sp-martial,#sp-other:checked~.sp-other{display:grid}
-#sp-football:checked~.sp-chips label[for=sp-football],#sp-cricket:checked~.sp-chips label[for=sp-cricket],#sp-badminton:checked~.sp-chips label[for=sp-badminton],#sp-tennis:checked~.sp-chips label[for=sp-tennis],#sp-basketball:checked~.sp-chips label[for=sp-basketball],#sp-swimming:checked~.sp-chips label[for=sp-swimming],#sp-skating:checked~.sp-chips label[for=sp-skating],#sp-athletics:checked~.sp-chips label[for=sp-athletics],#sp-martial:checked~.sp-chips label[for=sp-martial],#sp-other:checked~.sp-chips label[for=sp-other]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
-#sp-football:focus-visible~.sp-chips label[for=sp-football],#sp-cricket:focus-visible~.sp-chips label[for=sp-cricket],#sp-badminton:focus-visible~.sp-chips label[for=sp-badminton],#sp-tennis:focus-visible~.sp-chips label[for=sp-tennis],#sp-basketball:focus-visible~.sp-chips label[for=sp-basketball],#sp-swimming:focus-visible~.sp-chips label[for=sp-swimming],#sp-skating:focus-visible~.sp-chips label[for=sp-skating],#sp-athletics:focus-visible~.sp-chips label[for=sp-athletics],#sp-martial:focus-visible~.sp-chips label[for=sp-martial],#sp-other:focus-visible~.sp-chips label[for=sp-other]{outline:2px solid var(--brand);outline-offset:2px}
+#sp-football:checked~.sp-football,#sp-cricket:checked~.sp-cricket,#sp-badminton:checked~.sp-badminton,#sp-tennis:checked~.sp-tennis,#sp-tabletennis:checked~.sp-tabletennis,#sp-basketball:checked~.sp-basketball,#sp-volleyball:checked~.sp-volleyball,#sp-hockey:checked~.sp-hockey,#sp-kabaddi:checked~.sp-kabaddi,#sp-khokho:checked~.sp-khokho,#sp-swimming:checked~.sp-swimming,#sp-athletics:checked~.sp-athletics,#sp-skating:checked~.sp-skating,#sp-gymnastics:checked~.sp-gymnastics,#sp-martial:checked~.sp-martial,#sp-taekwondo:checked~.sp-taekwondo,#sp-boxing:checked~.sp-boxing,#sp-wrestling:checked~.sp-wrestling,#sp-archery:checked~.sp-archery,#sp-shooting:checked~.sp-shooting,#sp-chess:checked~.sp-chess,#sp-other:checked~.sp-other{display:grid}
+#sp-football:checked~.sp-chips label[for=sp-football],#sp-cricket:checked~.sp-chips label[for=sp-cricket],#sp-badminton:checked~.sp-chips label[for=sp-badminton],#sp-tennis:checked~.sp-chips label[for=sp-tennis],#sp-tabletennis:checked~.sp-chips label[for=sp-tabletennis],#sp-basketball:checked~.sp-chips label[for=sp-basketball],#sp-volleyball:checked~.sp-chips label[for=sp-volleyball],#sp-hockey:checked~.sp-chips label[for=sp-hockey],#sp-kabaddi:checked~.sp-chips label[for=sp-kabaddi],#sp-khokho:checked~.sp-chips label[for=sp-khokho],#sp-swimming:checked~.sp-chips label[for=sp-swimming],#sp-athletics:checked~.sp-chips label[for=sp-athletics],#sp-skating:checked~.sp-chips label[for=sp-skating],#sp-gymnastics:checked~.sp-chips label[for=sp-gymnastics],#sp-martial:checked~.sp-chips label[for=sp-martial],#sp-taekwondo:checked~.sp-chips label[for=sp-taekwondo],#sp-boxing:checked~.sp-chips label[for=sp-boxing],#sp-wrestling:checked~.sp-chips label[for=sp-wrestling],#sp-archery:checked~.sp-chips label[for=sp-archery],#sp-shooting:checked~.sp-chips label[for=sp-shooting],#sp-chess:checked~.sp-chips label[for=sp-chess],#sp-other:checked~.sp-chips label[for=sp-other]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+#sp-football:focus-visible~.sp-chips label[for=sp-football],#sp-cricket:focus-visible~.sp-chips label[for=sp-cricket],#sp-badminton:focus-visible~.sp-chips label[for=sp-badminton],#sp-tennis:focus-visible~.sp-chips label[for=sp-tennis],#sp-tabletennis:focus-visible~.sp-chips label[for=sp-tabletennis],#sp-basketball:focus-visible~.sp-chips label[for=sp-basketball],#sp-volleyball:focus-visible~.sp-chips label[for=sp-volleyball],#sp-hockey:focus-visible~.sp-chips label[for=sp-hockey],#sp-kabaddi:focus-visible~.sp-chips label[for=sp-kabaddi],#sp-khokho:focus-visible~.sp-chips label[for=sp-khokho],#sp-swimming:focus-visible~.sp-chips label[for=sp-swimming],#sp-athletics:focus-visible~.sp-chips label[for=sp-athletics],#sp-skating:focus-visible~.sp-chips label[for=sp-skating],#sp-gymnastics:focus-visible~.sp-chips label[for=sp-gymnastics],#sp-martial:focus-visible~.sp-chips label[for=sp-martial],#sp-taekwondo:focus-visible~.sp-chips label[for=sp-taekwondo],#sp-boxing:focus-visible~.sp-chips label[for=sp-boxing],#sp-wrestling:focus-visible~.sp-chips label[for=sp-wrestling],#sp-archery:focus-visible~.sp-chips label[for=sp-archery],#sp-shooting:focus-visible~.sp-chips label[for=sp-shooting],#sp-chess:focus-visible~.sp-chips label[for=sp-chess],#sp-other:focus-visible~.sp-chips label[for=sp-other]{outline:2px solid var(--brand);outline-offset:2px}
 #sports{scroll-margin-top:72px}
 #pricing .sec-head{margin-inline:auto;text-align:center;justify-items:center}
 #pricing .sec-head .eyebrow{justify-self:center!important}
@@ -453,3 +453,32 @@ a.tick{text-decoration:none}
 .code-on{align-items:center;flex-wrap:wrap}
 .code-on .grow{flex:1 1 0;min-width:150px}
 .plan-opt .amt s.was{font:600 15px/1 var(--f-body);font-stretch:100%;color:var(--ink-3);margin-right:8px;vertical-align:middle}
+.field[hidden]{display:none!important}
+/* sport records (1.12.0) */
+.sx-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.sx-bar .field{flex:1 1 260px;max-width:420px}
+.sx-tabs{flex-wrap:wrap;max-width:100%}
+.sx-row{width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit;color:inherit}.sx-row:hover{background:var(--bg)}
+.sx-row small{white-space:normal}.sx-lv{flex:none;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sx-g{align-items:start}
+.sx-bar-row{display:grid;grid-template-columns:minmax(0,1.4fr) 2fr 28px;gap:10px;align-items:center;font-size:13.5px}
+.sx-bar-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sx-bar-row i{display:block;height:8px;border-radius:8px;background:var(--line);position:relative;overflow:hidden}
+.sx-bar-row i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--brand);border-radius:8px}.sx-bar-row b{text-align:right}
+.sx-ladder-bars{display:grid;gap:10px}
+.sx-rank{width:26px;flex:none;font-weight:700;color:var(--ink-3);text-align:center}
+.sx-up{color:#1F7A55;font-size:12px}.sx-down{color:#B4412F;font-size:12px}
+.sx-belt{display:grid;gap:6px}.sx-belt .disp{font-size:26px;line-height:1.1}
+.sx-steps{display:flex;gap:4px}.sx-steps i{flex:1;height:7px;border-radius:6px;background:var(--line)}.sx-steps i.on{background:var(--brand)}
+.sx-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.sx-facts div{display:grid;gap:3px;min-width:0}.sx-facts b{font-size:14px;overflow-wrap:anywhere}
+.sx-sub{border-top:1px solid var(--line)}
+.sx-k{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+.sx-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 14px}
+.sx-grp{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.sx-grp summary{cursor:pointer;font-weight:600;font-size:14.5px}.sx-grp[open] summary{margin-bottom:10px}
+.sx-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}.sx-stats .field span{font-size:12.5px}
+.sx-mini .row{padding-left:0;padding-right:0}
+.sx-rate{width:72px;flex:none}.sx-res{width:auto;flex:none;max-width:150px}
+@media (max-width:560px){.sx-tabs button{flex:1 1 auto}.sx-lv{max-width:40%}}
+.sx-l .grow>small,.sx-l .who small{display:block;color:var(--ink-3);font-size:12.5px;margin-top:2px}.sx-l .grow>b{display:block}
+.demo-nav{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:10px 12px;margin-bottom:16px;font-size:13.5px}
+.demo-back{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--brand);text-decoration:none;white-space:nowrap}.demo-back svg{width:16px;height:16px;transform:rotate(180deg)}
+.demo-txt{flex:1 1 200px;color:var(--ink-3);min-width:0}
+@media (max-width:560px){.demo-nav{padding:8px 10px;gap:8px}.demo-txt{display:none}.demo-nav .btn{margin-left:auto}}

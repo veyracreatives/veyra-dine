@@ -54,17 +54,37 @@ C.SPORTS = {
   swimming: { name: 'Swimming', skills: ['Freestyle', 'Backstroke', 'Breaststroke', 'Butterfly', 'Starts and turns', 'Endurance'], ball: 'Kickboards', drills: [D_('Easy warm-up swim', 'Warm-up', 10), D_('Kick with board', 'Kick', 10), D_('Catch-up freestyle', 'Freestyle', 12), D_('Backstroke rotation', 'Backstroke', 10), D_('Breaststroke timing', 'Breaststroke', 12), D_('Butterfly kick', 'Butterfly', 8), D_('Dive starts', 'Starts', 10), D_('Flip turns', 'Turns', 10), D_('Interval sets', 'Endurance', 20), D_('Cool-down swim', 'Cool-down', 5)] },
   skating: { name: 'Skating', skills: ['Balance', 'Stride', 'Turns', 'Stopping', 'Speed', 'Confidence'], ball: 'Cones', drills: [D_('Stretch and balance', 'Warm-up', 8), D_('Duck walk and glide', 'Stride', 10), D_('T-stop and plough stop', 'Stopping', 10), D_('Crossovers on the circle', 'Turns', 12), D_('Cone slalom', 'Turns', 10), D_('Speed laps', 'Speed', 12), D_('Relay game', 'Game', 15)] },
   athletics: { name: 'Athletics', skills: ['Sprint start', 'Speed', 'Endurance', 'Jumps', 'Throws', 'Technique'], ball: 'Hurdles', drills: [D_('Dynamic warm-up', 'Warm-up', 10), D_('A-skips and B-skips', 'Technique', 8), D_('Block starts', 'Sprint', 12), D_('Flying 30 m', 'Speed', 10), D_('Hurdle mobility', 'Technique', 10), D_('Long jump approach', 'Jumps', 15), D_('Shot put basics', 'Throws', 12), D_('Tempo runs', 'Endurance', 20)] },
-  martial: { name: 'Martial arts', skills: ['Technique', 'Forms', 'Sparring', 'Flexibility', 'Fitness', 'Discipline'], ball: 'Kick pads', drills: [D_('Warm-up and stretching', 'Warm-up', 10), D_('Basic stances and blocks', 'Technique', 12), D_('Kicks on pads', 'Technique', 12), D_('Forms practice', 'Forms', 15), D_('Controlled sparring', 'Sparring', 15), D_('Flexibility routine', 'Flexibility', 10), D_('Conditioning circuit', 'Fitness', 10)] },
+  martial: { name: 'Karate / martial arts', skills: ['Technique', 'Forms', 'Sparring', 'Flexibility', 'Fitness', 'Discipline'], ball: 'Kick pads', drills: [D_('Warm-up and stretching', 'Warm-up', 10), D_('Basic stances and blocks', 'Technique', 12), D_('Kicks on pads', 'Technique', 12), D_('Forms practice', 'Forms', 15), D_('Controlled sparring', 'Sparring', 15), D_('Flexibility routine', 'Flexibility', 10), D_('Conditioning circuit', 'Fitness', 10)] },
+  tabletennis: { name: 'Table tennis', skills: ['Forehand', 'Backhand', 'Serve', 'Footwork', 'Spin', 'Game sense'], ball: 'Table tennis balls', drills: [D_('Shadow footwork warm-up', 'Warm-up', 8), D_('Forehand counter-hit', 'Forehand', 12), D_('Backhand push', 'Backhand', 10), D_('Serve and receive', 'Serve', 12), D_('Topspin against block', 'Spin', 15), D_('Falkenberg footwork', 'Footwork', 12), D_('Multiball feeding', 'Strokes', 15), D_('Practice games to 11', 'Game', 20)] },
+  volleyball: { name: 'Volleyball', skills: ['Serve', 'Passing', 'Setting', 'Spiking', 'Blocking', 'Teamwork'], ball: 'Volleyballs', drills: [D_('Dynamic warm-up', 'Warm-up', 10), D_('Forearm passing in pairs', 'Passing', 12), D_('Overhead setting', 'Setting', 10), D_('Serve to zones', 'Serve', 12), D_('Approach and spike', 'Spiking', 15), D_('Block footwork at the net', 'Blocking', 10), D_('Serve receive 3 v 3', 'Game', 15), D_('6 v 6 practice game', 'Game', 25)] },
+  hockey: { name: 'Hockey', skills: ['Dribbling', 'Passing', 'Push and hit', 'Tackling', 'Fitness', 'Teamwork'], ball: 'Hockey balls', drills: [D_('Dynamic warm-up', 'Warm-up', 10), D_('Indian dribble through cones', 'Dribbling', 10), D_('Push pass in pairs', 'Passing', 10), D_('Hit and receive', 'Passing', 12), D_('Jab and block tackle', 'Tackling', 10), D_('Penalty corner routine', 'Set pieces', 15), D_('Small-sided game 4 v 4', 'Game', 20), D_('Goalkeeper drills', 'Goalkeeping', 12)] },
+  kabaddi: { name: 'Kabaddi', skills: ['Raiding', 'Tackling', 'Footwork', 'Breath hold', 'Fitness', 'Teamwork'], ball: 'Kabaddi mats', drills: [D_('Warm-up and stretching', 'Warm-up', 10), D_('Raider footwork ladder', 'Footwork', 10), D_('Toe touch and bonus line', 'Raiding', 12), D_('Ankle hold tackle', 'Tackling', 12), D_('Chain tackle in pairs', 'Tackling', 12), D_('Cant and breath practice', 'Breath hold', 8), D_('Strength circuit', 'Fitness', 12), D_('Practice match', 'Game', 20)] },
+  khokho: { name: 'Kho-kho', skills: ['Chasing', 'Dodging', 'Pole dive', 'Speed', 'Fitness', 'Teamwork'], ball: 'Kho-kho poles', drills: [D_('Warm-up runs', 'Warm-up', 10), D_('Sit, rise and give kho', 'Chasing', 10), D_('Zig-zag dodging', 'Dodging', 12), D_('Pole turn and dive', 'Pole dive', 10), D_('Chain running', 'Dodging', 12), D_('Sprint relays', 'Speed', 10), D_('Practice match', 'Game', 20)] },
+  gymnastics: { name: 'Gymnastics', skills: ['Flexibility', 'Strength', 'Balance', 'Tumbling', 'Apparatus', 'Form'], ball: 'Gym mats', drills: [D_('Warm-up and stretch', 'Warm-up', 10), D_('Forward and backward rolls', 'Tumbling', 10), D_('Cartwheel and round-off', 'Tumbling', 12), D_('Handstand holds', 'Strength', 10), D_('Balance beam walks', 'Balance', 12), D_('Vault run-up', 'Apparatus', 12), D_('Bar swings', 'Apparatus', 12), D_('Routine practice', 'Performance', 15)] },
+  taekwondo: { name: 'Taekwondo', skills: ['Kicks', 'Poomsae', 'Sparring', 'Flexibility', 'Fitness', 'Discipline'], ball: 'Kick targets', drills: [D_('Warm-up and stretching', 'Warm-up', 10), D_('Front and round kicks on targets', 'Kicks', 12), D_('Back and spinning kicks', 'Kicks', 12), D_('Poomsae practice', 'Poomsae', 15), D_('Step sparring', 'Sparring', 12), D_('Flexibility routine', 'Flexibility', 10), D_('Conditioning circuit', 'Fitness', 10)] },
+  boxing: { name: 'Boxing', skills: ['Stance', 'Jab and cross', 'Defence', 'Footwork', 'Fitness', 'Ring sense'], ball: 'Boxing gloves', drills: [D_('Skipping warm-up', 'Warm-up', 8), D_('Shadow boxing', 'Technique', 8), D_('Pad work combinations', 'Technique', 15), D_('Heavy bag rounds', 'Power', 12), D_('Slip and roll', 'Defence', 10), D_('Footwork ladder', 'Footwork', 8), D_('Controlled sparring', 'Sparring', 12), D_('Core circuit', 'Fitness', 10)] },
+  wrestling: { name: 'Wrestling', skills: ['Stance', 'Takedowns', 'Defence', 'Mat work', 'Strength', 'Fitness'], ball: 'Wrestling mats', drills: [D_('Warm-up and rolls', 'Warm-up', 10), D_('Stance and motion', 'Technique', 10), D_('Single and double leg takedowns', 'Takedowns', 15), D_('Sprawl defence', 'Defence', 10), D_('Bottom escapes', 'Mat work', 12), D_('Gut wrench and turns', 'Mat work', 12), D_('Live wrestling', 'Sparring', 15), D_('Rope climb and strength', 'Strength', 10)] },
+  archery: { name: 'Archery', skills: ['Stance', 'Draw', 'Anchor', 'Release', 'Aim', 'Focus'], ball: 'Target faces', drills: [D_('Band warm-up', 'Warm-up', 8), D_('Stance and posture', 'Technique', 10), D_('Blank bale shooting', 'Technique', 15), D_('Draw and anchor', 'Technique', 12), D_('Release and follow-through', 'Release', 12), D_('Ends at 10 m', 'Scoring', 20), D_('Scoring round', 'Game', 25)] },
+  shooting: { name: 'Shooting', skills: ['Stance', 'Hold', 'Aim', 'Trigger control', 'Breathing', 'Focus'], ball: 'Targets and pellets', drills: [D_('Safety briefing', 'Safety', 5), D_('Dry firing', 'Technique', 15), D_('Hold and balance', 'Technique', 10), D_('Breathing routine', 'Focus', 8), D_('Trigger control', 'Technique', 12), D_('10-shot series', 'Scoring', 20), D_('Match simulation', 'Game', 30)] },
+  chess: { name: 'Chess', skills: ['Openings', 'Tactics', 'Endgames', 'Calculation', 'Time use', 'Focus'], ball: 'Chess sets and clocks', drills: [D_('Puzzle warm-up', 'Warm-up', 10), D_('Opening principles', 'Openings', 15), D_('Tactics: forks and pins', 'Tactics', 20), D_('King and pawn endgames', 'Endgames', 15), D_('Mate in two puzzles', 'Tactics', 10), D_('Game review', 'Analysis', 20), D_('Rapid games with clock', 'Game', 30)] },
   other: { name: 'Other', skills: ['Technique', 'Fitness', 'Focus', 'Teamwork', 'Discipline', 'Progress'], ball: 'Equipment', drills: [D_('Warm-up', 'Warm-up', 10), D_('Skill practice', 'Technique', 20), D_('Fitness circuit', 'Fitness', 12), D_('Game or performance', 'Game', 20), D_('Cool-down', 'Cool-down', 5)] }
 };
-(() => { const W = {"football": ["Goals", "⚽", "Turf 1, Sector 21", "Kick-off"], "cricket": ["Runs", "🏏", "Nets 2, Sector 21", "Start"], "badminton": ["Points", "🏸", "Court 2, Sports complex", "Start"], "tennis": ["Games", "🎾", "Court 1, Club", "Start"], "basketball": ["Points", "🏀", "Court A, Sector 21", "Tip-off"], "swimming": ["Medals", "🏅", "Pool, lanes 1–4", "Start"], "skating": ["Medals", "🏅", "Rink, Sector 21", "Start"], "athletics": ["Medals", "🏅", "Track, Sector 21", "Start"], "martial": ["Medals", "🏅", "Dojo hall 1", "Start"], "other": ["Points", "⭐", "Hall 1, Sector 21", "Start"]}; Object.keys(W).forEach(k => { const [pt, em, ven, start] = W[k]; Object.assign(C.SPORTS[k], { pt, em, ven, start, sub: {"football": "pitch", "cricket": "net", "badminton": "court", "tennis": "court", "basketball": "court", "swimming": "pool", "skating": "rink", "athletics": "track", "martial": "hall", "other": "venue"}[k], subEg: {"football": "Pitch 1, Vashi turf", "cricket": "Nets 2, Vashi", "badminton": "Court 3, Nerul complex", "tennis": "Court 1, Vashi club", "basketball": "Court A, Sector 21", "swimming": "Small pool, Vashi", "skating": "Rink 2, Kharghar", "athletics": "Track B, Thane", "martial": "Hall 2, Airoli", "other": "Hall 1, Sector 21"}[k], vn: {"football": "Ground", "cricket": "Ground", "badminton": "Court", "tennis": "Court", "basketball": "Court", "swimming": "Pool", "skating": "Rink", "athletics": "Track", "martial": "Hall", "other": "Venue"}[k] }); }); })();
-C.sportOf = ac => C.SPORTS[(ac && ac.sport) || 'football'] || C.SPORTS.football;
+(() => { const W = {"football": ["Goals", "⚽", "Turf 1, Sector 21", "Kick-off"], "cricket": ["Runs", "🏏", "Nets 2, Sector 21", "Start"], "badminton": ["Points", "🏸", "Court 2, Sports complex", "Start"], "tennis": ["Games", "🎾", "Court 1, Club", "Start"], "basketball": ["Points", "🏀", "Court A, Sector 21", "Tip-off"], "swimming": ["Medals", "🏅", "Pool, lanes 1–4", "Start"], "skating": ["Medals", "🏅", "Rink, Sector 21", "Start"], "athletics": ["Medals", "🏅", "Track, Sector 21", "Start"], "martial": ["Medals", "🥋", "Dojo hall 1", "Start"], "tabletennis": ["Points", "🏓", "Table 3, Sports complex", "Start"], "volleyball": ["Points", "🏐", "Court 1, Sector 21", "Start"], "hockey": ["Goals", "🏑", "Turf 2, Sector 19", "Push-back"], "kabaddi": ["Points", "🤼", "Mat court, Sector 21", "Start"], "khokho": ["Points", "🏃", "Ground 3, Sector 21", "Start"], "gymnastics": ["Medals", "🤸", "Gym hall, Sector 21", "Start"], "taekwondo": ["Medals", "🥋", "Dojang hall, Sector 21", "Start"], "boxing": ["Medals", "🥊", "Boxing ring, Sector 21", "Start"], "wrestling": ["Medals", "🤼", "Mat hall, Sector 21", "Start"], "archery": ["Points", "🏹", "Range 1, Sector 21", "Start"], "shooting": ["Points", "🎯", "Range, lanes 1 to 10", "Start"], "chess": ["Points", "♟️", "Hall 1, Sector 21", "Start"], "other": ["Points", "⭐", "Hall 1, Sector 21", "Start"]}; Object.keys(W).forEach(k => { const [pt, em, ven, start] = W[k]; Object.assign(C.SPORTS[k], { pt, em, ven, start, sub: {"football": "pitch", "cricket": "net", "badminton": "court", "tennis": "court", "basketball": "court", "swimming": "pool", "skating": "rink", "athletics": "track", "martial": "hall", "tabletennis": "table", "volleyball": "court", "hockey": "pitch", "kabaddi": "mat", "khokho": "court", "gymnastics": "mat area", "taekwondo": "hall", "boxing": "ring", "wrestling": "mat", "archery": "lane", "shooting": "lane", "chess": "board", "other": "venue"}[k], subEg: {"football": "Pitch 1, Vashi turf", "cricket": "Nets 2, Vashi", "badminton": "Court 3, Nerul complex", "tennis": "Court 1, Vashi club", "basketball": "Court A, Sector 21", "swimming": "Small pool, Vashi", "skating": "Rink 2, Kharghar", "athletics": "Track B, Thane", "martial": "Hall 2, Airoli", "tabletennis": "Table 2, Vashi club", "volleyball": "Court 2, Nerul", "hockey": "Turf 1, Vashi", "kabaddi": "Mat court 1, Airoli", "khokho": "Court B, Thane", "gymnastics": "Mat area 1, Vashi", "taekwondo": "Hall 2, Airoli", "boxing": "Ring 1, Kharghar", "wrestling": "Mat 2, Panvel", "archery": "Lane 4, Kharghar range", "shooting": "Lane 6, Thane range", "chess": "Board room, Vashi", "other": "Hall 1, Sector 21"}[k], vn: {"football": "Ground", "cricket": "Ground", "badminton": "Court", "tennis": "Court", "basketball": "Court", "swimming": "Pool", "skating": "Rink", "athletics": "Track", "martial": "Hall", "tabletennis": "Hall", "volleyball": "Court", "hockey": "Ground", "kabaddi": "Court", "khokho": "Ground", "gymnastics": "Hall", "taekwondo": "Hall", "boxing": "Hall", "wrestling": "Hall", "archery": "Range", "shooting": "Range", "chess": "Hall", "other": "Venue"}[k] }); }); })();
+// list order (popular team sports first, 'other' last)
+C.SPORT_ORDER = ['football', 'cricket', 'badminton', 'tennis', 'tabletennis', 'basketball', 'volleyball', 'hockey', 'kabaddi', 'khokho', 'swimming', 'athletics', 'skating', 'gymnastics', 'martial', 'taekwondo', 'boxing', 'wrestling', 'archery', 'shooting', 'chess', 'other'];
+C.SPORTS = Object.assign(Object.create(null), Object.fromEntries(C.SPORT_ORDER.map(k => [k, C.SPORTS[k]])));
+/* 'other': the academy types its own sport name (ac.otherName, e.g. Yoga). One custom sport per academy. */
+C.cleanSportName = v => String(v == null ? '' : v).replace(/[<>"`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+C.spName = (ac, k) => k === 'other' && ac && ac.otherName ? ac.otherName : (C.SPORTS[k] || C.SPORTS.other).name;
+C.sp = (ac, k) => { const s = C.SPORTS[k] || C.SPORTS.football; return k === 'other' && ac && ac.otherName ? Object.assign({}, s, { name: ac.otherName }) : s; };
+C.sportList = ac => C.SPORT_ORDER.map(k => [k, k === 'other' ? (ac && ac.otherName ? ac.otherName : 'Other (type your sport)') : C.SPORTS[k].name]);
+C.sportOf = ac => C.sp(ac, (ac && C.SPORTS[ac.sport]) ? ac.sport : 'football');
 /* multi-sport: the academy sport is the main sport; a batch can pick its own (b.sport). One plan covers every sport. */
 C.mainSport = ac => (ac && C.SPORTS[ac.sport]) ? ac.sport : 'football';
 C.batchSport = (ac, bid) => { const b = ac && (ac.batches || []).find(x => x.id === bid); return b && b.sport && C.SPORTS[b.sport] ? b.sport : C.mainSport(ac); };
 // sports the academy really runs: one per batch sport (the main sport alone counts only when there are no batches yet)
 C.sportsUsed = ac => { const bs = ((ac && ac.batches) || []).map(b => C.batchSport(ac, b.id)); return bs.length ? [...new Set(bs)] : [C.mainSport(ac)]; };
-C.sportsText = ac => C.sportsUsed(ac).map(k => C.SPORTS[k].name).join(', ');
+C.sportsText = ac => C.sportsUsed(ac).map(k => C.spName(ac, k)).join(', ');
 C.venueSport = ac => C.sportsUsed(ac).length > 1 ? Object.assign({}, C.SPORTS.other, { name: C.sportsText(ac) }) : C.sportOf(ac);
 /* extra sports: the first sport is in the plan; each extra sport adds a fee (HQ can change it in db.hq.plans.extraSport).
    A sport added mid-plan is charged with the NEXT payment, combined into one bill. Use C.planPrice for every amount
@@ -87,12 +107,12 @@ C.addStarterDrills = (ac, sport) => { C.SPORTS[sport].drills.forEach(d => { if (
 C.PLAN_POINTS = { monthly: ['Admin, manager, coach and parent apps', 'First sport included. Each extra sport is a small add-on', 'Attendance for players and coaches', 'UPI fee collection and receipts', 'Player breaks, coach leave and salaries', 'Tournaments, training and kit', 'Fee reminders', 'Excel / CSV player import', 'Hindi and Marathi for parents and coaches', 'Free setup call for your batches'], yearly: ['Everything in Monthly', 'Priority help by email', 'One payment for the whole year'] };
 C.cleanPoints = a => (Array.isArray(a) ? a : String(a || '').split('\n')).map(x => String(x).trim().slice(0, 90)).filter(Boolean).slice(0, 12);
 C.drillsFor = sport => (C.SPORTS[sport] || C.SPORTS.football).drills.map((d, i) => ({ id: 'd' + (i + 1), name: d[0], cat: d[1], mins: d[2] }));
-C.newAcademy = ({ name, place, now, trialDays, sport }) => {
-  sport = C.SPORTS[sport] ? sport : 'football';
+C.newAcademy = ({ name, place, now, trialDays, sport, otherName }) => {
+  sport = C.SPORTS[sport] ? sport : 'football'; otherName = sport === 'other' ? C.cleanSportName(otherName) : '';
   now = now || Date.now();
   const id = C.id('a');
   return {
-    id, v: 1, name: name.trim(), place: (place || '').trim(), createdAt: now, sport,
+    id, v: 1, name: name.trim(), place: (place || '').trim(), createdAt: now, sport, otherName,
     upi: '', payee: name.trim(), dueDay: 5, lateAfter: 10, lateFee: 100,
     settings: { google: true, rules: { before: true, due: true, after: true, weekly: true }, chan: { app: true, email: true, wa: true },
       tpl: 'Hi {parent}, {player}\'s {month} fee of {amount} is due on {due}. Pay by UPI in the Veyra Academy app and paste the transaction ID. Thank you, {academy}' },
@@ -211,6 +231,8 @@ def('academy.save', AD, (ac, ctx, p) => {
   if (ac.lateAfter < ac.dueDay) ac.lateAfter = ac.dueDay;
   if (p.google != null) ac.settings.google = !!p.google;
   if (p.selfCheckin != null) ac.selfCheckin = !!p.selfCheckin;
+  const onm = p.otherName != null ? C.cleanSportName(p.otherName) : null;
+  if (onm && (p.sport === 'other' || C.sportsUsed(ac).includes('other') || C.mainSport(ac) === 'other')) ac.otherName = onm;
   if (p.sport != null && C.SPORTS[p.sport] && p.sport !== C.mainSport(ac)) {
     const old = C.mainSport(ac), multi = C.sportsUsed(ac).length > 1;
     // pin the old main sport's starter drills to it, so batches that keep that sport still see them
@@ -224,7 +246,7 @@ def('academy.save', AD, (ac, ctx, p) => {
       ac.drills = ac.drills.filter(d => d.sport !== old || used.has(d.id) || !starter.has(d.name));
     }
     C.addStarterDrills(ac, p.sport);
-    return { msg: multi ? `Main sport set to ${C.SPORTS[p.sport].name}. New batches start with it; your batches keep their sport.` : `Sport set to ${C.SPORTS[p.sport].name}. Skills and drills now match.` };
+    return { msg: multi ? `Main sport set to ${C.spName(ac, p.sport)}. New batches start with it; your batches keep their sport.` : `Sport set to ${C.spName(ac, p.sport)}. Skills and drills now match.` };
   }
   return { msg: 'Saved' };
 });
@@ -270,6 +292,7 @@ def('batch.save', AD, (ac, ctx, p) => {
   const data = { name, age: str(p.age, 40), days: [...new Set(days)], time: p.time, mins: num(p.mins, 30, 240) || 60, ground: g ? g.id : '', coach: p.coach || '', fee, tint: C.TINTS.includes(p.tint) ? p.tint : C.TINTS[ac.batches.length % 5] };
   const before = C.sportsUsed(ac), was = p.id ? batch(ac, p.id) : null, sp = C.SPORTS[p.sport] ? p.sport : was ? C.batchSport(ac, was.id) : C.mainSport(ac);
   data.sport = sp === C.mainSport(ac) ? undefined : sp;
+  if (sp === 'other') { const onm = C.cleanSportName(p.otherName); if (onm) ac.otherName = onm; else if (!ac.otherName) err('Type the name of the sport'); }
   const mn = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), s0 = mn(data.time), e0 = s0 + data.mins;
   ac.batches.filter(x => x.id !== p.id && x.days.some(d => data.days.includes(d)) && s0 < mn(x.time) + (x.mins || 60) && mn(x.time) < e0).forEach(x => {
     if (g && x.ground === g.id) err(`${x.name} is on ${g.name} at that time. Pick another ${C.venueSport(ac).vn.toLowerCase()} or time.`);
@@ -279,7 +302,7 @@ def('batch.save', AD, (ac, ctx, p) => {
   else { const b = { id: C.id('b'), ...data }; if (!b.sport) delete b.sport; ac.batches.push(b); }
   C.addStarterDrills(ac, sp);
   const added = !before.includes(sp) && C.sportsUsed(ac).length > before.length;
-  return { msg: (p.id ? 'Batch saved' : 'Batch added') + (added ? `. ${C.SPORTS[sp].name} is an extra sport: its fee is added to your ${ac.plan.type === 'trial' ? 'plan when you buy it' : 'next plan payment'}.` : '') };
+  return { msg: (p.id ? 'Batch saved' : 'Batch added') + (added ? `. ${C.spName(ac, sp)} is an extra sport: its fee is added to your ${ac.plan.type === 'trial' ? 'plan when you buy it' : 'next plan payment'}.` : '') };
 });
 def('batch.delete', AD, (ac, ctx, p) => {
   if (active(ac).some(x => x.batch === p.id)) err('Move the players in this batch first');
@@ -553,7 +576,7 @@ const offersOf = ac => { if (!Array.isArray(ac.offers)) ac.offers = []; if (!ac.
 C.offerLive = (o, today) => !o.ended && (!o.until || o.until >= today);
 // to = 'all' | batch id | 'sport:<key>' (an academy that runs more than one sport)
 const offerPids = (ac, to) => active(ac).filter(x => to === 'all' || x.batch === to || (to.startsWith('sport:') && C.batchSport(ac, x.batch) === to.slice(6))).map(x => x.id);
-C.offerTo = (ac, to) => to === 'all' ? 'All parents' : to.startsWith('sport:') ? ((C.SPORTS[to.slice(6)] || {}).name || 'Sport') + ' parents' : ((batch(ac, to) || {}).name || 'Batch') + ' parents';
+C.offerTo = (ac, to) => to === 'all' ? 'All parents' : to.startsWith('sport:') ? (C.SPORTS[to.slice(6)] ? C.spName(ac, to.slice(6)) : 'Sport') + ' parents' : ((batch(ac, to) || {}).name || 'Batch') + ' parents';
 def('offer.post', AM, (ac, ctx, p, env) => {
   offersOf(ac);
   const title = need(str(p.title, 80), 'Add a title for the offer'); const body = str(p.body, 1000);
@@ -643,10 +666,11 @@ def('match.result', STAFF, (ac, ctx, p) => {
   const t = ac.tournaments.find(x => x.id === p.tid) || err('Not found');
   if (ctx.role === 'coach' && !coachOwns(ac, ctx, t.batch)) err('Only the coach of this batch can add results', 403);
   const m = t.matches.find(x => x.id === p.mid) || err('Match not found');
-  const us = num(p.us, 0, 99), them = num(p.them, 0, 99); if (us == null || them == null) err('Add both scores');
+  const tk = C.tournSport(ac, t), hi = ({ cricket: 999, basketball: 300, kabaddi: 200, volleyball: 5, archery: 1500, shooting: 1500, gymnastics: 200, chess: 20 })[tk] || 99, each = ({ cricket: 400, basketball: 150, kabaddi: 60, archery: 1500, shooting: 1500 })[tk] || 30;
+  const us = num(p.us, 0, hi), them = num(p.them, 0, hi); if (us == null || them == null) err('Add both scores');
   m.score = [us, them];
-  m.scorers = (p.scorers || []).filter(s => s && t.squad.includes(s[0]) && +s[1] > 0).map(s => [s[0], Math.min(20, +s[1])]);
-  m.assists = (p.assists || []).filter(s => s && t.squad.includes(s[0]) && +s[1] > 0).map(s => [s[0], Math.min(20, +s[1])]);
+  m.scorers = (p.scorers || []).filter(s => s && t.squad.includes(s[0]) && +s[1] > 0).map(s => [s[0], Math.min(each, Math.round(+s[1]))]);
+  m.assists = (p.assists || []).filter(s => s && t.squad.includes(s[0]) && +s[1] > 0).map(s => [s[0], Math.min(30, Math.round(+s[1]))]);
   m.potm = t.squad.includes(p.potm) ? p.potm : '';
   const res = us > them ? 'won' : us < them ? 'lost' : 'drew';
   post(ac, ctx, { ico: 'trophy', title: `${ac.name.split(' ')[0]} ${res} ${us}–${them} vs ${m.vs}`, sub: t.name + (m.potm ? ` · Player of the match: ${(playerOf(ac, m.potm) || {}).name}` : ''), aud: { roles: ['admin', 'manager', 'coach'], pids: t.squad }, href: { parent: 'matches', admin: 'tournaments', manager: 'tournaments', coach: 'matches' } });
@@ -781,7 +805,7 @@ C.boot = (ac, me, now, extra) => {
   const att = {}; [today].forEach(d => { att[d] = {}; Object.entries(ac.att[d] || {}).forEach(([bid, r]) => { if (role === 'parent') { const m = {}; kids.forEach(k => { if (r.marks[k]) m[k] = r.marks[k]; }); att[d][bid] = { marks: m, at: r.at, by: r.by }; } else att[d][bid] = r; }); });
   const B = {
     v: ac.v, now, today, month, me: { uid: me.uid, role, sid: me.sid || '', name: me.name, email: me.email || '' },
-    academy: { id: ac.id, name: ac.name, place: ac.place, sport: ac.sport || 'football', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
+    academy: { id: ac.id, name: ac.name, place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
     plan: { type: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, daysLeft: Math.max(0, Math.ceil((ac.plan.until - now) / DAY)), sportsPaid: ac.plan.type === 'trial' ? 0 : ac.plan.sports || 1 },
     batches: ac.batches.map(b => ({ ...b, off: (b.off || []).filter(d => d >= T.add(today, -7)) })), grounds: ac.grounds, staff, players, kids, myBatches,
     att, sessionsToday: C.sessionsOn(ac, today).map(b => b.id),
@@ -791,8 +815,9 @@ C.boot = (ac, me, now, extra) => {
     progress: Object.fromEntries(Object.entries(ac.progress).filter(([pid]) => role !== 'parent' || kids.includes(pid))),
     injuries: ac.injuries.filter(i => role !== 'parent' || kids.includes(i.pid)),
     feed, unread: feed.filter(f => f.at > seen && f.by !== me.name).length, feedSeenAt: seen,
-    skills: C.sportOf(ac).skills, sport: ac.sport || 'football', sports: Object.entries(C.SPORTS).map(([k, v]) => [k, v.name]), sportInfo: { name: C.sportOf(ac).name, ball: C.sportOf(ac).ball }, docs: C.DOCS,
-    bookings: role === 'parent' ? [] : ac.bookings.filter(b => b.date >= T.add(today, -1))
+    skills: C.sportOf(ac).skills, sport: ac.sport || 'football', sports: C.sportList(ac), sportInfo: { name: C.sportOf(ac).name, ball: C.sportOf(ac).ball }, docs: C.DOCS,
+    bookings: role === 'parent' ? [] : ac.bookings.filter(b => b.date >= T.add(today, -1)),
+    sx: C.sxBoot(ac, role, kids, myBatches, today), sxCfg: { events: Object.fromEntries(C.sportsUsed(ac).map(k => [k, C.sxEvents(k)])) }
   };
   // upcoming 7 days of sessions for coach / parent
   B.week = []; for (let i = 0; i < 8; i++) { const d = T.add(today, i); B.week.push([d, C.sessionsOn(ac, d).map(b => b.id)]); }
@@ -832,6 +857,221 @@ C.boot = (ac, me, now, extra) => {
   return Object.assign(B, extra || {});
 };
 
+/* ---------- sport extras (1.12.0): levels/belts + gradings, records and personal bests, fitness tests, weight,
+   ratings, ranking ladder, selection trials, per-match player stats, positions, federation IDs, video links.
+   Everything is driven by C.SX[sport]; data lives in ac.sx (added lazily, so old academies keep working). ---------- */
+const own = (o, k) => typeof k === 'string' && k && o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+const LV_GEN = ['Beginner', 'Intermediate', 'Advanced', 'Competition', 'Elite'];
+const T_ = (k, l, u, d) => [k, l, u, d || 'high']; // event: key, label, unit ('time' | 'm' | 'pts' | 'n' | 'kmh' | 'kg' | 'cm' | 'lvl'), better ('low' | 'high')
+C.FITNESS = [T_('f30', '30 m sprint', 'time', 'low'), T_('fbeep', 'Beep test level', 'lvl'), T_('fvj', 'Vertical jump', 'cm'), T_('fbj', 'Standing broad jump', 'cm'), T_('fsh', 'Shuttle run 4 × 10 m', 'time', 'low'), T_('fpl', 'Plank hold', 'time'), T_('fsr', 'Sit and reach', 'cm'), T_('fpu', 'Push-ups in 1 minute', 'n')];
+const HAND = ['Right-handed', 'Left-handed'];
+C.SX = {
+  football: { lw: 'Level', lv: LV_GEN, min: 30, pos: ['Goalkeeper', 'Centre-back', 'Full-back', 'Defensive midfielder', 'Central midfielder', 'Winger', 'Striker'], prof: [['foot', 'Stronger foot', ['Right', 'Left', 'Both']]], ev: [T_('jug', 'Juggling (keepy-ups)', 'n'), T_('shotspd', 'Shot speed', 'kmh')], st: [['min', 'Minutes'], ['sot', 'Shots on target'], ['sv', 'Saves'], ['cs', 'Clean sheet (1 = yes)'], ['yc', 'Yellow cards'], ['rc', 'Red cards']], reg: 'AIFF / state FA registration' },
+  cricket: { lw: 'Level', lv: LV_GEN, min: 30, pos: ['Batter', 'Pace bowler', 'Spin bowler', 'All-rounder', 'Wicket-keeper'], prof: [['bat', 'Batting', ['Right-hand bat', 'Left-hand bat']], ['bowl', 'Bowling', ['Right-arm fast', 'Right-arm medium', 'Right-arm off-spin', 'Right-arm leg-spin', 'Left-arm fast', 'Left-arm medium', 'Left-arm orthodox', 'Left-arm wrist-spin', 'Does not bowl']]], ev: [T_('bspd', 'Bowling speed', 'kmh'), T_('yoyo', 'Yo-yo test level', 'lvl')], st: [['r', 'Runs'], ['b', 'Balls faced'], ['f4', 'Fours'], ['s6', 'Sixes'], ['out', 'Out (1 = yes)'], ['ov', 'Overs bowled (e.g. 3.2)'], ['rc', 'Runs given'], ['w', 'Wickets'], ['ct', 'Catches'], ['st', 'Stumpings / run-outs']], reg: 'State cricket association registration' },
+  badminton: { lw: 'Level', lv: LV_GEN, min: 30, ladder: true, pos: ['Singles', 'Doubles', 'Mixed doubles'], prof: [['hand', 'Plays', HAND]], ev: [T_('smash', 'Smash speed', 'kmh'), T_('fw6', 'Six-corner footwork, 10 rounds', 'time', 'low')], st: [['w', 'Won (1 = yes)'], ['gw', 'Games won'], ['gl', 'Games lost']], reg: 'BAI player ID' },
+  tennis: { lw: 'Level', lv: ['Red ball', 'Orange ball', 'Green ball', 'Yellow ball', 'Tournament'], min: 30, ladder: true, pos: ['Singles', 'Doubles'], prof: [['hand', 'Plays', HAND], ['bh', 'Backhand', ['One-handed', 'Two-handed']]], ev: [T_('srv', 'Serve speed', 'kmh'), T_('fs', 'First serves in (of 10)', 'n')], st: [['w', 'Won (1 = yes)'], ['gw', 'Sets won'], ['gl', 'Sets lost'], ['ace', 'Aces'], ['df', 'Double faults']], reg: 'AITA registration' },
+  tabletennis: { lw: 'Level', lv: LV_GEN, min: 30, ladder: true, pos: ['Singles', 'Doubles'], prof: [['hand', 'Plays', HAND], ['grip', 'Grip', ['Shakehand', 'Penhold']]], ev: [T_('rally', 'Forehand rally without a miss', 'n')], st: [['w', 'Won (1 = yes)'], ['gw', 'Games won'], ['gl', 'Games lost']], reg: 'TTFI player ID' },
+  basketball: { lw: 'Level', lv: LV_GEN, min: 30, pos: ['Point guard', 'Shooting guard', 'Small forward', 'Power forward', 'Centre'], prof: [['hand', 'Shooting hand', HAND]], ev: [T_('ft', 'Free throws (of 10)', 'n'), T_('tp', '3-pointers (of 10)', 'n')], st: [['min', 'Minutes'], ['reb', 'Rebounds'], ['stl', 'Steals'], ['blk', 'Blocks'], ['to', 'Turnovers'], ['pf', 'Fouls']], reg: 'BFI registration' },
+  volleyball: { lw: 'Level', lv: LV_GEN, min: 30, pos: ['Setter', 'Outside hitter', 'Opposite', 'Middle blocker', 'Libero'], prof: [], ev: [T_('srvacc', 'Serves in (of 10)', 'n')], st: [['ace', 'Aces'], ['kill', 'Kills'], ['blk', 'Blocks'], ['dig', 'Digs'], ['err', 'Errors']], reg: 'VFI registration' },
+  hockey: { lw: 'Level', lv: LV_GEN, min: 30, pos: ['Goalkeeper', 'Defender', 'Midfielder', 'Forward'], prof: [], ev: [T_('drag', 'Drag-flick speed', 'kmh')], st: [['min', 'Minutes'], ['sot', 'Shots on goal'], ['pc', 'Penalty corners won'], ['sv', 'Saves'], ['gc', 'Green cards'], ['yc', 'Yellow cards']], reg: 'Hockey India registration' },
+  kabaddi: { lw: 'Level', lv: LV_GEN, min: 30, wt: [55, 70], pos: ['Raider', 'Left corner', 'Right corner', 'Left cover', 'Right cover', 'All-rounder'], prof: [], ev: [], st: [['rp', 'Raid points'], ['tp', 'Tackle points'], ['bp', 'Bonus points'], ['sr', 'Super raids'], ['stk', 'Super tackles']], reg: 'AKFI registration' },
+  khokho: { lw: 'Level', lv: LV_GEN, min: 30, pos: ['Chaser', 'Defender', 'All-rounder'], prof: [], ev: [T_('pole', 'Pole dive reach', 'cm')], st: [['cp', 'Chase points (outs)'], ['dt', 'Defence time (seconds)']], reg: 'KKFI registration' },
+  swimming: { lw: 'Level', lv: ['Level 1: Water confidence', 'Level 2: Float and kick', 'Level 3: Freestyle 10 m', 'Level 4: Freestyle 25 m + backstroke', 'Level 5: All four strokes', 'Level 6: Squad ready'], min: 12, wtLog: true, pos: [], prof: [['stroke', 'Main stroke', ['Freestyle', 'Backstroke', 'Breaststroke', 'Butterfly', 'Individual medley']]], ev: [T_('s25f', '25 m freestyle', 'time', 'low'), T_('s50f', '50 m freestyle', 'time', 'low'), T_('s100f', '100 m freestyle', 'time', 'low'), T_('s50b', '50 m backstroke', 'time', 'low'), T_('s50br', '50 m breaststroke', 'time', 'low'), T_('s50fl', '50 m butterfly', 'time', 'low'), T_('s100im', '100 m individual medley', 'time', 'low')], st: [['pos', 'Finish position']], reg: 'SFI registration' },
+  athletics: { lw: 'Level', lv: LV_GEN, min: 30, pos: ['Sprints', 'Middle distance', 'Long distance', 'Jumps', 'Throws', 'Hurdles'], prof: [], ev: [T_('a60', '60 m', 'time', 'low'), T_('a100', '100 m', 'time', 'low'), T_('a200', '200 m', 'time', 'low'), T_('a400', '400 m', 'time', 'low'), T_('a800', '800 m', 'time', 'low'), T_('a1500', '1500 m', 'time', 'low'), T_('alj', 'Long jump', 'm'), T_('ahj', 'High jump', 'm'), T_('asp', 'Shot put', 'm')], st: [['pos', 'Finish position']], reg: 'AFI athlete UID' },
+  skating: { lw: 'Level', lv: ['Beginner', 'Basic 1', 'Basic 2', 'Intermediate', 'Advanced', 'Racing'], min: 16, pos: ['Speed (quad)', 'Speed (inline)', 'Artistic', 'Recreational'], prof: [], ev: [T_('k200', '200 m time trial', 'time', 'low'), T_('k500', '500 m', 'time', 'low'), T_('k1000', '1000 m', 'time', 'low'), T_('kart', 'Routine score', 'pts')], st: [['pos', 'Finish position'], ['sc', 'Routine score']], reg: 'RSFI registration' },
+  gymnastics: { lw: 'Level', lv: ['Level 1', 'Level 2', 'Level 3', 'Level 4', 'Level 5', 'Level 6', 'Competition'], min: 20, pos: ['Artistic', 'Rhythmic', 'Trampoline', 'Acrobatic'], prof: [], ev: [T_('gfx', 'Floor score', 'pts'), T_('gvt', 'Vault score', 'pts'), T_('gbb', 'Beam score', 'pts'), T_('gub', 'Bars score', 'pts'), T_('gaa', 'All-around score', 'pts')], st: [['sc', 'Routine score'], ['pos', 'Position']], reg: 'GFI registration' },
+  martial: { lw: 'Belt', lv: ['White', 'Yellow', 'Orange', 'Green', 'Blue', 'Purple', 'Brown', 'Black (1st Dan)'], min: 24, wt: [30, 35, 40, 45, 50, 55, 60, 67, 75, 84], pos: ['Kata', 'Kumite', 'Both'], prof: [['style', 'Style', ['Shotokan', 'Goju-ryu', 'Shito-ryu', 'Wado-ryu', 'Kyokushin', 'Judo', 'Kung fu', 'Other']]], ev: [T_('kata', 'Kata score', 'pts')], st: [['w', 'Won (1 = yes)'], ['pts', 'Points scored']], reg: 'Karate association ID' },
+  taekwondo: { lw: 'Belt', lv: ['White', 'Yellow', 'Green', 'Blue', 'Red', 'Black (1st Dan / Poom)'], min: 24, wt: [33, 37, 41, 45, 49, 53, 57, 61, 65], pos: ['Kyorugi (sparring)', 'Poomsae (forms)', 'Both'], prof: [], ev: [T_('k30', 'Kicks in 30 seconds', 'n'), T_('poom', 'Poomsae score', 'pts')], st: [['w', 'Won (1 = yes)'], ['pts', 'Points scored']], reg: 'Taekwondo federation ID' },
+  boxing: { lw: 'Grade', lv: ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Competition'], min: 24, wt: [32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 57, 60, 63, 66, 70, 75, 80], pos: ['Orthodox', 'Southpaw'], prof: [], ev: [T_('p30', 'Punches in 30 seconds', 'n')], st: [['w', 'Won (1 = yes)'], ['ko', 'Won by stoppage (1 = yes)'], ['rds', 'Rounds boxed']], reg: 'BFI boxer ID' },
+  wrestling: { lw: 'Grade', lv: ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Competition'], min: 24, wt: [30, 32, 35, 38, 41, 44, 48, 52, 57, 62, 68, 75], pos: ['Freestyle', 'Greco-Roman', 'Women\'s freestyle', 'Mitti (akhada)'], prof: [], ev: [T_('pull', 'Pull-ups', 'n'), T_('rope', 'Rope climb', 'time', 'low')], st: [['w', 'Won (1 = yes)'], ['pin', 'Won by fall (1 = yes)'], ['tp', 'Technical points']], reg: 'WFI registration' },
+  archery: { lw: 'Distance level', lv: ['Beginner (5 m)', '10 m', '18 m', '30 m', '50 m', '70 m'], min: 16, pos: ['Indian round', 'Recurve', 'Compound'], prof: [['eq', 'Bow (type, draw weight)', null]], ev: [T_('r10', '10 m round, 36 arrows (of 360)', 'pts'), T_('r18', '18 m round, 36 arrows (of 360)', 'pts'), T_('r30', '30 m round, 36 arrows (of 360)', 'pts'), T_('r50', '50 m round, 36 arrows (of 360)', 'pts')], st: [['sc', 'Score'], ['pos', 'Position']], reg: 'AAI registration' },
+  shooting: { lw: 'Level', lv: ['Safety course', 'Basic', 'Marksman', 'Sharpshooter', 'Expert', 'Competition'], min: 16, pos: ['10 m air rifle', '10 m air pistol', '50 m rifle', '25 m pistol', 'Shotgun (trap / skeet)'], prof: [['eq', 'Rifle / pistol (make, serial no.)', null], ['lic', 'Licence or NRAI renewal (no., valid till)', null]], ev: [T_('s10', 'Series of 10 shots (of 109)', 'pts'), T_('s60', '60-shot match (of 654)', 'pts'), T_('s40', '40-shot match (of 436)', 'pts')], st: [['sc', 'Score'], ['pos', 'Position']], reg: 'NRAI shooter ID' },
+  chess: { lw: 'Level', lv: ['Beginner', 'Pawn', 'Knight', 'Bishop', 'Rook', 'Queen', 'King'], min: 12, ladder: true, rating: true, pos: [], prof: [['style', 'Favourite opening (White)', null]], ev: [T_('elo', 'Rating (FIDE / club)', 'n'), T_('puz', 'Puzzles solved this month', 'n'), T_('pzr', 'Puzzle rating', 'n')], st: [['pts', 'Points (1 win, 0.5 draw)'], ['rd', 'Rounds played']], reg: 'FIDE ID / AICF ID' },
+  other: { lw: 'Level', lv: LV_GEN, min: 24, pos: [], prof: [], ev: [T_('sc', 'Test score', 'pts')], st: [['pts', 'Points'], ['pos', 'Position']], reg: 'Federation / association ID' }
+};
+C.SX = Object.assign(Object.create(null), C.SX);
+C.sxOf = k => C.SX[k] || C.SX.other;
+C.WEIGHT_SPORTS = ['kabaddi', 'swimming', 'martial', 'taekwondo', 'boxing', 'wrestling'];
+C.sxEvents = k => C.sxOf(k).ev.concat(C.FITNESS, C.WEIGHT_SPORTS.includes(k) ? [T_('wt', 'Body weight', 'kg', 'none')] : []);
+C.sxEvent = (k, ev) => C.sxEvents(k).find(e => e[0] === ev) || C.FITNESS.find(e => e[0] === ev) || (ev === 'wt' ? T_('wt', 'Body weight', 'kg', 'none') : null);
+// times: '1:05.32' or '65.32' -> seconds; everything else a plain number
+C.parseVal = (unit, v) => { const s = String(v == null ? '' : v).trim().replace(',', '.'); if (!s) return null;
+  if (unit === 'time') { const p = s.split(':').map(Number); if (p.some(isNaN) || p.length > 3) return null; const sec = p.reduce((t, x) => t * 60 + x, 0); return sec > 0 && sec < 36000 ? Math.round(sec * 100) / 100 : null; }
+  const n = Number(s.replace(/[^\d.-]/g, '')); return isNaN(n) || n < 0 || n > 100000 ? null : Math.round(n * 100) / 100; };
+C.fmtVal = (unit, v) => { if (v == null) return ''; if (unit === 'time') { const m = Math.floor(v / 60), s = v - m * 60; return m ? `${m}:${s.toFixed(2).padStart(5, '0')}` : `${s.toFixed(2)} s`; }
+  return ({ m: v + ' m', cm: v + ' cm', kmh: v + ' km/h', kg: v + ' kg', lvl: 'Level ' + v })[unit] || String(v); };
+C.ageOn = (dob, today) => { if (!isDate(dob)) return null; let a = +today.slice(0, 4) - +dob.slice(0, 4); if (today.slice(5) < dob.slice(5)) a--; return a; };
+// age group by age on 1 January this year (how most Indian federations group juniors)
+C.ageGroup = (dob, today) => { const a = C.ageOn(dob, today.slice(0, 4) + '-01-01'); if (a == null) return ''; const g = [8, 10, 12, 14, 16, 17, 19, 21].find(x => a < x); return g ? 'U-' + g : 'Senior'; };
+C.weightCat = (k, kg) => { const w = (C.SX[k] || {}).wt; if (!w || !kg) return ''; const lim = w.find(x => kg <= x); return lim ? `Up to ${lim} kg` : `Over ${w[w.length - 1]} kg`; };
+const sxData = ac => { const s = ac.sx || (ac.sx = {}); ['recs', 'gradings', 'ladderLog', 'trials'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; }); if (!s.prof || typeof s.prof !== 'object') s.prof = {}; if (!s.ladders || typeof s.ladders !== 'object') s.ladders = {}; return s; };
+C.sxData = sxData;
+const profOf = (ac, pid) => { const P = sxData(ac).prof; return own(P, pid) ? P[pid] : (P[pid] = { lv: 0, hist: [], vids: [] }); };
+// personal bests: best value per event, plus the latest and the one before it (for the trend arrow)
+C.bests = (ac, pid, sport, list) => { const out = {}; (list || sxData(ac).recs.filter(r => r.pid === pid)).slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.at - b.at).forEach(r => {
+  const e = C.sxEvent(sport, r.ev); if (!e) return; const o = out[r.ev] || (out[r.ev] = { ev: r.ev, label: e[1], unit: e[2], dir: e[3], n: 0, best: null, last: null, prev: null, bestDate: '' });
+  o.n++; o.prev = o.last; o.last = r.val; o.lastDate = r.date; if (o.best == null || (e[3] === 'low' ? r.val < o.best : r.val > o.best)) { o.best = r.val; o.bestDate = r.date; } }); return out; };
+// sessions attended since the last level change (for "ready for grading")
+C.sessionsSince = (ac, pid, from) => { let n = 0; Object.entries(ac.att || {}).forEach(([d, bs]) => { if (d < from) return; Object.values(bs).forEach(r => { const m = r.marks && r.marks[pid]; if (m === 'P' || m === 'L') n++; }); }); return n; };
+const oversAdd = (a, b) => { const bl = x => Math.floor(x) * 6 + Math.round((x % 1) * 10); const n = bl(a) + bl(b); return Math.floor(n / 6) + (n % 6) / 10; };
+// per-player match stat totals from every tournament (m.stats), plus sport-specific numbers
+C.statTotals = (ac, pid) => { const t = { mp: 0 }; (ac.tournaments || []).forEach(tr => tr.matches.forEach(m => { const s = m.stats && m.stats[pid]; if (!s) return; t.mp++; Object.entries(s).forEach(([k, v]) => { t[k] = k === 'ov' ? oversAdd(t[k] || 0, v) : Math.round(((t[k] || 0) + v) * 100) / 100; }); }));
+  return C.statDerive(t); };
+C.statDerive = t => { if (t.b) t.sr = Math.round((t.r || 0) / t.b * 1000) / 10; if (t.r != null && t.out) t.avg = Math.round(t.r / t.out * 10) / 10;
+  if (t.ov) { const balls = Math.floor(t.ov) * 6 + Math.round((t.ov % 1) * 10); t.ovB = balls; if (balls) t.econ = Math.round((t.rc || 0) / (balls / 6) * 100) / 100; }
+  return t; };
+C.ladderOf = (ac, bid) => { const S = sxData(ac), ids = active(ac).filter(p => p.batch === bid).map(p => p.id); const cur = (S.ladders[bid] || []).filter(id => ids.includes(id)); ids.forEach(id => { if (!cur.includes(id)) cur.push(id); }); return cur; };
+C.winLoss = (ac, pid) => { let w = 0, l = 0; sxData(ac).ladderLog.forEach(x => { if (x.w === pid) w++; if (x.l === pid) l++; }); (ac.tournaments || []).forEach(t => t.matches.forEach(m => { const s = m.stats && m.stats[pid]; if (s && s.w != null) { if (s.w >= 1) w++; else l++; } })); return { w, l }; };
+const sxPlayer = (ac, ctx, pid) => { const pl = playerOf(ac, pid) || err('Player not found'); if (!coachOwns(ac, ctx, pl.batch)) err('Only the coach of this batch can change this player', 403); return pl; };
+const sxDate = (v, ctx) => isDate(v) ? v : T.date(ctx.now);
+
+def('sx.profile', STAFF, (ac, ctx, p) => {
+  const pl = sxPlayer(ac, ctx, p.pid), k = C.batchSport(ac, pl.batch), X = C.sxOf(k), pr = profOf(ac, pl.id);
+  if (p.pos != null) pr.pos = X.pos.includes(p.pos) ? p.pos : '';
+  if (p.reg != null) pr.reg = str(p.reg, 40);
+  if (p.prof && typeof p.prof === 'object') { pr.x = pr.x || {}; X.prof.forEach(([key, , opts]) => { if (p.prof[key] == null) return; const v = str(p.prof[key], 80); pr.x[key] = opts ? (opts.includes(v) ? v : '') : v; }); }
+  return { msg: 'Saved' };
+});
+def('sx.level', STAFF, (ac, ctx, p) => {
+  const pl = sxPlayer(ac, ctx, p.pid), k = C.batchSport(ac, pl.batch), X = C.sxOf(k), pr = profOf(ac, pl.id);
+  const lv = num(p.lv, 0, X.lv.length - 1); if (lv == null) err('Pick the level');
+  if (lv === (pr.lv || 0) && pr.hist.length) return { msg: 'No change' };
+  const date = sxDate(p.date, ctx); pr.lv = lv; pr.hist.unshift({ lv, sport: k, date, by: ctx.name, note: str(p.note, 120) }); pr.hist.length = Math.min(pr.hist.length, 30);
+  post(ac, ctx, { ico: 'star', title: `${pl.name} is now ${X.lv[lv]}`, sub: `${X.lw} in ${C.spName(ac, k)} · by ${ctx.name}`, aud: { pids: [pl.id], roles: ['admin'] }, href: { parent: 'progress', admin: 'sport' } });
+  return { msg: `${pl.name}: ${X.lw.toLowerCase()} set to ${X.lv[lv]}` };
+});
+def('sx.rec', STAFF, (ac, ctx, p) => {
+  const pl = sxPlayer(ac, ctx, p.pid), k = C.batchSport(ac, pl.batch), e = C.sxEvents(k).find(x => x[0] === p.ev) || err('Pick what you measured');
+  const val = C.parseVal(e[2], p.val); if (val == null) err(e[2] === 'time' ? 'Type the time like 32.45 or 1:05.20' : 'Type a number');
+  const S = sxData(ac), before = C.bests(ac, pl.id, k)[e[0]];
+  const r = { id: C.id('r'), pid: pl.id, ev: e[0], val, date: sxDate(p.date, ctx), note: str(p.note, 120), by: ctx.name, at: ctx.now };
+  S.recs.push(r); if (S.recs.length > 20000) S.recs.splice(0, S.recs.length - 20000);
+  const pb = e[3] !== 'none' && (!before || (e[3] === 'low' ? val < before.best : val > before.best));
+  if (pb && before) post(ac, ctx, { ico: 'star', title: `New personal best for ${pl.name}`, sub: `${e[1]}: ${C.fmtVal(e[2], val)}`, aud: { pids: [pl.id] }, href: { parent: 'progress' } });
+  return { msg: pb && before ? `New personal best: ${C.fmtVal(e[2], val)}` : 'Saved', data: { pb } };
+});
+def('sx.recDel', STAFF, (ac, ctx, p) => { const S = sxData(ac), r = S.recs.find(x => x.id === p.id) || err('Not found'); sxPlayer(ac, ctx, r.pid); S.recs = S.recs.filter(x => x.id !== p.id); return { msg: 'Removed' }; });
+def('sx.video', STAFF, (ac, ctx, p) => {
+  const pl = sxPlayer(ac, ctx, p.pid), url = str(p.url, 300); if (!/^https:\/\/[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(url)) err('Paste a link that starts with https:// (YouTube, Google Drive, Instagram)');
+  const pr = profOf(ac, pl.id); pr.vids = pr.vids || []; pr.vids.unshift({ id: C.id('v'), url, title: str(p.title, 80) || 'Video', date: T.date(ctx.now), by: ctx.name }); pr.vids.length = Math.min(pr.vids.length, 30);
+  post(ac, ctx, { ico: 'star', title: `New video for ${pl.name}`, sub: str(p.title, 80) || 'From ' + ctx.name, aud: { pids: [pl.id] }, href: { parent: 'progress' } });
+  return { msg: 'Video link shared with the parent' };
+});
+def('sx.videoDel', STAFF, (ac, ctx, p) => { const pl = sxPlayer(ac, ctx, p.pid), pr = profOf(ac, pl.id); pr.vids = (pr.vids || []).filter(v => v.id !== p.id); return { msg: 'Removed' }; });
+def('sx.grading', STAFF, (ac, ctx, p) => {
+  const S = sxData(ac), b = batch(ac, p.bid) || err('Pick the batch'); if (!coachOwns(ac, ctx, b.id)) err('Only the coach of this batch can do this', 403);
+  if (!isDate(p.date)) err('Pick the date');
+  const cands = [...new Set((p.cands || []).filter(id => active(ac).some(x => x.id === id && x.batch === b.id)))]; if (!cands.length) err('Pick at least one player');
+  const k = C.batchSport(ac, b.id), X = C.sxOf(k);
+  let g = p.id ? S.gradings.find(x => x.id === p.id) || err('Not found') : null;
+  if (!g) { g = { id: C.id('gr'), res: {}, done: false }; S.gradings.unshift(g); }
+  Object.assign(g, { bid: b.id, sport: k, title: str(p.title, 60) || `${X.lw} test`, date: p.date, cands, by: ctx.name });
+  post(ac, ctx, { ico: 'calendar', title: `${g.title} on ${T.full(p.date)}`, sub: `${b.name} · ${cands.length} player${cands.length > 1 ? 's' : ''}`, aud: { pids: cands, roles: ['admin', 'manager'] }, href: { parent: 'progress', admin: 'sport', manager: 'sport' } });
+  return { msg: p.id ? 'Grading saved' : 'Grading added. Parents of the players are told.' };
+});
+def('sx.gradingResult', STAFF, (ac, ctx, p) => {
+  const S = sxData(ac), g = S.gradings.find(x => x.id === p.id) || err('Not found'); if (!coachOwns(ac, ctx, g.bid)) err('Only the coach of this batch can do this', 403);
+  const X = C.sxOf(g.sport); let up = 0;
+  g.cands.forEach(pid => { const v = (p.res || {})[pid]; if (!['pass', 'fail', ''].includes(v || '')) return; const was = g.res[pid]; g.res[pid] = v || '';
+    if (v === 'pass' && was !== 'pass') { const pl = playerOf(ac, pid); if (!pl) return; const pr = profOf(ac, pid); if ((pr.lv || 0) < X.lv.length - 1) { pr.lv = (pr.lv || 0) + 1; const td = T.date(ctx.now); pr.hist.unshift({ lv: pr.lv, sport: g.sport, date: g.date > td ? td : g.date, by: ctx.name, note: g.title }); up++;
+      post(ac, ctx, { ico: 'star', title: `${pl.name} passed: now ${X.lv[pr.lv]}`, sub: g.title, aud: { pids: [pid] }, href: { parent: 'progress' } }); } } });
+  g.done = g.cands.every(pid => g.res[pid]); return { msg: up ? `${up} player${up > 1 ? 's' : ''} moved up. Certificates are in their app.` : 'Results saved' };
+});
+def('sx.gradingDel', AM, (ac, ctx, p) => { const S = sxData(ac); S.gradings = S.gradings.filter(x => x.id !== p.id); return { msg: 'Grading removed' }; });
+def('sx.ladder', STAFF, (ac, ctx, p) => {
+  const b = batch(ac, p.bid) || err('Pick the batch'); if (!coachOwns(ac, ctx, b.id)) err('Only the coach of this batch can do this', 403);
+  if (!C.sxOf(C.batchSport(ac, b.id)).ladder) err('This sport has no ladder');
+  const L = C.ladderOf(ac, b.id); if (!L.includes(p.w) || !L.includes(p.l) || p.w === p.l) err('Pick two different players');
+  const S = sxData(ac), wi = L.indexOf(p.w), li = L.indexOf(p.l); let moved = false;
+  if (wi > li) { L.splice(wi, 1); L.splice(li, 0, p.w); moved = true; } S.ladders[b.id] = L;
+  S.ladderLog.unshift({ id: C.id('lm'), bid: b.id, w: p.w, l: p.l, score: str(p.score, 40), date: sxDate(p.date, ctx), by: ctx.name }); S.ladderLog.length = Math.min(S.ladderLog.length, 3000);
+  const wn = (playerOf(ac, p.w) || {}).name;
+  post(ac, ctx, { ico: 'trophy', title: `${wn} won a ladder match`, sub: `${str(p.score, 40) ? str(p.score, 40) + ' · ' : ''}now #${L.indexOf(p.w) + 1} in ${b.name}`, aud: { pids: [p.w, p.l] }, href: { parent: 'progress' } });
+  return { msg: moved ? `${wn} moves up to #${L.indexOf(p.w) + 1}` : 'Result saved. The ladder stays the same.' };
+});
+def('sx.trial', STAFF, (ac, ctx, p) => {
+  const S = sxData(ac), title = need(str(p.title, 60), 'Add a name, e.g. District U-14 team trial'); if (!isDate(p.date)) err('Pick the date');
+  const pool = active(ac).filter(x => coachOwns(ac, ctx, x.batch)).map(x => x.id);
+  const cands = [...new Set((p.cands || []).filter(id => pool.includes(id)))]; if (!cands.length) err('Pick at least one player');
+  let t = p.id ? S.trials.find(x => x.id === p.id) || err('Not found') : null; if (!t) { t = { id: C.id('tr'), rate: {}, picked: [] }; S.trials.unshift(t); }
+  Object.assign(t, { title, date: p.date, spots: num(p.spots, 0, 200) || 0, cands, by: ctx.name, note: str(p.note, 200) });
+  return { msg: p.id ? 'Trial saved' : 'Trial added' };
+});
+def('sx.trialScore', STAFF, (ac, ctx, p) => {
+  const S = sxData(ac), t = S.trials.find(x => x.id === p.id) || err('Not found');
+  t.cands.forEach(pid => { const n = num((p.rate || {})[pid], 0, 10); if (n != null) t.rate[pid] = n; });
+  const picked = [...new Set((p.picked || []).filter(id => t.cands.includes(id)))]; if (t.spots && picked.length > t.spots) err(`Only ${t.spots} places in this team`);
+  const fresh = picked.filter(id => !t.picked.includes(id)); t.picked = picked; t.done = !!p.done || t.done;
+  if (fresh.length) post(ac, ctx, { ico: 'trophy', title: `Selected: ${t.title}`, sub: fresh.map(id => (playerOf(ac, id) || {}).name).filter(Boolean).join(', '), aud: { pids: fresh, roles: ['admin', 'manager'] }, href: { parent: 'progress', admin: 'sport', manager: 'sport' } });
+  return { msg: fresh.length ? `${fresh.length} picked. Their parents are told.` : 'Saved' };
+});
+def('sx.trialDel', AM, (ac, ctx, p) => { const S = sxData(ac); S.trials = S.trials.filter(x => x.id !== p.id); return { msg: 'Trial removed' }; });
+def('match.stats', STAFF, (ac, ctx, p) => {
+  const t = ac.tournaments.find(x => x.id === p.tid) || err('Not found'); if (!coachOwns(ac, ctx, t.batch)) err('Only the coach of this batch can add stats', 403);
+  const m = t.matches.find(x => x.id === p.mid) || err('Match not found'), k = C.tournSport(ac, t), keys = C.sxOf(k).st.map(x => x[0]);
+  const out = {}; t.squad.forEach(pid => { const s = (p.stats || {})[pid]; if (!s) return; const o = {}; keys.forEach(key => { const v = C.parseVal('n', s[key]); if (v != null && v !== '') o[key] = key === 'ov' ? Math.floor(v) + Math.min(5, Math.round((v % 1) * 10)) / 10 : v; }); if (Object.keys(o).length) out[pid] = o; });
+  m.stats = out; return { msg: 'Player stats saved' };
+});
+/* what each person sees of the sport extras */
+C.sxBoot = (ac, role, kids, myBatches, today) => {
+  const S = sxData(ac), vis = active(ac).filter(p => role === 'parent' ? kids.includes(p.id) : (role !== 'coach' || myBatches.includes(p.batch)));
+  const byP = {}; S.recs.forEach(r => { (byP[r.pid] = byP[r.pid] || []).push(r); });
+  const attD = {}; Object.entries(ac.att || {}).forEach(([d, bs]) => Object.values(bs).forEach(r => Object.entries(r.marks || {}).forEach(([pid, m]) => { if (m === 'P' || m === 'L') (attD[pid] = attD[pid] || []).push(d); })));
+  const ids = new Set(vis.map(p => p.id)), out = { prof: {}, best: {}, recs: [], stats: {}, wl: {}, age: {}, ladders: {}, ladderLog: [], gradings: [], trials: [], ready: [] };
+  vis.forEach(p => { const k = C.batchSport(ac, p.batch), pr = own(S.prof, p.id) ? S.prof[p.id] : { lv: 0, hist: [], vids: [] };
+    out.prof[p.id] = { lv: pr.lv || 0, hist: pr.hist || [], vids: pr.vids || [], pos: pr.pos || '', reg: pr.reg || '', x: pr.x || {} }; out.best[p.id] = C.bests(ac, p.id, k, byP[p.id] || []); out.stats[p.id] = C.statTotals(ac, p.id); out.wl[p.id] = C.winLoss(ac, p.id); out.age[p.id] = C.ageGroup(p.dob, today);
+    if (role !== 'parent') { const X = C.sxOf(k), last = (pr.hist || [])[0], from = last ? last.date : p.joined || '0000', n = (attD[p.id] || []).filter(d => d >= from).length; if ((pr.lv || 0) < X.lv.length - 1 && n >= X.min) out.ready.push({ pid: p.id, n, need: X.min }); } });
+  out.recs = S.recs.filter(r => ids.has(r.pid)).slice(-(role === 'parent' ? 400 : 3000));
+  const bids = role === 'parent' ? [...new Set(vis.map(p => p.batch))] : role === 'coach' ? myBatches : ac.batches.map(b => b.id);
+  bids.forEach(bid => { if (C.sxOf(C.batchSport(ac, bid)).ladder) out.ladders[bid] = C.ladderOf(ac, bid); });
+  out.ladderLog = S.ladderLog.filter(x => bids.includes(x.bid)).slice(0, 200);
+  out.gradings = S.gradings.filter(g => role === 'parent' ? g.cands.some(id => ids.has(id)) : bids.includes(g.bid)).map(g => role === 'parent' ? { ...g, cands: g.cands.filter(id => ids.has(id)) } : g);
+  out.trials = S.trials.filter(t => role === 'parent' ? t.cands.some(id => ids.has(id)) : t.cands.some(id => ids.has(id)) || role !== 'coach').map(t => role === 'parent' ? { id: t.id, title: t.title, date: t.date, cands: t.cands.filter(id => ids.has(id)), picked: t.picked.filter(id => ids.has(id)), done: !!t.done } : t);
+  return out;
+};
+
+/* ---------- HQ insights (1.12.0): business data per academy in full; children and parents only as totals.
+   Any breakdown of players by sport x age group or by area shows fewer than 5 as '<5' (so no child can be picked out). ---------- */
+C.SMALL = 5;
+C.insights = (acs, now, owners) => {
+  owners = owners || {}; const today = T.date(now), month = today.slice(0, 7), d30 = T.add(today, -30);
+  const months = []; for (let i = 11; i >= 0; i--) months.push(T.addMonth(month, -i));
+  const area = ac => { const p = String(ac.place || '').split(',').map(x => x.trim()).filter(Boolean); return p.length ? p[p.length - 1] : 'Not given'; };
+  const AGES = ['U-8', 'U-10', 'U-12', 'U-14', 'U-16', 'U-17', 'U-19', 'U-21', 'Senior', 'Unknown'];
+  const FEAT = [['att', 'Attendance'], ['upi', 'UPI fees'], ['cash', 'Cash receipts'], ['tourn', 'Tournaments'], ['plans', 'Training plans'], ['prog', 'Progress cards'], ['recs', 'Records & fitness'], ['grade', 'Gradings / belts'], ['trial', 'Selection trials'], ['ladder', 'Ranking ladder'], ['stats', 'Match stats'], ['offers', 'Offers'], ['notices', 'Notices'], ['kit', 'Kit stock'], ['money', 'Expenses & salaries'], ['adm', 'Admissions board'], ['autopay', 'Auto-debit']];
+  const tot = { academies: 0, active: 0, trial: 0, paying: 0, ended: 0, paused: 0, players: 0, coaches: 0, batches: 0, parentsApp: 0, fees30: 0, feesMonth: 0, multiSport: 0 };
+  const sport = {}, ageX = {}, areas = {}, feeM = Object.fromEntries(months.map(m => [m, { upi: 0, cash: 0, n: 0 }])), grow = Object.fromEntries(months.map(m => [m, { academies: 0, players: 0 }])), feat = Object.fromEntries(FEAT.map(([k]) => [k, 0])), list = [];
+  acs.forEach(ac => {
+    const act = active(ac), on = C.planActive(ac, now), st = ac.suspended ? 'paused' : !on ? 'ended' : ac.plan.type === 'trial' ? 'trial' : 'paying';
+    tot.academies++; tot[st === 'paying' ? 'paying' : st]++; if (on) tot.active++; tot.players += act.length; tot.coaches += ac.staff.filter(s => s.role === 'coach').length; tot.batches += ac.batches.length;
+    tot.parentsApp += new Set(act.map(p => p.parentUid).filter(Boolean)).size; const used = C.sportsUsed(ac); if (used.length > 1) tot.multiSport++;
+    const pays = ac.payments || [], f30 = pays.filter(x => T.date(x.at) >= d30).reduce((t, x) => t + (x.amt || 0), 0); tot.fees30 += f30; tot.feesMonth += pays.filter(x => T.date(x.at).slice(0, 7) === month).reduce((t, x) => t + (x.amt || 0), 0);
+    pays.forEach(x => { const m = T.date(x.at).slice(0, 7); if (feeM[m]) { feeM[m][x.via === 'Cash' ? 'cash' : 'upi'] += x.amt || 0; feeM[m].n++; } });
+    const cm = T.date(ac.createdAt || now).slice(0, 7); if (grow[cm]) grow[cm].academies++; act.forEach(p => { const jm = String(p.joined || '').slice(0, 7); if (grow[jm]) grow[jm].players++; });
+    const ar = areas[area(ac)] = areas[area(ac)] || { academies: 0, players: 0, sports: new Set() }; ar.academies++; ar.players += act.length; used.forEach(k => ar.sports.add(C.spName(null, k)));
+    used.forEach(k => { const s = sport[k] = sport[k] || { academies: 0, batches: 0, players: 0, feeSum: 0, feeN: 0, fees30: 0, coaches: new Set() }; s.academies++; });
+    ac.batches.forEach(b => { const k = C.batchSport(ac, b.id), s = sport[k]; s.batches++; s.feeSum += b.fee || 0; s.feeN++; if (b.coach) s.coaches.add(ac.id + b.coach); });
+    act.forEach(p => { const k = C.batchSport(ac, p.batch), s = sport[k] || (sport[k] = { academies: 0, batches: 0, players: 0, feeSum: 0, feeN: 0, fees30: 0, coaches: new Set() }); s.players++; const g = C.ageGroup(p.dob, today) || 'Unknown'; const ax = ageX[k] = ageX[k] || {}; ax[g] = (ax[g] || 0) + 1; });
+    pays.filter(x => T.date(x.at) >= d30).forEach(x => { const p = ac.players.find(y => y.id === x.pid); if (p && sport[C.batchSport(ac, p.batch)]) sport[C.batchSport(ac, p.batch)].fees30 += x.amt || 0; });
+    const S = ac.sx || {}, recent = Object.keys(ac.att || {}).some(d => d >= d30);
+    const f = { att: recent, upi: pays.some(x => x.via !== 'Cash' && T.date(x.at) >= d30), cash: pays.some(x => x.via === 'Cash' && T.date(x.at) >= d30), tourn: (ac.tournaments || []).length > 0, plans: Object.keys(ac.plans || {}).length > 0, prog: Object.keys(ac.progress || {}).length > 0, recs: (S.recs || []).length > 0, grade: (S.gradings || []).length > 0, trial: (S.trials || []).length > 0, ladder: (S.ladderLog || []).length > 0, stats: (ac.tournaments || []).some(t => t.matches.some(m => m.stats && Object.keys(m.stats).length)), offers: (ac.offers || []).length > 0, notices: (ac.notices || []).length > 0, kit: (ac.kit || []).length > 0, money: (ac.expenses || []).length > 0 || Object.keys(ac.salaries || {}).length > 0, adm: (ac.adm || []).length > 0, autopay: C.apOn(ac) };
+    Object.keys(f).forEach(k => { if (f[k]) feat[k]++; });
+    const o = owners[ac.id] || {};
+    list.push({ id: ac.id, name: ac.name, owner: o.name || '', email: o.email || '', phone: o.phone || '', area: area(ac), place: ac.place || '', sports: used.map(k => C.spName(ac, k)).join(', '), nSports: used.length, plan: ac.plan.type, status: st, until: T.date(ac.plan.until), players: act.length, coaches: ac.staff.filter(s => s.role === 'coach').length, batches: ac.batches.length, venues: (ac.grounds || []).length,
+      parentsApp: new Set(act.map(p => p.parentUid).filter(Boolean)).size, avgFee: ac.batches.length ? Math.round(ac.batches.reduce((t, b) => t + (b.fee || 0), 0) / ac.batches.length) : 0, fees30: f30, features: Object.keys(f).filter(k => f[k]).length, created: T.date(ac.createdAt || now), lastActive: T.date(ac.updatedAt || ac.createdAt || now), code: ac.refCode || '' });
+  });
+  const small = n => n > 0 && n < C.SMALL ? '<5' : n;
+  return {
+    at: now, small: C.SMALL, totals: tot, features: FEAT.map(([k, l]) => ({ key: k, label: l, academies: feat[k], pct: tot.academies ? Math.round(feat[k] / tot.academies * 100) : 0 })),
+    sports: Object.entries(sport).map(([k, s]) => ({ key: k, name: C.spName(null, k), academies: s.academies, batches: s.batches, players: s.players, coaches: s.coaches.size, avgFee: s.feeN ? Math.round(s.feeSum / s.feeN) : 0, fees30: s.fees30 })).sort((a, b) => b.players - a.players),
+    ages: { groups: AGES, rows: Object.entries(ageX).map(([k, g]) => ({ sport: C.spName(null, k), cells: AGES.map(a => small(g[a] || 0)) })) },
+    areas: Object.entries(areas).map(([name, a]) => ({ name, academies: a.academies, players: small(a.players), sports: [...a.sports].join(', ') })).sort((a, b) => b.academies - a.academies),
+    fees: months.map(m => ({ m, upi: feeM[m].upi, cash: feeM[m].cash, total: feeM[m].upi + feeM[m].cash, n: feeM[m].n })),
+    growth: months.map(m => ({ m, academies: grow[m].academies, players: grow[m].players })),
+    academies: list.sort((a, b) => b.players - a.players)
+  };
+};
+
 /* ---------- demo academy (fictional people, built around today's date) ---------- */
 C.demo = (env, now) => {
   now = now || Date.now();
@@ -839,23 +1079,50 @@ C.demo = (env, now) => {
   const ac = C.newAcademy({ name: 'Kickstart Sports Academy', place: 'Kharghar, Navi Mumbai', now: now - 4 * DAY });
   Object.assign(ac, { upi: 'kickstartfc@okaxis', payee: 'Kickstart Sports Academy', createdAt: now - 200 * DAY });
   ac.plan = { type: 'trial', until: now + 7 * DAY };
-  ac.grounds = [{ id: 'g1', name: 'Ground 1, Sector 21' }, { id: 'g2', name: 'Ground 2, Sector 19' }];
+  // one academy, every sport: each batch has its own sport and venue (multi-sport per batch, 1.5.0+)
+  ac.grounds = [['g1', 'Football ground 1, Sector 21'], ['g2', 'Football ground 2, Sector 19'], ['g3', 'Cricket nets, Sector 19'], ['g4', 'Badminton court 2, Sports complex'], ['g5', 'Tennis court 1, Sports complex'], ['g6', 'Basketball court A, Sector 21'], ['g7', 'Pool, lanes 1 to 4, Sports complex'], ['g8', 'Skating rink, Central Park'], ['g9', 'Running track, Sector 19'], ['g10', 'Dojo hall 1, Sector 21'], ['g11', 'Table tennis hall, Sports complex'], ['g12', 'Volleyball court, Sector 21'], ['g13', 'Hockey turf, Sector 19'], ['g14', 'Kabaddi mat court, Sector 21'], ['g15', 'Kho-kho court, school ground'], ['g16', 'Gym hall, Sports complex'], ['g17', 'Boxing ring, Sector 21'], ['g18', 'Wrestling mat hall, Sector 21'], ['g19', 'Archery range, Central Park'], ['g20', 'Shooting range, lanes 1 to 10'], ['g21', 'Chess room, Sector 21']].map(([id, name]) => ({ id, name }));
   const owner = env.ensureUser({ email: 'owner@kickstart.demo', name: 'Nikhil Deshpande', pw: 'demo1234' }); ac.admins.push(owner.uid); env.link(owner.uid, ac.id, 'admin');
-  const S = [['s1', 'Priya Menon', 'manager', 'Manager', 'month', 18000], ['s2', 'Arjun Nair', 'coach', 'Head coach', 'month', 22000], ['s3', 'Farhan Shaikh', 'coach', 'Coach', 'session', 600], ['s4', 'Meghna Rao', 'coach', 'Coach', 'session', 600], ['s5', 'Rohan D\'Souza', 'coach', 'Coach', 'session', 500]];
+  const S = [['s1', 'Priya Menon', 'manager', 'Manager', 'month', 18000], ['s2', 'Arjun Nair', 'coach', 'Head coach', 'month', 22000], ['s3', 'Farhan Shaikh', 'coach', 'Coach', 'session', 600], ['s4', 'Meghna Rao', 'coach', 'Coach', 'session', 600], ['s5', 'Rohan D\'Souza', 'coach', 'Coach', 'session', 500], ['s6', 'Sana Qureshi', 'coach', 'Swim coach', 'session', 600], ['s7', 'Vikram Singh', 'coach', 'Coach', 'session', 550], ['s8', 'Tanvi Kulkarni', 'coach', 'Coach', 'session', 600], ['s9', 'Kiran Bhatia', 'coach', 'Coach', 'session', 500], ['s10', 'Manpreet Kaur', 'coach', 'Coach', 'session', 550], ['s11', 'Ganesh Patil', 'coach', 'Coach', 'session', 500], ['s12', 'Neha Joshi', 'coach', 'Coach', 'session', 600]];
   S.forEach(([id, name, role, title, pt, pa]) => { const email = name.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '') + '@kickstart.demo'; const u = env.ensureUser({ email, name, pw: 'demo1234' }); ac.staff.push({ id, uid: u.uid, name, email, phone: '', role, title, pay: { type: pt, amt: pa }, joined: T.add(today, -300) }); env.link(u.uid, ac.id, role, id); });
   ac.batches = [
-    { id: 'b1', name: 'U-8 Minis', age: '6 to 8 yrs', days: [1, 3, 5], time: '06:30', mins: 60, ground: 'g1', coach: 's2', fee: 2000, tint: 'blue' },
-    { id: 'b2', name: 'U-10 Juniors', age: '8 to 10 yrs', days: [1, 3, 5], time: '07:30', mins: 60, ground: 'g1', coach: 's3', fee: 2500, tint: 'green' },
-    { id: 'b3', name: 'U-12 Squad', age: '10 to 12 yrs', days: [2, 4, 6], time: '06:30', mins: 75, ground: 'g2', coach: 's4', fee: 2500, tint: 'red' },
-    { id: 'b4', name: 'U-15 Elite', age: '13 to 15 yrs', days: [1, 2, 3, 4, 5], time: '17:30', mins: 90, ground: 'g2', coach: 's2', fee: 3500, tint: 'lime' },
-    { id: 'b5', name: 'Girls Weekend', age: '8 to 14 yrs', days: [6, 0], time: '08:00', mins: 90, ground: 'g1', coach: 's5', fee: 2000, tint: 'slate' }];
-  const kidsList = [['Aarav Patil', 7, 'b2', 'Sneha Patil'], ['Kabir Shaikh', 10, 'b2', 'Imtiaz Shaikh'], ['Myra Nair', 4, 'b1', 'Divya Nair'], ['Vihaan Joshi', 9, 'b3', 'Amit Joshi'], ['Reyansh Kulkarni', 11, 'b2', 'Pooja Kulkarni'], ['Ishaan Desai', 8, 'b3', 'Ketan Desai'], ['Aditya Rao', 5, 'b4', 'Meera Rao'], ['Sara Fernandes', 14, 'b5', 'Leon Fernandes'], ['Arjun Menon', 6, 'b2', 'Rahul Menon'], ['Zoya Khan', 3, 'b1', 'Sana Khan'], ['Dev Sawant', 17, 'b4', 'Nikhil Sawant'], ['Anaya Pillai', 2, 'b5', 'Ritu Pillai'], ['Rudra Mhatre', 19, 'b4', 'Sagar Mhatre'], ['Tanay Gupta', 12, 'b3', 'Neha Gupta'], ['Om Bhosale', 1, 'b2', 'Vikas Bhosale'], ['Kiara D\'Mello', 21, 'b5', 'Joanna D\'Mello'], ['Yash Chavan', 23, 'b3', 'Mahesh Chavan'], ['Ved Iyer', 15, 'b1', 'Lakshmi Iyer'], ['Aryan Thakur', 22, 'b4', 'Deepak Thakur'], ['Riya Kamat', 8, 'b5', 'Kavita Kamat'], ['Anvi Patil', 16, 'b5', 'Sneha Patil'], ['Krish Naik', 13, 'b2', 'Sunil Naik'], ['Ira Kulkarni', 5, 'b1', 'Pooja Kulkarni'], ['Neel Bhatt', 20, 'b3', 'Harsh Bhatt']];
+    { id: 'b1', name: 'U-8 Football Minis', age: '6 to 8 yrs', days: [1, 3, 5], time: '06:30', mins: 60, ground: 'g1', coach: 's2', fee: 2000, tint: 'blue' },
+    { id: 'b2', name: 'U-10 Football Juniors', age: '8 to 10 yrs', days: [1, 3, 5], time: '07:30', mins: 60, ground: 'g1', coach: 's3', fee: 2500, tint: 'green' },
+    { id: 'b3', name: 'U-12 Cricket', age: '10 to 12 yrs', days: [2, 4, 6], time: '06:30', mins: 75, ground: 'g3', coach: 's2', fee: 2500, tint: 'red', sport: 'cricket' },
+    { id: 'b4', name: 'U-15 Football Elite', age: '13 to 15 yrs', days: [1, 2, 3, 4, 5], time: '17:30', mins: 90, ground: 'g2', coach: 's2', fee: 3500, tint: 'lime' },
+    { id: 'b5', name: 'Badminton Weekend', age: '8 to 14 yrs', days: [6, 0], time: '08:00', mins: 90, ground: 'g4', coach: 's5', fee: 2000, tint: 'slate', sport: 'badminton' },
+    { id: 'b6', name: 'Tennis Starters', age: '7 to 12 yrs', days: [2, 4], time: '16:30', mins: 60, ground: 'g5', coach: 's8', fee: 3000, tint: 'green', sport: 'tennis' },
+    { id: 'b7', name: 'U-14 Basketball', age: '11 to 14 yrs', days: [1, 3, 5], time: '17:00', mins: 75, ground: 'g6', coach: 's4', fee: 2200, tint: 'red', sport: 'basketball' },
+    { id: 'b8', name: 'Swim Level 1', age: '5 to 10 yrs', days: [2, 4, 6], time: '07:00', mins: 45, ground: 'g7', coach: 's6', fee: 2800, tint: 'blue', sport: 'swimming' },
+    { id: 'b9', name: 'Skating Kids', age: '5 to 10 yrs', days: [6, 0], time: '17:00', mins: 60, ground: 'g8', coach: 's8', fee: 1800, tint: 'lime', sport: 'skating' },
+    { id: 'b10', name: 'Athletics Squad', age: '10 to 15 yrs', days: [1, 3, 5], time: '06:30', mins: 60, ground: 'g9', coach: 's7', fee: 2000, tint: 'slate', sport: 'athletics' },
+    { id: 'b11', name: 'Karate Juniors', age: '7 to 13 yrs', days: [2, 4], time: '18:00', mins: 60, ground: 'g10', coach: 's7', fee: 1800, tint: 'red', sport: 'martial' },
+    { id: 'b12', name: 'Table Tennis Club', age: '8 to 15 yrs', days: [1, 3], time: '18:00', mins: 60, ground: 'g11', coach: 's9', fee: 1800, tint: 'blue', sport: 'tabletennis' },
+    { id: 'b13', name: 'Volleyball U-16', age: '12 to 16 yrs', days: [2, 4], time: '17:00', mins: 75, ground: 'g12', coach: 's9', fee: 1600, tint: 'green', sport: 'volleyball' },
+    { id: 'b14', name: 'Hockey U-14', age: '10 to 14 yrs', days: [1, 3, 5], time: '16:00', mins: 75, ground: 'g13', coach: 's10', fee: 2000, tint: 'lime', sport: 'hockey' },
+    { id: 'b15', name: 'Kabaddi Squad', age: '12 to 16 yrs', days: [2, 4, 6], time: '17:30', mins: 60, ground: 'g14', coach: 's11', fee: 1200, tint: 'red', sport: 'kabaddi' },
+    { id: 'b16', name: 'Kho-kho Juniors', age: '9 to 14 yrs', days: [2, 4], time: '16:00', mins: 60, ground: 'g15', coach: 's10', fee: 1000, tint: 'slate', sport: 'khokho' },
+    { id: 'b17', name: 'Gymnastics Level 1', age: '5 to 10 yrs', days: [1, 3, 5], time: '16:30', mins: 60, ground: 'g16', coach: 's12', fee: 2800, tint: 'blue', sport: 'gymnastics' },
+    { id: 'b18', name: 'Taekwondo Weekend', age: '7 to 14 yrs', days: [6, 0], time: '09:00', mins: 60, ground: 'g10', coach: 's7', fee: 1800, tint: 'green', sport: 'taekwondo' },
+    { id: 'b19', name: 'Boxing Fit Kids', age: '10 to 16 yrs', days: [1, 3, 5], time: '19:00', mins: 60, ground: 'g17', coach: 's7', fee: 2200, tint: 'red', sport: 'boxing' },
+    { id: 'b20', name: 'Wrestling Akhada', age: '10 to 16 yrs', days: [1, 3, 5], time: '06:00', mins: 75, ground: 'g18', coach: 's11', fee: 1200, tint: 'lime', sport: 'wrestling' },
+    { id: 'b21', name: 'Archery 10 m', age: '9 to 15 yrs', days: [6, 0], time: '07:00', mins: 90, ground: 'g19', coach: 's8', fee: 3200, tint: 'slate', sport: 'archery' },
+    { id: 'b22', name: 'Air Rifle Juniors', age: '12 to 17 yrs', days: [2, 4], time: '18:30', mins: 60, ground: 'g20', coach: 's8', fee: 3500, tint: 'blue', sport: 'shooting' },
+    { id: 'b23', name: 'Chess Masters', age: '6 to 15 yrs', days: [6], time: '11:00', mins: 120, ground: 'g21', coach: 's12', fee: 1500, tint: 'green', sport: 'chess' }];
+  const kidsList = [['Aarav Patil', 7, 'b2', 'Sneha Patil'], ['Kabir Shaikh', 10, 'b2', 'Imtiaz Shaikh'], ['Myra Nair', 4, 'b1', 'Divya Nair'], ['Vihaan Joshi', 9, 'b3', 'Amit Joshi'], ['Reyansh Kulkarni', 11, 'b2', 'Pooja Kulkarni'], ['Ishaan Desai', 8, 'b3', 'Ketan Desai'], ['Aditya Rao', 5, 'b4', 'Meera Rao'], ['Sara Fernandes', 14, 'b5', 'Leon Fernandes'], ['Arjun Menon', 6, 'b2', 'Rahul Menon'], ['Zoya Khan', 3, 'b1', 'Sana Khan'], ['Dev Sawant', 17, 'b4', 'Nikhil Sawant'], ['Anaya Pillai', 2, 'b5', 'Ritu Pillai'], ['Rudra Mhatre', 19, 'b4', 'Sagar Mhatre'], ['Tanay Gupta', 12, 'b3', 'Neha Gupta'], ['Om Bhosale', 1, 'b2', 'Vikas Bhosale'], ['Kiara D\'Mello', 21, 'b5', 'Joanna D\'Mello'], ['Yash Chavan', 23, 'b3', 'Mahesh Chavan'], ['Ved Iyer', 15, 'b1', 'Lakshmi Iyer'], ['Aryan Thakur', 22, 'b4', 'Deepak Thakur'], ['Riya Kamat', 8, 'b5', 'Kavita Kamat'], ['Anvi Patil', 16, 'b5', 'Sneha Patil'], ['Krish Naik', 13, 'b2', 'Sunil Naik'], ['Ira Kulkarni', 5, 'b1', 'Pooja Kulkarni'], ['Neel Bhatt', 20, 'b3', 'Harsh Bhatt'],
+    ['Ahaan Mehta', 3, 'b6', 'Kunal Mehta'], ['Nysa Shetty', 7, 'b6', 'Priti Shetty'], ['Aditi Jain', 11, 'b7', 'Rakesh Jain'], ['Samar Gill', 24, 'b7', 'Harpreet Gill'], ['Kavya Reddy', 5, 'b7', 'Srinivas Reddy'],
+    ['Advik Patil', 9, 'b8', 'Sneha Patil'], ['Mahi Agarwal', 4, 'b8', 'Ritu Agarwal'], ['Arnav Sinha', 12, 'b8', 'Manoj Sinha'], ['Pihu Verma', 2, 'b9', 'Ankita Verma'], ['Ishita Bose', 6, 'b9', 'Sourav Bose'],
+    ['Veer Chauhan', 8, 'b10', 'Rajesh Chauhan'], ['Aanya Saxena', 10, 'b10', 'Shruti Saxena'], ['Kunal More', 14, 'b10', 'Santosh More'], ['Dhruv Pandey', 1, 'b11', 'Alok Pandey'], ['Saanvi Rane', 3, 'b11', 'Nitin Rane'], ['Atharva Kadam', 6, 'b11', 'Sachin Kadam'],
+    ['Aarush Kapoor', 4, 'b12', 'Ravi Kapoor'], ['Myra Sethi', 9, 'b12', 'Pallavi Sethi'], ['Tanish Naidu', 7, 'b13', 'Ramesh Naidu'], ['Riddhi Shah', 12, 'b13', 'Bhavna Shah'], ['Harnoor Singh', 10, 'b14', 'Gurpreet Singh'], ['Yuvan Pinto', 5, 'b14', 'Clara Pinto'],
+    ['Sahil Gaikwad', 7, 'b15', 'Anil Gaikwad'], ['Pranav Shinde', 3, 'b15', 'Vaishali Shinde'], ['Gauri Pawar', 6, 'b16', 'Sunita Pawar'], ['Mrunal Kale', 9, 'b16', 'Prakash Kale'], ['Navya Iyer', 2, 'b17', 'Lakshmi Iyer'], ['Avira Sen', 8, 'b17', 'Moumita Sen'],
+    ['Rishi Mehra', 4, 'b18', 'Anjali Mehra'], ['Jiya Kohli', 11, 'b18', 'Sameer Kohli'], ['Kabir Malik', 6, 'b19', 'Faisal Malik'], ['Zara Siddiqui', 9, 'b19', 'Nasreen Siddiqui'], ['Aryan Yadav', 3, 'b20', 'Mukesh Yadav'], ['Bhavesh Patil', 8, 'b20', 'Dinesh Patil'],
+    ['Ira Deshpande', 5, 'b21', 'Mohan Deshpande'], ['Shivansh Rawat', 7, 'b21', 'Pooja Rawat'], ['Arjun Kale', 12, 'b22', 'Prakash Kale'], ['Tara Menezes', 4, 'b22', 'Linda Menezes'], ['Vivaan Bhatt', 1, 'b23', 'Harsh Bhatt'], ['Anika Rao', 2, 'b23', 'Meera Rao']];
+  const ageOff = { b1: 0, b2: 2, b3: 4, b4: 7, b5: 3, b6: 2, b7: 6, b8: 0, b9: -1, b10: 5, b11: 2, b12: 4, b13: 7, b14: 5, b15: 7, b16: 4, b17: 0, b18: 3, b19: 6, b20: 6, b21: 5, b22: 8, b23: 2 };
   const month = today.slice(0, 7), pm = T.addMonth(month, -1), ppm = T.addMonth(month, -2);
   const parentUids = {};
   kidsList.forEach(([name, no, b, parent], i) => {
     const id = 'p' + (i + 1); const email = parent.toLowerCase().replace(/[^a-z ]/g, '').replace(' ', '.') + '@parent.demo';
     if (!parentUids[parent]) { const u = env.ensureUser({ email, name: parent, pw: 'demo1234' }); parentUids[parent] = u.uid; env.link(u.uid, ac.id, 'parent'); }
-    const dob = `${2026 - 7 - (b === 'b1' ? 0 : b === 'b2' ? 2 : b === 'b3' ? 4 : b === 'b4' ? 7 : 3)}-${pad(1 + (i * 5) % 12)}-${pad(1 + (i * 7) % 27)}`;
+    const dob = `${2026 - 7 - ageOff[b]}-${pad(1 + (i * 5) % 12)}-${pad(1 + (i * 7) % 27)}`;
     ac.players.push({ id, name, no, batch: b, parentName: parent, parentEmail: email, parentUid: parentUids[parent], parentPhone: '99999 ' + String(10000 + i).slice(-5), dob, joined: i % 9 === 4 ? T.add(today, -20) : `${T.addMonth(month, -(1 + i % 5))}-${pad(1 + (i * 3) % 25)}`, fees: {}, med: {}, docs: {}, fee: null });
   });
   // a birthday this week
@@ -878,47 +1145,105 @@ C.demo = (env, now) => {
   ac.players.forEach((p, i) => {
     const fee = feeOf(ac, p);
     for (let back = 5; back >= 1; back--) { const m = T.addMonth(month, -back); if (p.joined.slice(0, 7) > m) continue; if (back === 1 && ['p5', 'p17'].includes(p.id)) continue; rec(p, m, fee, i % 4 === 0 ? 'Cash' : 'UPI', Date.parse(`${m}-${pad(2 + (i % 8))}T04:30:00Z`)); }
-    if (+today.slice(8) >= 3 && [0, 2, 5, 8, 9, 11, 13, 14, 17, 19, 21].includes(i)) rec(p, month, fee, i % 3 === 0 ? 'Cash' : 'UPI', Math.min(now - 3600e3, Date.parse(`${month}-${pad(Math.min(+today.slice(8) - 1, 2 + (i % 5)))}T05:00:00Z`)));
+    if (+today.slice(8) >= 3 && [0, 2, 5, 8, 9, 11, 13, 14, 17, 19, 21, 24, 26, 27, 29, 30, 32, 34, 36, 40, 42, 43, 45, 47, 48, 50, 52, 53, 55, 57, 58, 60, 62].includes(i)) rec(p, month, fee, i % 3 === 0 ? 'Cash' : 'UPI', Math.min(now - 3600e3, Date.parse(`${month}-${pad(Math.min(+today.slice(8) - 1, 2 + (i % 5)))}T05:00:00Z`)));
   });
   ac.payments.sort((a, b) => b.at - a.at); ac.receiptSeq = seq;
   [['p2', '434512908761', 3 * 3600e3], ['p8', '611203984457', 5 * 3600e3], ['p19', '502918334610', 14 * 3600e3]].forEach(([pid, utr, ago], i) => { const p = ac.players.find(x => x.id === pid); const b = C.billFor(ac, p, month, today); p.fees[month] = { st: 'verify', amt: b.amt, utr }; ac.queue.push({ id: 'q' + i, pid, m: month, amt: b.amt, utr, at: now - ago, by: p.parentName }); });
   // admissions
-  const AD_ = [['Atharv Jadhav', 'U-10', 'Swati Jadhav', 'Instagram', 2500, 'enquiry', 2], ['Kiaan Malhotra', 'U-12', 'Rohit Malhotra', 'Walk-in', 2500, 'enquiry', 30], ['Mira Sequeira', 'U-8', 'Ann Sequeira', 'Referral', 2000, 'enquiry', 50], ['Shaurya Pawar', 'U-15', 'Ajit Pawar', 'Google', 3500, 'trial', 70], ['Avni Deshmukh', 'Girls', 'Rekha Deshmukh', 'School camp', 2000, 'trial', 80], ['Laksh Wagh', 'U-10', 'Ganesh Wagh', 'Instagram', 2500, 'trial', 90], ['Parth Gokhale', 'U-15', 'Medha Gokhale', 'Referral', 3500, 'fees', 100], ['Siya Rane', 'U-12', 'Nitin Rane', 'Instagram', 2500, 'fees', 110], ['Ayaan Qureshi', 'U-10', 'Farah Qureshi', 'Walk-in', 2500, 'enrolled', 200], ['Tara Lobo', 'U-8', 'Glen Lobo', 'Referral', 2000, 'enrolled', 300], ['Rehan Ali', 'U-12', 'Salim Ali', 'Instagram', 2500, 'lost', 400]];
+  const AD_ = [['Atharv Jadhav', 'Swim Level 1', 'Swati Jadhav', 'Instagram', 2800, 'enquiry', 2], ['Kiaan Malhotra', 'U-12 Cricket', 'Rohit Malhotra', 'Walk-in', 2500, 'enquiry', 30], ['Mira Sequeira', 'Skating Kids', 'Ann Sequeira', 'Referral', 1800, 'enquiry', 50], ['Shaurya Pawar', 'U-15 Football', 'Ajit Pawar', 'Google', 3500, 'trial', 70], ['Avni Deshmukh', 'Badminton', 'Rekha Deshmukh', 'School camp', 2000, 'trial', 80], ['Laksh Wagh', 'U-14 Basketball', 'Ganesh Wagh', 'Instagram', 2200, 'trial', 90], ['Parth Gokhale', 'Tennis Starters', 'Medha Gokhale', 'Referral', 3000, 'fees', 100], ['Siya Rane', 'Karate Juniors', 'Nitin Rane', 'Instagram', 1800, 'fees', 110], ['Ayaan Qureshi', 'Athletics Squad', 'Farah Qureshi', 'Walk-in', 2000, 'enrolled', 200], ['Tara Lobo', 'U-8 Football', 'Glen Lobo', 'Referral', 2000, 'enrolled', 300], ['Rehan Ali', 'U-12 Cricket', 'Salim Ali', 'Instagram', 2500, 'lost', 400]];
   AD_.forEach(([n, age, parent, src, fee, s, h], i) => ac.adm.push({ id: 'e' + i, n, age, parent, phone: '', src, fee, s, note: '', at: now - h * 3600e3, trial: s === 'trial' ? ['Sat 6:30 AM', 'Sat 8:00 AM', 'Sun 7:30 AM'][i % 3] : '' }));
   // notices
   ac.notices = [
-    { id: 'n1', title: 'Friendly vs Thane Tigers on Sunday', body: 'U-12 Squad play on Sunday at 8:00 AM on Ground 2. Report by 7:30 AM in the white kit.', to: 'b3', tag: 'Fixture', at: now - 5 * 3600e3, by: 'Priya Menon' },
-    { id: 'n2', title: 'Ground maintenance next Thursday', body: 'Ground 2 is closed for maintenance next Thursday. Sessions move to Saturday, same time.', to: 'all', tag: 'Schedule', at: now - 26 * 3600e3, by: 'Nikhil Deshpande' },
+    { id: 'n1', title: 'League match vs Thane Tigers on Sunday', body: 'U-12 Cricket play on Sunday at 8:00 AM at the Sector 19 ground. Report by 7:30 AM in whites with your own bat if you have one.', to: 'b3', tag: 'Fixture', at: now - 5 * 3600e3, by: 'Priya Menon' },
+    { id: 'n2', title: 'Ground maintenance next Thursday', body: 'Football ground 2 is closed for maintenance next Thursday. U-15 Football moves to Saturday, same time.', to: 'all', tag: 'Schedule', at: now - 26 * 3600e3, by: 'Nikhil Deshpande' },
+    { id: 'n4', title: 'Swim kit check', body: 'Swim Level 1: bring a cap, goggles and a towel every session. No entry to the pool without a cap.', to: 'b8', tag: 'Kit', at: now - 2 * DAY, by: 'Sana Qureshi' },
     { id: 'n3', title: 'Fees open for next month', body: `Fees are due by the ${ac.dueDay}th. Pay by UPI in the app and paste the transaction ID.`, to: 'all', tag: 'Fees', at: now - 3 * DAY, by: 'Nikhil Deshpande' }];
   // offers
   ac.offers = [
     { id: 'o1', kind: 'camp', title: 'Christmas holiday camp, 5 days', body: 'Two sessions a day from 22 to 26 Dec for ages 6 to 14. Lunch and a camp T-shirt included. Only 30 places.', price: 3500, was: 4500, until: T.add(today, 12), to: 'all', at: now - 20 * 3600e3, by: 'Nikhil Deshpande', reach: 0, apps: 0, int: {} },
     { id: 'o2', kind: 'fee', title: '10% off when you pay 3 months together', body: 'Pay January, February and March fees in one go before the 5th and get 10% off.', price: null, was: null, until: T.add(today, 25), to: 'all', at: now - 3 * DAY, by: 'Nikhil Deshpande', reach: 0, apps: 0, int: {} },
-    { id: 'o3', kind: 'kit', title: 'Academy kit at a special price', body: 'Jersey, shorts and socks set. Collect at the office after any session.', price: 1200, was: 1500, until: T.add(today, -2), to: 'all', at: now - 20 * DAY, by: 'Priya Menon', reach: 0, apps: 0, int: {} }];
-  ac.offers.forEach(o => { o.reach = active(ac).length; o.apps = new Set(active(ac).map(x => x.parentUid).filter(Boolean)).size; });
+    { id: 'o3', kind: 'kit', title: 'Academy kit at a special price', body: 'Jersey, shorts and socks set. Collect at the office after any session.', price: 1200, was: 1500, until: T.add(today, -2), to: 'all', at: now - 20 * DAY, by: 'Priya Menon', reach: 0, apps: 0, int: {} },
+    { id: 'o4', kind: 'camp', title: 'Swim stroke clinic, 4 Sundays', body: 'Extra pool time on Sunday mornings to fix breathing and turns. Small groups of 6 with Coach Sana.', price: 1600, was: 2000, until: T.add(today, 10), to: 'sport:swimming', at: now - 30 * 3600e3, by: 'Sana Qureshi', reach: 0, apps: 0, int: {} },
+    { id: 'o5', kind: 'kit', title: 'Racket and shuttle starter pack', body: 'A light racket, a tube of shuttles and a grip. Collect at the court after the weekend session.', price: 1450, was: 1800, until: T.add(today, 15), to: 'sport:badminton', at: now - 2 * DAY, by: 'Rohan D\'Souza', reach: 0, apps: 0, int: {} }];
+  ac.offers.forEach(o => { const ps = active(ac).filter(x => o.to === 'all' || (o.to.startsWith('sport:') && C.batchSport(ac, x.batch) === o.to.slice(6))); o.reach = ps.length; o.apps = new Set(ps.map(x => x.parentUid).filter(Boolean)).size; });
   ac.offers[0].int[parentUids['Imtiaz Shaikh']] = { at: now - 6 * 3600e3, name: 'Imtiaz Shaikh', pids: ['p2'] };
   ac.offers[0].int[parentUids['Divya Nair']] = { at: now - 2 * 3600e3, name: 'Divya Nair', pids: ['p3'] };
   // tournaments
   const sun = k => { let d = today; while (T.dow(d) !== 0) d = T.add(d, 1); return T.add(d, 7 * k); };
   ac.tournaments = [
-    { id: 't1', name: 'Thane Junior League', cat: 'League', batch: 'b3', start: sun(-3), end: T.add(sun(-3), 80), venue: 'Home and away, Thane and Navi Mumbai', entry: 4000, format: 'League, 8 teams', squad: ['p4', 'p6', 'p14', 'p17', 'p24'], result: '',
-      matches: [{ id: 'm1', date: sun(-3), time: '08:00', vs: 'Belapur Ballers', venue: 'Ground 2, Sector 19', score: [1, 1], scorers: [['p24', 1]], assists: [['p6', 1]], potm: 'p24' }, { id: 'm2', date: sun(-2), time: '08:00', vs: 'Vashi United Juniors', venue: 'Sector 10 Ground, Vashi', score: [3, 1], scorers: [['p4', 2], ['p14', 1]], assists: [['p24', 2]], potm: 'p4' }, { id: 'm3', date: sun(-1), time: '08:30', vs: 'Airoli Strikers', venue: 'Ground 2, Sector 19', score: [2, 0], scorers: [['p14', 1], ['p6', 1]], assists: [['p4', 1]], potm: 'p14' }, { id: 'm4', date: sun(0), time: '08:00', vs: 'Thane Tigers', venue: 'Ground 2, Sector 19', score: null, scorers: [], potm: '' }, { id: 'm5', date: sun(1), time: '09:00', vs: 'Panvel Swim School', venue: 'New Panvel Sports Complex', score: null, scorers: [], potm: '' }] },
+    { id: 't1', name: 'Thane Junior Cricket League', cat: 'League', batch: 'b3', start: sun(-3), end: T.add(sun(-3), 80), venue: 'Home and away, Thane and Navi Mumbai', entry: 4000, format: '20 overs a side, 8 teams', squad: ['p4', 'p6', 'p14', 'p17', 'p24'], result: '',
+      matches: [{ id: 'm1', date: sun(-3), time: '08:00', vs: 'Belapur Cricket Club', venue: 'Cricket nets, Sector 19', score: [118, 121], scorers: [['p24', 42], ['p4', 31]], potm: 'p24' }, { id: 'm2', date: sun(-2), time: '08:00', vs: 'Vashi Gymkhana U-12', venue: 'Vashi Gymkhana ground', score: [146, 109], scorers: [['p4', 56], ['p14', 38]], potm: 'p4' }, { id: 'm3', date: sun(-1), time: '08:30', vs: 'Airoli Strikers', venue: 'Cricket nets, Sector 19', score: [132, 98], scorers: [['p14', 47], ['p6', 29]], potm: 'p14' }, { id: 'm4', date: sun(0), time: '08:00', vs: 'Thane Tigers', venue: 'Cricket nets, Sector 19', score: null, scorers: [], potm: '' }, { id: 'm5', date: sun(1), time: '09:00', vs: 'Panvel Cricket Academy', venue: 'New Panvel Sports Complex', score: null, scorers: [], potm: '' }] },
     { id: 't2', name: 'Navi Mumbai Youth Cup', cat: 'Cup', batch: 'b4', start: T.add(sun(1), -1), end: T.add(sun(2), 0), venue: 'CIDCO Ground, Vashi', entry: 3000, format: 'Groups, then knockouts', squad: ['p7', 'p11', 'p13', 'p19'], result: '',
       matches: [{ id: 'm6', date: T.add(sun(1), -1), time: '09:00', vs: 'Ghansoli FC', venue: 'CIDCO Ground, Vashi', score: null, scorers: [], potm: '' }, { id: 'm7', date: sun(1), time: '11:00', vs: 'Nerul Rangers', venue: 'CIDCO Ground, Vashi', score: null, scorers: [], potm: '' }] },
     { id: 't3', name: 'Kharghar Kids Festival', cat: 'Festival', batch: 'b2', start: T.add(sun(-5), -1), end: T.add(sun(-5), -1), venue: 'Central Park, Kharghar', entry: 1500, format: 'One day, 5-a-side', squad: ['p1', 'p2', 'p9', 'p15', 'p22'], result: 'Runners-up',
-      matches: [{ id: 'm8', date: T.add(sun(-5), -1), time: '08:00', vs: 'Seawoods Kickers', venue: 'Central Park', score: [2, 0], scorers: [['p1', 2]], assists: [['p9', 1]], potm: 'p1' }, { id: 'm9', date: T.add(sun(-5), -1), time: '10:30', vs: 'Vashi United (final)', venue: 'Central Park', score: [1, 2], scorers: [['p1', 1]], assists: [['p15', 1]], potm: 'p9' }] }];
-  ac.plans = { b1: { focus: 'Dribbling with both feet', drills: ['d1', 'd3', 'd7'], note: 'Lots of touches. Keep groups of 3.' }, b2: { focus: 'Passing and moving', drills: ['d1', 'd2', 'd9', 'd7'], note: 'Praise the pass before the goal.' }, b3: { focus: 'Finishing before Sunday\'s match', drills: ['d1', 'd5', 'd4', 'd7'], note: 'Set-piece walk-through at the end.' }, b4: { focus: 'Pressing as a unit', drills: ['d1', 'd6', 'd9', 'd7'], note: 'Cup squad stays 10 minutes extra on Thursday.' }, b5: { focus: 'First touch and confidence', drills: ['d1', 'd2', 'd3', 'd7'], note: 'Mini match at the end every week.' } };
-  Object.values(ac.plans).forEach(p => { p.at = now - 2 * DAY; p.by = 'Arjun Nair'; });
-  ac.progress = { p1: { scores: [4, 5, 3, 4, 4, 5], note: 'Aarav reads the game well and his passing is sharp. Next month we work on shooting with the left foot.', at: now - 6 * DAY, by: 'Farhan Shaikh', m: month }, p21: { scores: [3, 4, 3, 3, 4, 5], note: 'Anvi is a great team player and never misses a session. Working on first touch under pressure.', at: now - 4 * DAY, by: 'Rohan D\'Souza', m: month }, p7: { scores: [4, 4, 4, 3, 5, 4], note: 'Strong engine. Keep working on the first touch when pressed.', at: now - 8 * DAY, by: 'Arjun Nair', m: month } };
+      matches: [{ id: 'm8', date: T.add(sun(-5), -1), time: '08:00', vs: 'Seawoods Kickers', venue: 'Central Park', score: [2, 0], scorers: [['p1', 2]], assists: [['p9', 1]], potm: 'p1' }, { id: 'm9', date: T.add(sun(-5), -1), time: '10:30', vs: 'Vashi United (final)', venue: 'Central Park', score: [1, 2], scorers: [['p1', 1]], assists: [['p15', 1]], potm: 'p9' }] },
+    { id: 't4', name: 'Navi Mumbai Junior Badminton Open', cat: 'Open', batch: 'b5', start: T.add(sun(-1), -1), end: sun(-1), venue: 'Badminton court 2, Sports complex', entry: 800, format: 'Singles, best of 3 games', squad: ['p8', 'p12', 'p20', 'p21'], result: 'Semi-finals',
+      matches: [{ id: 'm10', date: T.add(sun(-1), -1), time: '09:00', vs: 'Nerul Shuttlers', venue: 'Sports complex', score: [2, 0], scorers: [['p21', 2]], potm: 'p21' }, { id: 'm11', date: T.add(sun(-1), -1), time: '11:30', vs: 'Vashi Smashers', venue: 'Sports complex', score: [2, 1], scorers: [['p8', 2]], potm: 'p8' }, { id: 'm12', date: sun(-1), time: '10:00', vs: 'Thane Racket Club (semi)', venue: 'Sports complex', score: [1, 2], scorers: [['p21', 1]], potm: '' }] },
+    { id: 't5', name: 'Kharghar 3x3 Hoops', cat: 'Cup', batch: 'b7', start: sun(1), end: sun(1), venue: 'Basketball court A, Sector 21', entry: 1200, format: '3 on 3, 10 minute games', squad: ['p27', 'p28', 'p29'], result: '',
+      matches: [{ id: 'm13', date: sun(1), time: '16:00', vs: 'Seawoods Hoopers', venue: 'Basketball court A, Sector 21', score: null, scorers: [], potm: '' }, { id: 'm14', date: sun(1), time: '17:00', vs: 'Belapur Bulls', venue: 'Basketball court A, Sector 21', score: null, scorers: [], potm: '' }] }];
+  C.SPORT_ORDER.filter(k => k !== 'football' && k !== 'other').forEach(k => C.addStarterDrills(ac, k));
+  const dr = (sp, ...ix) => { const all = ac.drills.filter(d => C.drillSport(ac, d) === sp); return ix.map(i => all[i < 0 ? all.length + i : i].id); };
+  ac.plans = { b1: { focus: 'Dribbling with both feet', drills: ['d1', 'd3', 'd7'], note: 'Lots of touches. Keep groups of 3.' }, b2: { focus: 'Passing and moving', drills: ['d1', 'd2', 'd9', 'd7'], note: 'Praise the pass before the goal.' }, b3: { focus: 'Batting through the middle overs before Sunday', drills: dr('cricket', 0, 1, 2, 7), note: 'Each batter faces 3 overs in the nets. Running between wickets at the end.' }, b4: { focus: 'Pressing as a unit', drills: ['d1', 'd6', 'd9', 'd7'], note: 'Cup squad stays 10 minutes extra on Thursday.' }, b5: { focus: 'Clears and drops from the back court', drills: dr('badminton', 0, 1, 3, 8), note: 'Practice games at the end, winners stay on.' },
+    b6: { focus: 'Rally 10 balls cross-court', drills: dr('tennis', 0, 1, 2, 5), note: 'Count rallies out loud. Serve practice last 10 minutes.' }, b7: { focus: 'Layups with both hands', drills: dr('basketball', 0, 1, 3, 6), note: '3x3 squad stays for 15 minutes on Friday.' }, b8: { focus: 'Freestyle breathing every 3 strokes', drills: dr('swimming', 0, 1, 2, -1), note: 'Kickboards for new swimmers. Lifeguard on deck at all times.' },
+    b9: { focus: 'Stopping safely', drills: dr('skating', 0, 1, 2, 4), note: 'Helmets and knee pads on before entering the rink.' }, b10: { focus: 'Sprint starts for the district meet', drills: dr('athletics', 0, 1, 2, 3), note: 'Time every flying 30 m and note it.' }, b11: { focus: 'Yellow belt kata', drills: dr('martial', 0, 1, 3, 5), note: 'Grading in three weeks. Partner work only with pads.' },
+    b12: { focus: 'Third-ball attack after serve', drills: dr('tabletennis', 0, 1, 3, 6), note: 'Rotate tables every 10 minutes.' }, b13: { focus: 'Serve receive and first pass', drills: dr('volleyball', 0, 1, 3, 6), note: 'School league in two weeks.' }, b14: { focus: 'Penalty corners', drills: dr('hockey', 0, 1, 5, 6), note: 'Shin guards and mouth guards every session.' },
+    b15: { focus: 'Ankle holds as a chain', drills: dr('kabaddi', 0, 3, 4, 7), note: 'Mats dry before starting.' }, b16: { focus: 'Faster pole dives', drills: dr('khokho', 0, 1, 3, 6), note: 'Inter-school match on Saturday.' }, b17: { focus: 'Cartwheel to round-off', drills: dr('gymnastics', 0, 2, 3, 4), note: 'Spotter on every handstand.' },
+    b18: { focus: 'Round kicks for the yellow belt test', drills: dr('taekwondo', 0, 1, 3, 4), note: 'Doboks clean for grading.' }, b19: { focus: 'Jab, cross, slip', drills: dr('boxing', 0, 1, 2, 4), note: 'No head contact for under 12s.' }, b20: { focus: 'Double leg takedown', drills: dr('wrestling', 0, 1, 2, 6), note: 'Weigh-in every Friday.' },
+    b21: { focus: 'Same anchor every arrow', drills: dr('archery', 0, 1, 3, 5), note: 'Whistle rules on the range: nobody walks forward until the second whistle.' }, b22: { focus: 'Holding steady for 10-shot series', drills: dr('shooting', 0, 1, 2, 5), note: 'Safety briefing before every session. Rifles stay in the rack until called.' }, b23: { focus: 'Forks and pins', drills: dr('chess', 0, 2, 4, 6), note: 'Rapid games 15+10 with notation.' } };
+  Object.entries(ac.plans).forEach(([bid, p]) => { p.at = now - 2 * DAY; p.by = (ac.staff.find(x => x.id === (ac.batches.find(b => b.id === bid) || {}).coach) || {}).name || 'Arjun Nair'; });
+  ac.progress = { p1: { scores: [4, 5, 3, 4, 4, 5], note: 'Aarav reads the game well and his passing is sharp. Next month we work on shooting with the left foot.', at: now - 6 * DAY, by: 'Farhan Shaikh', m: month }, p21: { scores: [3, 4, 3, 3, 4, 5], note: 'Anvi is a great team player and never misses a session. Working on first touch under pressure.', at: now - 4 * DAY, by: 'Rohan D\'Souza', m: month }, p7: { scores: [4, 4, 4, 3, 5, 4], note: 'Strong engine. Keep working on the first touch when pressed.', at: now - 8 * DAY, by: 'Arjun Nair', m: month },
+    p4: { scores: [5, 3, 4, 4, 4, 5], note: 'Vihaan scored 56 against Vashi and is our most reliable batter. Bowling needs a steadier run-up.', at: now - 3 * DAY, by: 'Arjun Nair', m: month },
+    p30: { scores: [4, 3, 2, 2, 3, 4], note: 'Advik now swims a full length of freestyle without stopping. Next we start backstroke and breathing to both sides.', at: now - 5 * DAY, by: 'Sana Qureshi', m: month },
+    p28: { scores: [4, 5, 3, 4, 4, 5], note: 'Samar is our top scorer in practice games. Work on defensive slides before the 3x3.', at: now - 7 * DAY, by: 'Meghna Rao', m: month },
+    p38: { scores: [4, 3, 3, 4, 4, 5], note: 'Dhruv learns forms quickly and listens well. Ready for the yellow belt grading.', at: now - 9 * DAY, by: 'Vikram Singh', m: month } };
   const pm_ = id => ac.players.find(p => p.id === id);
+  // sport records for every sport: levels/belts, positions, personal bests, fitness, weight, ladders, gradings, trials, match stats, videos
+  { const S = C.sxData(ac), names = { s2: 'Arjun Nair' }; const coachOf = p => (ac.staff.find(x => x.id === (ac.batches.find(b => b.id === p.batch) || {}).coach) || {}).name || 'Arjun Nair';
+    const BASE = { jug: [25, 8], shotspd: [52, 3], bspd: [88, 3], yoyo: [13.5, .5], smash: [118, 6], fw6: [58, -2.5], srv: [96, 5], fs: [5, 1], rally: [40, 12], ft: [5, 1], tp: [3, 1], srvacc: [6, 1], drag: [62, 4], pole: [180, 8], s25f: [24.5, -1.4], s50f: [52, -2.6], s100f: [118, -5], s50b: [61, -2.5], s50br: [66, -2.8], s50fl: [64, -3], s100im: [138, -6], a60: [9.6, -.15], a100: [14.8, -.25], a200: [31.5, -.6], a400: [72, -1.6], a800: [168, -4], a1500: [352, -8], alj: [3.9, .12], ahj: [1.2, .04], asp: [7.4, .3], k200: [27, -.8], k500: [64, -1.6], k1000: [134, -3], kart: [42, 2.5], gfx: [10.8, .4], gvt: [11.2, .3], gbb: [10.4, .5], gub: [9.8, .4], gaa: [42, 1.4], kata: [7.2, .2], k30: [38, 3], poom: [6.9, .2], p30: [62, 4], pull: [6, 1], rope: [21, -1.5], r10: [286, 9], r18: [262, 10], r30: [228, 11], r50: [205, 12], s10: [91.4, 1.6], s60: [566, 9], s40: [372, 7], elo: [1180, 45], puz: [28, 9], pzr: [1250, 60], sc: [70, 4], f30: [5.6, -.12], fbeep: [6.5, .5], fvj: [32, 2], fsh: [12.6, -.25], fpl: [55, 10], fsr: [18, 1.5], fbj: [158, 6], fpu: [22, 3] };
+    const rnd2 = x => Math.round(x * 100) / 100;
+    ac.players.forEach((p, i) => { const k = C.batchSport(ac, p.batch), X = C.sxOf(k), pr = S.prof[p.id] = { lv: 0, hist: [], vids: [] };
+      const lv = Math.min(X.lv.length - 2, (i * 3 + p.no) % Math.max(2, Math.ceil(X.lv.length * .6))); pr.lv = lv;
+      if (lv > 0) pr.hist.push({ lv, sport: k, date: T.add(today, -(50 + (i * 11) % 90)), by: coachOf(p), note: X.lw === 'Belt' ? 'Belt grading' : 'Level test' });
+      if (X.pos.length) pr.pos = X.pos[(i + p.no) % X.pos.length];
+      pr.x = {}; X.prof.forEach(([key, , opts], j) => { pr.x[key] = opts ? opts[(i + j) % opts.length] : ({ eq: k === 'shooting' ? 'Walther LG400, serial W-' + (40211 + i) : 'Recurve, 22 lb', lic: 'NRAI renewal ' + (2025 + (i % 2)) + '-' + pad(40 + i), style: k === 'chess' ? ['Italian Game', 'Queen\'s Gambit', 'London System'][i % 3] : '' })[key] || ''; });
+      if (i % 3 === 0) pr.reg = { football: 'MFA-', cricket: 'MCA-', chess: 'FIDE ', shooting: 'NRAI-', swimming: 'SFI-', athletics: 'AFI-' }[k] ? { football: 'MFA-', cricket: 'MCA-', chess: 'FIDE ', shooting: 'NRAI-', swimming: 'SFI-', athletics: 'AFI-' }[k] + (25000000 + i * 7919) : '';
+      const evs = X.ev.slice(0, 3).concat(i % 2 ? [C.FITNESS[0], C.FITNESS[1]] : [C.FITNESS[2]]);
+      evs.forEach((e, j) => { const b = BASE[e[0]] || [10, 1]; const lvl = 1 + ((i + j) % 4) * .08; for (let n = 0; n < 3; n++) { const v = e[2] === 'n' && b[0] > 100 ? Math.round(b[0] * lvl + b[1] * n) : rnd2((e[3] === 'low' ? b[0] / lvl : b[0] * lvl) + b[1] * n + (n === 2 && (i + j) % 3 === 0 ? -b[1] * 1.5 : 0));
+        S.recs.push({ id: 'r' + p.id + e[0] + n, pid: p.id, ev: e[0], val: ['n', 'kmh', 'cm'].includes(e[2]) ? Math.round(v) : e[2] === 'lvl' ? Math.round(v * 2) / 2 : e[2] === 'pts' ? Math.round(v * 10) / 10 : v, date: T.add(today, -(56 - n * 21 + j)), note: n === 2 && e[0][0] !== 'f' ? 'Test day' : '', by: coachOf(p), at: now - (56 - n * 21) * DAY }); } });
+      if (C.WEIGHT_SPORTS.includes(k)) { const w0 = 26 + (p.no * 3 + i * 7) % 30; [0, 1, 2].forEach(n => S.recs.push({ id: 'w' + p.id + n, pid: p.id, ev: 'wt', val: Math.round((w0 + n * .4 - (k === 'wrestling' || k === 'boxing' ? n * .9 : 0)) * 10) / 10, date: T.add(today, -(42 - n * 14)), note: n === 2 && (k === 'wrestling' || k === 'boxing') ? 'Less fried food, more dal and eggs before weigh-in' : '', by: coachOf(p), at: now - (42 - n * 14) * DAY })); } });
+    // a swimmer passed recently; Advik's level history (parent demo)
+    { const a = S.prof.p30; a.lv = 2; a.hist = [{ lv: 2, sport: 'swimming', date: T.add(today, -60), by: 'Sana Qureshi', note: 'Level test' }, { lv: 1, sport: 'swimming', date: T.add(today, -150), by: 'Sana Qureshi', note: 'Level test' }]; a.vids = [{ id: 'v1', url: 'https://www.youtube.com/watch?v=5HLW2AI1Ink', title: 'Freestyle breathing drill to practise at home', date: T.add(today, -6), by: 'Sana Qureshi' }]; }
+    S.prof.p1.vids = [{ id: 'v2', url: 'https://www.youtube.com/watch?v=zyGNzjkDmPQ', title: 'Passing drill from Tuesday', date: T.add(today, -3), by: 'Farhan Shaikh' }];
+    // gradings: karate yellow belt test coming up, taekwondo done, swim level test coming up
+    S.gradings = [{ id: 'gr1', bid: 'b11', sport: 'martial', title: 'Belt grading (kyu test)', date: T.add(today, 12), cands: ['p38', 'p39', 'p40'], res: {}, done: false, by: 'Vikram Singh' },
+      { id: 'gr2', bid: 'b8', sport: 'swimming', title: 'Swim level test', date: T.add(today, 9), cands: ['p30', 'p31', 'p32'], res: {}, done: false, by: 'Sana Qureshi' },
+      { id: 'gr3', bid: 'b18', sport: 'taekwondo', title: 'Colour belt grading', date: T.add(today, -18), cands: ['p53', 'p54'], res: { p53: 'pass', p54: 'fail' }, done: true, by: 'Vikram Singh' }];
+    // ladders (badminton, tennis, table tennis, chess) with a few results
+    S.ladders = { b5: ['p21', 'p8', 'p16', 'p12', 'p20'], b6: ['p26', 'p25'], b12: ['p42', 'p41'], b23: ['p64', 'p63'] };
+    S.ladderLog = [{ id: 'lm1', bid: 'b5', w: 'p21', l: 'p8', score: '21-18, 21-19', date: T.add(today, -2), by: 'Rohan D\'Souza' }, { id: 'lm2', bid: 'b5', w: 'p16', l: 'p12', score: '21-15, 18-21, 21-16', date: T.add(today, -5), by: 'Rohan D\'Souza' }, { id: 'lm3', bid: 'b5', w: 'p8', l: 'p20', score: '21-11, 21-14', date: T.add(today, -9), by: 'Rohan D\'Souza' },
+      { id: 'lm4', bid: 'b23', w: 'p64', l: 'p63', score: '1-0 (Sicilian)', date: T.add(today, -7), by: 'Neha Joshi' }, { id: 'lm5', bid: 'b6', w: 'p26', l: 'p25', score: '6-4', date: T.add(today, -4), by: 'Tanvi Kulkarni' }];
+    // selection trials
+    S.trials = [{ id: 'tr1', title: 'Navi Mumbai U-15 football district trial', date: T.add(today, -6), spots: 3, cands: ['p7', 'p11', 'p13', 'p19', 'p2'], rate: { p7: 8, p11: 6, p13: 9, p19: 7, p2: 7 }, picked: ['p7', 'p13', 'p19'], done: true, by: 'Arjun Nair', note: 'Speed, first touch and attitude' },
+      { id: 'tr2', title: 'District swim squad selection', date: T.add(today, 10), spots: 2, cands: ['p30', 'p31', 'p32'], rate: {}, picked: [], done: false, by: 'Sana Qureshi', note: '50 m freestyle under 50 seconds' }];
+    // match stats: cricket league scorecards, football festival, badminton open
+    const T1 = ac.tournaments.find(t => t.id === 't1'), T3 = ac.tournaments.find(t => t.id === 't3'), T4 = ac.tournaments.find(t => t.id === 't4');
+    const ck = [[['p24', 42, 35, 5, 1, 1, 0, 0, 0, 0], ['p4', 31, 28, 3, 0, 1, 4, 26, 2, 1], ['p6', 12, 15, 1, 0, 1, 4, 31, 1, 0], ['p14', 18, 20, 2, 0, 1, 3, 24, 1, 1], ['p17', 6, 9, 0, 0, 1, 4, 35, 0, 0]],
+      [['p4', 56, 41, 7, 1, 1, 4, 22, 2, 0], ['p14', 38, 30, 4, 1, 0, 2.3, 18, 2, 1], ['p24', 22, 19, 2, 0, 1, 0, 0, 0, 1], ['p6', 14, 12, 1, 0, 1, 4, 27, 3, 0], ['p17', 9, 11, 0, 0, 1, 4, 29, 1, 0]],
+      [['p14', 47, 38, 5, 1, 1, 3, 19, 2, 0], ['p6', 29, 25, 3, 0, 1, 4, 21, 3, 1], ['p4', 22, 18, 2, 1, 1, 4, 25, 2, 0], ['p24', 18, 15, 2, 0, 0, 0, 0, 0, 2], ['p17', 8, 10, 1, 0, 1, 4, 26, 1, 0]]];
+    const ckK = ['r', 'b', 'f4', 's6', 'out', 'ov', 'rc', 'w', 'ct'];
+    ck.forEach((rows, mi) => { T1.matches[mi].stats = Object.fromEntries(rows.map(([pid, ...v]) => [pid, Object.fromEntries(ckK.map((key, j) => [key, v[j]]).filter(([key, x]) => x || key === 'r' || key === 'out'))])); });
+    T3.matches[0].stats = { p1: { min: 30, sot: 3 }, p9: { min: 30, sot: 1 }, p2: { min: 30, yc: 0 }, p15: { min: 20 }, p22: { min: 30, sv: 4, cs: 1 } };
+    T3.matches[1].stats = { p1: { min: 30, sot: 2 }, p9: { min: 30 }, p2: { min: 25, yc: 1 }, p15: { min: 30, sot: 1 }, p22: { min: 30, sv: 3 } };
+    T4.matches[0].stats = { p21: { w: 1, gw: 2, gl: 0 } }; T4.matches[1].stats = { p8: { w: 1, gw: 2, gl: 1 } }; T4.matches[2].stats = { p21: { w: 0, gw: 1, gl: 2 } };
+  }
   pm_('p1').med = { blood: 'B+', allergy: '', note: '', ename: 'Sneha Patil', ephone: '' }; pm_('p11').med = { blood: 'O+', allergy: 'Peanuts', note: 'Carries an EpiPen in the kit bag', ename: '', ephone: '' }; pm_('p21').med = { blood: 'O-', allergy: 'Dust', note: 'Mild, no medicine', ename: '', ephone: '' };
   ac.players.forEach((p, i) => { C.DOCS.forEach(([k], j) => { if ((i * 7 + j * 3) % 5 !== 0) p.docs[k] = { at: now - 30 * DAY, by: p.parentName }; }); });
   ac.injuries = [{ id: 'i1', pid: 'p11', what: 'Ankle sprain (left)', status: 'out', back: T.add(today, 7), since: T.add(today, -7), by: 'Arjun Nair' }, { id: 'i2', pid: 'p5', what: 'Bruised knee', status: 'light', back: T.add(today, 2), since: T.add(today, -4), by: 'Farhan Shaikh' }, { id: 'i3', pid: 'p16', what: 'Hamstring tightness', status: 'fit', back: '', since: T.add(today, -15), by: 'Rohan D\'Souza', fitOn: T.add(today, -3) }];
-  ac.kit = [['Footballs, size 4', 38, 20], ['Footballs, size 5', 24, 15], ['Training cones', 120, 50], ['Bibs, orange', 14, 30], ['Bibs, blue', 31, 30], ['Goalkeeper gloves', 6, 6], ['First-aid kit', 2, 3], ['Training jersey, size S', 8, 10], ['Training jersey, size M', 19, 10], ['Match kit sets', 22, 20]].map(([name, have, min], i) => ({ id: 'k' + i, name, have, min }));
+  ac.kit = [['Footballs, size 4', 38, 20], ['Footballs, size 5', 24, 15], ['Training cones', 120, 50], ['Bibs, orange', 14, 30], ['Bibs, blue', 31, 30], ['Goalkeeper gloves', 6, 6], ['First-aid kit', 2, 3], ['Training jersey, size S', 8, 10], ['Training jersey, size M', 19, 10], ['Match kit sets', 22, 20], ['Cricket balls, leather', 18, 24], ['Cricket bats, size 5', 9, 8], ['Batting pads and helmets', 7, 8], ['Shuttlecocks, tubes', 14, 10], ['Badminton rackets', 12, 10], ['Tennis balls', 60, 48], ['Basketballs, size 6', 9, 10], ['Kickboards', 16, 12], ['Skating helmets', 11, 12], ['Hurdles', 20, 16], ['Kick pads', 10, 8], ['Table tennis balls, 3-star', 72, 60], ['Volleyballs', 8, 10], ['Hockey sticks', 16, 14], ['Kabaddi mats', 12, 12], ['Gym mats', 10, 8], ['Taekwondo kick targets', 8, 6], ['Boxing gloves, 10 oz', 14, 12], ['Wrestling mats', 6, 6], ['Archery target faces', 30, 40], ['Air rifle pellets, tins', 9, 10], ['Chess sets and clocks', 20, 16]].map(([name, have, min], i) => ({ id: 'k' + i, name, have, min }));
   ac.players.forEach((p, i) => { if (i % 5 !== 0) ac.kitGiven[p.id] = { size: ['XS', 'S', 'S', 'M', 'M', 'L'][p.no % 6], at: now - 60 * DAY }; });
-  ac.expenses = [['Ground rent, Ground 1 and 2', 'Rent', 15000, 1], ['New footballs (10)', 'Equipment', 4200, 6], ['Thane Junior League entry', 'Tournament', 4000, 2], ['First-aid refill', 'Medical', 900, 14], ['Bus to Vashi match', 'Travel', 2500, 16]].map(([what, cat, amt, d], i) => ({ id: 'x' + i, what, cat, amt, date: `${month}-${pad(Math.min(d, +today.slice(8)))}` }));
+  ac.expenses = [['Ground rent, football grounds 1 and 2', 'Rent', 15000, 1], ['Pool lane hire', 'Rent', 9000, 1], ['Court hire, badminton and tennis', 'Rent', 8000, 2], ['New footballs (10)', 'Equipment', 4200, 6], ['Shuttlecocks (12 tubes)', 'Equipment', 3600, 5], ['Thane Junior Cricket League entry', 'Tournament', 4000, 2], ['First-aid refill', 'Medical', 900, 14], ['Bus to Vashi match', 'Travel', 2500, 16]].map(([what, cat, amt, d], i) => ({ id: 'x' + i, what, cat, amt, date: `${month}-${pad(Math.min(d, +today.slice(8)))}` }));
   ac.salaries[month] = { s1: { amt: 18000, at: now - 2 * DAY } };
-  ac.bookings = [{ id: 'k1', gid: 'g2', date: T.add(today, 3), time: '17:30', what: 'Birthday party rental', by: 'Priya Menon' }];
+  ac.bookings = [{ id: 'k1', gid: 'g2', date: T.add(today, 3), time: '19:30', what: 'Birthday party rental', by: 'Priya Menon' }, { id: 'k2', gid: 'g5', date: T.add(today, 2), time: '19:00', what: 'Private tennis lesson', by: 'Tanvi Kulkarni' }];
   // a recent feed so every app has something in the bell
   const ctxOf = (name) => ({ name, now: now - 3600e3 });
   post(ac, ctxOf('Farhan Shaikh'), { ico: 'check', title: 'U-10 Juniors marked', sub: 'This morning · by Farhan Shaikh', aud: { roles: ['admin', 'manager'] }, href: { admin: 'attendance', manager: 'attendance' } });

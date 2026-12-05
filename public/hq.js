@@ -21,11 +21,11 @@
     state() { return this.req('/api/hq/state'); },
     act(p) { return this.req('/api/hq/act', p); },
     logout() { return this.req('/api/hq/logout', {}); },
-    analytics(d) { return this.req('/api/hq/analytics?days=' + d); }, users() { return this.req('/api/hq/users'); }, seo() { return this.req('/api/hq/seo'); }, seoRun(p) { return this.req('/api/hq/seo-run', p); },
+    analytics(d) { return this.req('/api/hq/analytics?days=' + d); }, insights() { return this.req('/api/hq/insights'); }, users() { return this.req('/api/hq/users'); }, seo() { return this.req('/api/hq/seo'); }, seoRun(p) { return this.req('/api/hq/seo-run', p); },
     backup() { if (DESK) return window.hqBridge.backup().then(f => f && toast('Backup saved: ' + f)).catch(e => toast(e.message)); location.href = '/api/hq/backup'; }
   };
   const Demo = (() => {
-    const KEY = 'vf-demo-v3'; let db;
+    const KEY = 'vf-demo-v5'; let db;
     const load = () => { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (_) { db = null; } if (!db || !db.ac || !db.hq) seed(); db.hq.others = db.hq.others || []; db.hq.activity = db.hq.activity || []; db.hq.keys = db.hq.keys || []; };
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (_) {} };
     function seed() {
@@ -108,6 +108,7 @@
           psiMobile: { at: now - 864e5, scores: { performance: 86, seo: 100, accessibility: 94, best: 96 }, metrics: { lcp: '2.4 s', cls: '0.01' }, fix: [{ cat: 'performance', title: 'Reduce unused JavaScript', value: 'Potential savings of 38 KiB' }, { cat: 'accessibility', title: 'Background and foreground colors do not have a sufficient contrast ratio.', value: '' }] }, psiDesktop: null,
           inspect: { verdict: 'PASS', coverage: 'Submitted and indexed', lastCrawl: new Date(now - 3 * 864e5).toISOString(), link: '' } } }; }
     return {
+      insights: () => { load(); const owners = {}; Object.values(db.ac).forEach(ac => { const u = db.users[(ac.admins || [])[0]] || {}; owners[ac.id] = { name: u.name || '', email: u.email || '', phone: '' }; }); return Promise.resolve(C.insights(Object.values(db.ac), Date.now(), owners)); },
       analytics: d => Promise.resolve(sample(d)), users: () => Promise.resolve(sampleUsers()), seo: () => Promise.resolve(sampleSeo()),
       seoRun: p => p.what === 'save' ? Promise.resolve({ msg: 'In this preview, settings are not kept.', seo: sampleSeo() }) : p.what === 'sites' ? Promise.resolve({ sites: [{ url: 'sc-domain:veyracreatives.com', level: 'siteFullUser' }] }) : Promise.reject(new Error('Sample data in this preview. On the live HQ this asks Google or Bing.')),
       needsSetup: () => Promise.resolve(false), login: () => Promise.resolve({ ok: true }),
@@ -120,8 +121,8 @@
 
   /* ---------- state ---------- */
   const S = { locked: true, setup: false, tab: 'home', st: null, q: '', filter: 'all', lastKey: null, modal: null, err: '', busy: false, saleMonth: '',
-    va: null, vaDays: 30, vaFilter: 'all', vaQ: '', vaShow: 40, vaAllBtns: false, vaErr: '', users: null, usErr: '', uq: '', urole: 'owner', usShow: 50, seo: null, seoErr: '', seoBusy: '', seoG: null, seoB: null, seoP: {}, seoI: null, seoDays: 28, kq: '', kAll: false, seoSites: null };
-  const TABS = [['home', 'Overview', 'home'], ['visitors', 'Visitors', 'chart'], ['users', 'Users', 'players'], ['seo', 'SEO & Google', 'search'], ['academies', 'Academies', 'batch'], ['keys', 'Licence keys', 'key'], ['sales', 'Sales', 'receipt'], ['codes', 'Discount codes', 'tag'], ['plans', 'Plans & prices', 'rupee'], ['settings', 'Settings', 'gear'], ['activity', 'Activity', 'clock']];
+    va: null, vaDays: 30, vaFilter: 'all', vaQ: '', vaShow: 40, vaAllBtns: false, vaErr: '', users: null, usErr: '', ins: null, insErr: '', insQ: '', uq: '', urole: 'owner', usShow: 50, seo: null, seoErr: '', seoBusy: '', seoG: null, seoB: null, seoP: {}, seoI: null, seoDays: 28, kq: '', kAll: false, seoSites: null };
+  const TABS = [['home', 'Overview', 'home'], ['visitors', 'Visitors', 'chart'], ['users', 'Users', 'players'], ['seo', 'SEO & Google', 'search'], ['insights', 'Data & insights', 'chart'], ['academies', 'Academies', 'batch'], ['keys', 'Licence keys', 'key'], ['sales', 'Sales', 'receipt'], ['codes', 'Discount codes', 'tag'], ['plans', 'Plans & prices', 'rupee'], ['settings', 'Settings', 'gear'], ['activity', 'Activity', 'clock']];
   const PHONE_TABS = ['home', 'visitors', 'users', 'academies'];
 
   function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = ic('ok') + '<span>' + esc(m) + '</span>'; $('#toasts').appendChild(t); setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.parentNode && t.parentNode.removeChild(t), 300); }, 2800); }
@@ -139,6 +140,43 @@
   const SEL = (id, label, opts, cur) => `<label class="field" for="${id}"><span>${label}</span><select class="select" id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
   const val = id => ($('#' + id) || {}).value || '';
   function csv(name, rows) { const s = rows.map(r => r.map(c => { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + s], { type: 'text/csv' })); a.download = name; a.click(); }
+
+
+  /* ---------- data & insights: academies in full, children and parents only as totals ---------- */
+  function insights() {
+    const I = S.ins; if (!I) return `<div class="page-head"><div><h2>Data & insights</h2></div></div><div class="card"><div class="card-b">${S.insErr ? `<p class="err">${esc(S.insErr)}</p>` : '<p class="faint">Loading…</p>'}</div></div>`;
+    const t = I.totals, mx = a => Math.max(1, ...a), bar = (v, m) => `<i class="ins-bar" style="--w:${Math.round((+v || 0) / m * 100)}%"></i>`;
+    const q = S.insQ.toLowerCase(), list = I.academies.filter(a => !q || [a.name, a.owner, a.email, a.area, a.sports].join(' ').toLowerCase().includes(q));
+    const kpi = (l, v, s) => `<div class="card kpi"><span class="label">${l}</span><span class="v tnum">${v}</span>${s ? `<small class="faint">${s}</small>` : ''}</div>`;
+    const fm = mx(I.fees.map(x => x.total)), gm = mx(I.growth.map(x => x.players)), sm = mx(I.sports.map(x => x.players));
+    const exp = (k, l) => `<button class="btn btn-ghost btn-sm" type="button" data-act="insCsv" data-v="${k}">${ic('down')}${l || 'Excel (CSV)'}</button>`;
+    return `<div class="page-head"><div><h2>Data & insights</h2><p>Every academy in full. Children and parents only as totals, never names: groups under ${I.small} show as <b style="white-space:nowrap">&lt;${I.small}</b>.</p></div><div class="hstack">${exp('all', 'Download everything')}<button class="btn btn-quiet btn-sm" type="button" data-act="insReload">${ic('swap')}Refresh</button></div></div>
+    <div class="kpis">${kpi('Academies', t.academies, `${t.active} active · ${t.paying} paying · ${t.trial} on trial`)}${kpi('Ended or paused', t.ended + t.paused, t.academies ? Math.round((t.ended + t.paused) / t.academies * 100) + '% of all' : '')}${kpi('Players', t.players.toLocaleString('en-IN'), `${t.batches} batches · ${t.coaches} coaches`)}${kpi('Fees through Veyra, 30 days', inr(t.fees30), `${inr(t.feesMonth)} this month`)}${kpi('Parents on the app', t.parentsApp.toLocaleString('en-IN'), `${t.multiSport} academies run 2+ sports`)}</div>
+    <div class="card"><div class="card-h"><div><h3>By sport</h3><div class="sub">Academies, batches and players in each sport</div></div>${exp('sports')}</div><div class="table-wrap"><table class="t"><thead><tr><th>Sport</th><th>Academies</th><th>Batches</th><th>Coaches</th><th>Players</th><th>Avg fee / month</th><th>Fees, 30 days</th></tr></thead><tbody>${I.sports.map(x => `<tr><td><b>${esc(x.name)}</b></td><td class="tnum">${x.academies}</td><td class="tnum">${x.batches}</td><td class="tnum">${x.coaches}</td><td class="tnum ins-cell">${x.players}${bar(x.players, sm)}</td><td class="tnum">${inr(x.avgFee)}</td><td class="tnum">${inr(x.fees30)}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><div class="card-h"><div><h3>Players by sport and age group</h3><div class="sub">Totals only. Age on 1 January, the way most federations group juniors.</div></div>${exp('ages')}</div><div class="table-wrap"><table class="t"><thead><tr><th>Sport</th>${I.ages.groups.map(g => `<th>${g}</th>`).join('')}</tr></thead><tbody>${I.ages.rows.map(r => `<tr><td><b>${esc(r.sport)}</b></td>${r.cells.map(c => `<td class="tnum ${c === 0 ? 'faint' : ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+    <div class="grid g2"><div class="card"><div class="card-h"><div><h3>By area</h3><div class="sub">Where academies are, from the area they typed</div></div>${exp('areas')}</div><div class="list">${I.areas.map(a => `<div class="row"><div class="grow"><b>${esc(a.name)}</b><small class="faint" style="display:block;font-size:12.5px">${esc(a.sports)}</small></div><span class="tnum" style="text-align:right;font-size:13px">${a.academies} academ${a.academies > 1 ? 'ies' : 'y'}<br><span class="faint">${a.players} players</span></span></div>`).join('')}</div></div>
+    <div class="card"><div class="card-h"><div><h3>Features in use</h3><div class="sub">Share of academies using each part of the app</div></div>${exp('features')}</div><div class="card-b ins-feat">${I.features.map(f => `<div class="ins-row"><span>${esc(f.label)}</span>${bar(f.pct, 100)}<b class="tnum">${f.pct}%</b></div>`).join('')}</div></div></div>
+    <div class="grid g2"><div class="card"><div class="card-h"><div><h3>Fees collected by academies</h3><div class="sub">Last 12 months, UPI and cash</div></div>${exp('fees')}</div><div class="card-b ins-feat">${I.fees.map(x => `<div class="ins-row"><span>${T.monthShort(x.m)} ${x.m.slice(2, 4)}</span>${bar(x.total, fm)}<b class="tnum">${inr(x.total)}</b></div>`).join('')}</div></div>
+    <div class="card"><div class="card-h"><div><h3>Growth</h3><div class="sub">New academies and new players each month</div></div>${exp('growth')}</div><div class="card-b ins-feat">${I.growth.map(x => `<div class="ins-row"><span>${T.monthShort(x.m)} ${x.m.slice(2, 4)}</span>${bar(x.players, gm)}<b class="tnum">${x.academies ? `+${x.academies} ac · ` : ''}${x.players}</b></div>`).join('')}</div></div></div>
+    <div class="card"><div class="card-h"><div><h3>All academies</h3><div class="sub">${list.length} of ${I.academies.length}</div></div><div class="hstack"><input class="input" id="insQ" placeholder="Search academies" aria-label="Search by name, owner, area or sport" value="${esc(S.insQ)}" style="width:200px;max-width:100%">${exp('academies')}</div></div>
+    <div class="table-wrap"><table class="t"><thead><tr><th>Academy</th><th>Owner</th><th>Area</th><th>Sports</th><th>Plan</th><th>Players</th><th>Coaches</th><th>Fees, 30 days</th><th>Features</th><th>Last active</th></tr></thead><tbody>${list.slice(0, 300).map(a => `<tr><td><b>${esc(a.name)}</b><small class="faint" style="display:block">since ${T.short(a.created)}</small></td><td>${esc(a.owner)}<small class="faint" style="display:block">${esc(a.email)}${a.phone ? ' · ' + esc(a.phone) : ''}</small></td><td>${esc(a.area)}</td><td>${esc(a.sports)}</td><td><span class="pill ${a.status === 'paying' ? 'p-ok' : a.status === 'trial' ? 'p-brand plain' : 'p-bad'}">${esc(a.status === 'paying' ? cap(a.plan) : cap(a.status))}</span></td><td class="tnum">${a.players}</td><td class="tnum">${a.coaches}</td><td class="tnum">${inr(a.fees30)}</td><td class="tnum">${a.features}/17</td><td>${T.short(a.lastActive)}</td></tr>`).join('')}</tbody></table></div></div>
+    <p class="faint" style="font-size:12.5px">Children's names, phone numbers, health and performance never leave the academy's own app. Use these totals for sales, partners and investor decks.</p>`;
+  }
+  function insCsv(k) {
+    const I = S.ins, d = T.date(), out = {
+      sports: [['Sport', 'Academies', 'Batches', 'Coaches', 'Players', 'Avg fee per month', 'Fees last 30 days']].concat(I.sports.map(x => [x.name, x.academies, x.batches, x.coaches, x.players, x.avgFee, x.fees30])),
+      ages: [['Sport'].concat(I.ages.groups)].concat(I.ages.rows.map(r => [r.sport].concat(r.cells))),
+      areas: [['Area', 'Academies', 'Players', 'Sports']].concat(I.areas.map(a => [a.name, a.academies, a.players, a.sports])),
+      features: [['Feature', 'Academies using', '% of academies']].concat(I.features.map(f => [f.label, f.academies, f.pct])),
+      fees: [['Month', 'UPI', 'Cash', 'Total', 'Payments']].concat(I.fees.map(x => [x.m, x.upi, x.cash, x.total, x.n])),
+      growth: [['Month', 'New academies', 'New players']].concat(I.growth.map(x => [x.m, x.academies, x.players])),
+      academies: [['Academy', 'Owner', 'Email', 'Phone', 'Area', 'Full address', 'Sports', 'No. of sports', 'Plan', 'Status', 'Paid until', 'Players', 'Coaches', 'Batches', 'Venues', 'Parents on app', 'Avg fee', 'Fees last 30 days', 'Features used', 'Created', 'Last active', 'Discount code']].concat(I.academies.map(a => [a.name, a.owner, a.email, a.phone, a.area, a.place, a.sports, a.nSports, a.plan, a.status, a.until, a.players, a.coaches, a.batches, a.venues, a.parentsApp, a.avgFee, a.fees30, a.features, a.created, a.lastActive, a.code]))
+    };
+    if (k !== 'all') return csv(`veyra-academy-${k}-${d}.csv`, out[k]);
+    const t = I.totals, rows = [['Veyra Academy data', d], [], ['Totals'], ['Academies', t.academies], ['Active', t.active], ['Paying', t.paying], ['Trial', t.trial], ['Ended', t.ended], ['Paused', t.paused], ['Players', t.players], ['Coaches', t.coaches], ['Batches', t.batches], ['Parents on app', t.parentsApp], ['Fees last 30 days', t.fees30], ['Academies with 2+ sports', t.multiSport]];
+    ['sports', 'ages', 'areas', 'features', 'fees', 'growth', 'academies'].forEach(x => { rows.push([], [x.toUpperCase()]); out[x].forEach(r => rows.push(r)); });
+    csv(`veyra-academy-data-${d}.csv`, rows);
+  }
 
   /* ---------- views ---------- */
   function home() {
@@ -395,7 +433,7 @@
     <span class="label">Sign-ups</span>${c.people.length ? `<div>${c.people.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div style="min-width:0"><b>${esc(x.name)}</b><div class="faint" style="font-size:12.5px">${day(x.at)}${x.sport ? ' · ' + esc(x.sport) : ''}${x.place ? ' · ' + esc(x.place) : ''}</div></div><span class="pill">${cap(x.plan)}</span></div>`).join('')}</div>` : '<p class="faint" style="margin:0">No sign-ups with this code yet.</p>'}`;
     return [c.code, h, `<button class="btn btn-ghost" type="button" data-act="copy" data-v="${esc(codeLink(c))}">${ic('copy')}Copy share link</button><button class="btn btn-primary" type="button" data-act="close">Close</button>`];
   }
-  const V = { home, visitors, users, seo, academies, keys, sales, codes, plans, settings, activity };
+  const V = { home, visitors, users, seo, insights, academies, keys, sales, codes, plans, settings, activity };
 
   /* ---------- pop-ups ---------- */
   function modal() {
@@ -449,7 +487,8 @@
   async function usLoad() { S.usErr = ''; try { S.users = (await API.users()).users; } catch (e) { if (e.status === 401) return fail(e); S.usErr = old(e) + (e.message || ''); } if (S.tab === 'users') render(); }
   async function seoLoad() { S.seoErr = ''; try { S.seo = await API.seo(); } catch (e) { if (e.status === 401) return fail(e); S.seoErr = old(e) + (e.message || ''); } if (S.tab === 'seo') render(); }
   async function seoRun(p, key) { if (S.seoBusy) return; S.seoBusy = key || p.what; render(); try { const r = await API.seoRun(p); if (r.seo) S.seo = r.seo; if (r.google) S.seoG = r.google; if (r.backlinks) S.seoB = r.backlinks; if (r.pagespeed) S.seoP[r.pagespeed.strategy] = r.pagespeed; if (r.inspect) S.seoI = r.inspect; if (r.sites) S.seoSites = r.sites; if (r.msg) toast(r.msg); } catch (e) { if (e.status === 401) { S.seoBusy = ''; return fail(e); } toast(e.message); } S.seoBusy = ''; render(); }
-  function need(tab) { if (tab === 'visitors' && !S.va) vaLoad(); if (tab === 'users' && !S.users) usLoad(); if (tab === 'seo') { if (!S.seo) seoLoad(); if (!S.va) vaLoad(); } }
+  async function insLoad() { S.insErr = ''; try { S.ins = await API.insights(); } catch (e) { if (e.status === 401) return fail(e); S.insErr = old(e) + (e.message || ''); } if (S.tab === 'insights') render(); }
+  function need(tab) { if (tab === 'insights') insLoad(); if (tab === 'visitors' && !S.va) vaLoad(); if (tab === 'users' && !S.users) usLoad(); if (tab === 'seo') { if (!S.seo) seoLoad(); if (!S.va) vaLoad(); } }
 
   /* ---------- events ---------- */
   document.addEventListener('input', e => { if (!e.target.closest || !e.target.closest('#cd-value,#cd-kind')) return; const pv = $('#cd-prev'); if (!pv) return; const P = plansOf(), c = { kind: val('cd-kind'), value: +val('cd-value').replace(/\D/g, '') || 0 }; pv.innerHTML = `Base prices with this code: Monthly ${inr(P.monthly)} → <b>${inr(P.monthly - codeOff(c, P.monthly))}</b> · Yearly ${inr(P.yearly)} → <b>${inr(P.yearly - codeOff(c, P.yearly))}</b>`; });
@@ -458,7 +497,7 @@
     const a = e.target.closest('[data-act]'); if (!a) return; const d = a.dataset;
     if (d.act === 'scrim' && e.target !== a) return;
     const H = {
-      tab: () => { e.preventDefault(); go(d.v); }, more: () => { S.modal = { t: 'more' }; render(); }, close: () => { S.modal = null; render(); }, scrim: () => { S.modal = null; render(); },
+      tab: () => { e.preventDefault(); go(d.v); }, insCsv: () => insCsv(d.v), insReload: () => { S.ins = null; render(); insLoad(); }, more: () => { S.modal = { t: 'more' }; render(); }, close: () => { S.modal = null; render(); }, scrim: () => { S.modal = null; render(); },
       lock: async () => { try { await API.logout(); } catch (_) {} S.locked = true; S.st = null; S.va = null; S.users = null; S.seo = null; S.seoG = null; S.seoB = null; S.err = ''; S.modal = null; render(); },
       filter: () => { S.filter = d.v; render(); },
       open: () => { S.modal = { t: 'ac', id: d.id }; render(); },
@@ -510,7 +549,7 @@
       const email = val('k-email').trim(); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return toast('Check the email address');
       act({ type: 'key.make', plan: val('k-plan'), forName, email, paidBy, amount: +val('k-amt').replace(/\D/g, '') || undefined, note: val('k-note') }, r => { S.lastKey = r.code; S.lastKeySale = paidBy !== 'Free'; S.lastKeyMail = r.mailed ? email || 'the owner' : ''; }); }
   });
-  document.addEventListener('input', e => { if (e.target.id === 'aq') { S.q = e.target.value; render(); } if (e.target.id === 'vq') { S.vaQ = e.target.value; render(); } if (e.target.id === 'uq') { S.uq = e.target.value; render(); } if (e.target.id === 'kq') { S.kq = e.target.value; render(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'aq') { S.q = e.target.value; render(); } if (e.target.id === 'vq') { S.vaQ = e.target.value; render(); } if (e.target.id === 'uq') { S.uq = e.target.value; render(); } if (e.target.id === 'insQ') { S.insQ = e.target.value; render(); } if (e.target.id === 'kq') { S.kq = e.target.value; render(); } });
   document.addEventListener('change', e => { if (e.target.id === 'smonth') { S.saleMonth = e.target.value; render(); } if (e.target.id === 'ms-plan') { const P = plansOf(); const v = e.target.value; if (P[v]) $('#ms-amt').value = P[v]; } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.modal) { S.modal = null; render(); } });
   if (!LIVE) Demo.onChange(() => { if (!S.locked) load(); });

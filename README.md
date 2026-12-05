@@ -45,3 +45,12 @@ mkdemo.py        builds the static preview (no server)
 - Opt-out: parents turn offer notifications off on the Offers page. They then get no phone notification and no bell entry, but still see offers in the app.
 - Web push needs no setup and no extra package: `lib/push.js` (VAPID + aes128gcm with Node crypto). Keys are made on first start and kept in `data/db.json` (`push`), so updates keep them. Only real push services (Google, Mozilla, Microsoft, Apple) are accepted as endpoints.
 - iPhone: notifications work only after "Add to Home Screen" (iOS 16.4+). The app tells parents this.
+
+## Grow: marketplace (1.15.0)
+Ten add-ons that earn for the academy and for Veyra, all managed in the HQ app's Marketplace tab (switch each on or off, set prices, approve partners and scouts, see income, export CSV):
+- Veyra Find (`/find`): parents search academies and book trials. Free trial requests per month, then paid packs; featured spots per sport.
+- Kit store: bulk orders from partner stores (partner gets a private link `/partner/<token>` to confirm and dispatch); Veyra commission per order.
+- Coach jobs (`/jobs`), courses with certificates (`/courses`, `/cert/<id>`), ground booking (`/grounds`), event tickets with QR (`/events`, `/ticket/<code>`), sponsors (`/sponsor`), scout profiles with parent consent (`/scouts`), sports cover referral to a licensed partner (`/cover`, off until HQ adds the partner), anonymous data reports (`/reports`, groups under 5 hidden).
+- Money: Razorpay only for Veyra's own fees (`notes.product = 'market'`). Ground and ticket money goes to the academy's UPI ID; the buyer pastes the 12-digit UTR and the academy confirms. Veyra's per-booking and per-ticket fees build up in the app (Courses & cover) and are paid by Razorpay; after 30 days unpaid the academy's public grounds and events pause.
+- Storage: `lib/store.js` keeps each collection in its own file under `data/market/` (debounced atomic writes, backed up with the daily backup). The interface (get/put/find/save) is small so it can move to a real database later without touching `lib/market.js`.
+- Code: `lib/market.js` (rules, app/HQ/public API, hourly tick, digest items for sport emails), `lib/market-pages.js` (server-rendered public pages), `public/mk-pub.js` + `public/mk.css`, `public/hq-market.js` (HQ tab, copied into the Windows app), `src/p9.js` (app screens).

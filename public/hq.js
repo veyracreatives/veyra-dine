@@ -125,6 +125,7 @@
   const S = { locked: true, setup: false, tab: 'home', st: null, q: '', filter: 'all', lastKey: null, modal: null, err: '', busy: false, saleMonth: '',
     va: null, vaDays: 30, vaFilter: 'all', vaQ: '', vaShow: 40, vaAllBtns: false, vaErr: '', users: null, usErr: '', ins: null, insErr: '', insQ: '', emF: { days: 7, kind: '', st: '', sport: '', q: '' }, emShow: 60, em: null, emErr: '', emPv: null, emPvErr: '', emTo: '', uq: '', urole: 'owner', usShow: 50, seo: null, seoErr: '', seoBusy: '', seoG: null, seoB: null, seoP: {}, seoI: null, seoDays: 28, kq: '', kAll: false, seoSites: null };
   const TABS = [['home', 'Overview', 'home'], ['visitors', 'Visitors', 'chart'], ['users', 'Users', 'players'], ['seo', 'SEO & Google', 'search'], ['insights', 'Data & insights', 'chart'], ['emails', 'Emails', 'mail'], ['promo', 'Ads & tournaments', 'megaphone'], ['academies', 'Academies', 'batch'], ['keys', 'Licence keys', 'key'], ['sales', 'Sales', 'receipt'], ['codes', 'Discount codes', 'tag'], ['plans', 'Plans & prices', 'rupee'], ['settings', 'Settings', 'gear'], ['activity', 'Activity', 'clock']];
+  if (window.HQX) TABS.splice(TABS.findIndex(t => t[0] === 'plans'), 0, ...HQX.tabs); // marketplace tab (hq-market.js)
   const PHONE_TABS = ['home', 'visitors', 'users', 'academies'];
 
   function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = ic('ok') + '<span>' + esc(m) + '</span>'; $('#toasts').appendChild(t); setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.parentNode && t.parentNode.removeChild(t), 300); }, 2800); }
@@ -141,6 +142,7 @@
   const F = (id, label, v, o) => { o = o || {}; return `<label class="field" for="${id}"><span>${label}</span><input class="input ${o.cls || ''}" id="${id}" value="${esc(v == null ? '' : v)}" ${o.type ? `type="${o.type}"` : ''} ${o.im ? `inputmode="${o.im}"` : ''} ${o.ph ? `placeholder="${esc(o.ph)}"` : ''} ${o.ac ? `autocomplete="${o.ac}"` : 'autocomplete="off"'}></label>`; };
   const SEL = (id, label, opts, cur) => `<label class="field" for="${id}"><span>${label}</span><select class="select" id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
   const val = id => ($('#' + id) || {}).value || '';
+  window.HQ = { req: (u, b) => API.req ? API.req(u, b) : Promise.reject(new Error('Marketplace needs the live server')), live: LIVE, S, render: () => render(), toast, fail: e => fail(e), esc, inr, ic, day, F, SEL, val, csv, go: t => go(t) };
   function csv(name, rows) { const s = rows.map(r => r.map(c => { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + s], { type: 'text/csv' })); a.download = name; a.click(); }
 
 
@@ -560,6 +562,7 @@
   async function emAct(p, keep) { if (S.busy) return; S.busy = true; try { const r = await API.emailAct(p); S.em = r.emails || S.em; if (!keep) S.modal = null; render(); if (r.msg) toast(r.msg); } catch (e) { fail(e); } finally { S.busy = false; } }
   async function emPv() { const m = S.modal; if (!m) return; S.emPv = null; S.emPvErr = ''; render(); try { S.emPv = await API.emailPreview({ aid: val('ep-ac') || m.aid, kind: m.id ? 'cal' : (val('ep-kind') || m.kind), id: m.id }); } catch (e) { S.emPvErr = e.message; } if (S.modal === m) { m.aid = val('ep-ac') || m.aid; if (!m.id) m.kind = val('ep-kind') || m.kind; render(); } }
   const V = { home, visitors, users, seo, insights, emails, promo, academies, keys, sales, codes, plans, settings, activity };
+  if (window.HQX) Object.assign(V, HQX.views);
 
   /* ---------- pop-ups ---------- */
   function modal() {
@@ -586,6 +589,7 @@
     if (m.t === 'emOffer') [title, h, foot] = emOfferModal(m);
     if (m.t === 'prItem') [title, h, foot] = prItemModal(m);
     if (m.t === 'prPrices') [title, h, foot] = prPricesModal();
+    if (window.HQX && HQX.modal) { const r = HQX.modal(m); if (r) [title, h, foot] = r; }
     if (m.t === 'more') { title = 'More';
       h = `<nav class="more-list">${TABS.filter(t => !PHONE_TABS.includes(t[0])).map(([id, l, i]) => `<a data-act="tab" data-v="${id}">${ic(i)}${l}</a>`).join('')}<a href="${appUrl}">${ic('swap')}Academy apps</a><a data-act="lock">${ic('logout')}Lock HQ</a></nav>`; }
     return `<div class="scrim" data-act="scrim"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="card-h"><h3>${esc(title)}</h3><button class="icon-btn" type="button" data-act="close" aria-label="Close">${ic('x')}</button></div><div class="card-b">${h}</div>${foot ? `<div class="card-f" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:16px 20px;border-top:1px solid var(--line)">${foot}</div>` : ''}</div></div>`;
@@ -619,7 +623,7 @@
   async function seoLoad() { S.seoErr = ''; try { S.seo = await API.seo(); } catch (e) { if (e.status === 401) return fail(e); S.seoErr = old(e) + (e.message || ''); } if (S.tab === 'seo') render(); }
   async function seoRun(p, key) { if (S.seoBusy) return; S.seoBusy = key || p.what; render(); try { const r = await API.seoRun(p); if (r.seo) S.seo = r.seo; if (r.google) S.seoG = r.google; if (r.backlinks) S.seoB = r.backlinks; if (r.pagespeed) S.seoP[r.pagespeed.strategy] = r.pagespeed; if (r.inspect) S.seoI = r.inspect; if (r.sites) S.seoSites = r.sites; if (r.msg) toast(r.msg); } catch (e) { if (e.status === 401) { S.seoBusy = ''; return fail(e); } toast(e.message); } S.seoBusy = ''; render(); }
   async function insLoad() { S.insErr = ''; try { S.ins = await API.insights(); } catch (e) { if (e.status === 401) return fail(e); S.insErr = old(e) + (e.message || ''); } if (S.tab === 'insights') render(); }
-  function need(tab) { if (tab === 'insights') insLoad(); if (tab === 'emails') emLoad(); if (tab === 'promo') prLoad(); if (tab === 'visitors' && !S.va) vaLoad(); if (tab === 'users' && !S.users) usLoad(); if (tab === 'seo') { if (!S.seo) seoLoad(); if (!S.va) vaLoad(); } }
+  function need(tab) { if (window.HQX && HQX.need) HQX.need(tab); if (tab === 'insights') insLoad(); if (tab === 'emails') emLoad(); if (tab === 'promo') prLoad(); if (tab === 'visitors' && !S.va) vaLoad(); if (tab === 'users' && !S.users) usLoad(); if (tab === 'seo') { if (!S.seo) seoLoad(); if (!S.va) vaLoad(); } }
 
   /* ---------- events ---------- */
   document.addEventListener('input', e => { if (!e.target.closest || !e.target.closest('#cd-value,#cd-kind')) return; const pv = $('#cd-prev'); if (!pv) return; const P = plansOf(), c = { kind: val('cd-kind'), value: +val('cd-value').replace(/\D/g, '') || 0 }; pv.innerHTML = `Base prices with this code: Monthly ${inr(P.monthly)} → <b>${inr(P.monthly - codeOff(c, P.monthly))}</b> · Yearly ${inr(P.yearly)} → <b>${inr(P.yearly - codeOff(c, P.yearly))}</b>`; });
@@ -694,7 +698,7 @@
       emCap: () => emAct({ what: 'cap', cap: +val('em-cap').replace(/\D/g, '') }, true),
       setServer: async () => { await window.hqBridge.setServer(val('hqsrv')); location.reload(); }
     };
-    (H[d.act] || (() => {}))();
+    (H[d.act] || (window.HQX && HQX.acts[d.act] ? () => HQX.acts[d.act](d, a, e) : null) || (() => {}))();
   });
   document.addEventListener('submit', async e => {
     e.preventDefault();

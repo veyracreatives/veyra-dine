@@ -135,6 +135,7 @@ function modal() {
     h += `<p class="faint" style="font-size:13px">The app always opens the latest version. There is nothing to update by hand.</p>`;
     foot = `<button class="btn btn-primary" type="button" data-act="close">Got it</button>`; }
   { const sx = B && sxModal(m); if (sx) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, sx)); }
+  { const mk = B && mkModal(m); if (mk) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, mk)); }
   return `<div class="scrim" data-act="scrim"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="card-h"><h3>${esc(title)}</h3><button class="icon-btn" type="button" data-act="close" aria-label="Close" style="width:34px;height:34px">${ic('x')}</button></div><div class="card-b">${h}</div>${foot ? `<div class="card-f">${foot}</div>` : ''}</div></div>`;
 }
 function cashMonths(pid, sel) { const p = player(pid); const ob = (p.bills || []).filter(b => b.st === 'due' || b.st === 'overdue' || b.st === 'verify'); if (!ob.length) return '<p class="faint">Nothing open for this player.</p>'; return SEL('c-m', 'For which month', ob.map(b => [b.m, `${T.monthName(b.m)} · ${inr(b.amt)}${b.st === 'verify' ? ' · UPI being checked' : ''}`]), sel || ob[0].m); }

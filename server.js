@@ -75,12 +75,12 @@ function hqLog(text) { db.hq.activity.unshift({ at: Date.now(), text }); if (db.
 /* ---------------- email (optional: npm i nodemailer, then fill SMTP in HQ) ---------------- */
 let mailer = null, mailerKey = '';
 /* mail(to, subject, text, html?) returns a promise: true when the mail server accepted it, false when it failed or email is not set up. */
-function mail(to, subject, text, html) {
+function mail(to, subject, text, html, opt) {
   const s = db.hq.settings.smtp; if (!s.host || !s.user || !s.pass || !to) return Promise.resolve(false);
   try { if (!mailer || mailerKey !== s.host + s.user + s.pass) { mailer = require('nodemailer').createTransport({ host: s.host, port: +s.port || 465, secure: +s.port !== 587, auth: { user: s.user, pass: s.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 }); mailerKey = s.host + s.user + s.pass; }
     const m = { from: s.from || `Veyra Academy <${s.user}>`, replyTo: 'marketing@veyracreatives.com', to, subject, text: text + '\n\nQuestions? Reply to this email or write to marketing@veyracreatives.com' };
-    if (html) m.html = html;
-    return mailer.sendMail(m).then(() => true, e => { console.error('mail', e.message); hqLog(`Email to ${to} failed: ${e.message}`); save(); return false; }); } catch (e) { console.error('mail setup', e.message); return Promise.resolve(false); }
+    if (html) m.html = html; if (opt && opt.headers) m.headers = opt.headers;
+    return mailer.sendMail(m).then(() => true, e => { console.error('mail', e.message); if (opt && opt.errOut) opt.errOut.err = e.message; hqLog(`Email to ${to} failed: ${e.message}`); save(); return false; }); } catch (e) { console.error('mail setup', e.message); if (opt && opt.errOut) opt.errOut.err = e.message; return Promise.resolve(false); }
 }
 const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const PLAN_NAME = { monthly: 'Monthly plan (30 days)', yearly: 'Yearly plan (365 days)' };
@@ -121,6 +121,9 @@ function keyMail(to, k) {
 }
 const okEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 const mailOn = () => { const s = db.hq.settings.smtp; return !!(s.host && s.user && s.pass); };
+/* automatic emails to academy owners: trial series, sport features, greetings, reports, digests (lib/mk.js) */
+const MKE = require('./lib/mk.js')({ db, C, BASE, mail, save, hqLog, escH });
+setInterval(() => MKE.tick(mailOn), Number(process.env.MK_TICK_MS) || 6000);
 
 /* ---------------- people & academies ---------------- */
 const env = {
@@ -430,10 +433,17 @@ function daily() {
       try { C.act(ac, ctx, 'fee.remind', { pid: p.id }, env); } catch (_) {}
     });
     const owner = db.users[(ac.admins || [])[0]]; const left = Math.ceil((ac.plan.until - now) / DAY);
-    if (owner && !apOn(ac) && [3, 1, 0].includes(left)) mail(owner.email, left ? `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends in ${left} day${left === 1 ? '' : 's'}` : `Your Veyra Academy ${ac.plan.type === 'trial' ? 'trial' : 'plan'} ends today`, `Hi ${owner.name},\n\nPick a plan to keep ${ac.name} running: ${BASE}/#admin-setup\nMonthly ₹${C.planPrice(ac, 'monthly', db.hq.plans).total.toLocaleString('en-IN')} or yearly ₹${C.planPrice(ac, 'yearly', db.hq.plans).total.toLocaleString('en-IN')}${C.planPrice(ac, 'monthly', db.hq.plans).extra ? ` (includes your ${C.sportsUsed(ac).length} sports)` : ''}. No GST. Your data is always kept.\n`);
+    if (owner && !apOn(ac) && [3, 1, 0].includes(left)) { // service email: always sent, also to academies that stopped tips
+      const tr = ac.plan.type === 'trial', subj = left ? `Your Veyra Academy ${tr ? 'trial' : 'plan'} ends in ${left} day${left === 1 ? '' : 's'}` : `Your Veyra Academy ${tr ? 'trial' : 'plan'} ends today`;
+      const pm = C.planPrice(ac, 'monthly', db.hq.plans), py = C.planPrice(ac, 'yearly', db.hq.plans), sp = C.sportsText(ac);
+      const lead = `Pick a plan to keep ${ac.name} running for ${sp}. Everything you set up stays: players, batches, fees and records.`;
+      const eo = {}; MKE.logExternal(ac, 'remind', subj, owner.email, mail(owner.email, subj, `Hi ${owner.name},\n\n${lead}\n\nPick a plan: ${BASE}/#admin-setup\nMonthly ₹${pm.total.toLocaleString('en-IN')} or yearly ₹${py.total.toLocaleString('en-IN')}${pm.extra ? ` (includes your ${C.sportsUsed(ac).length} sports)` : ''}. No GST. Your data is always kept.\n`,
+        planHtml(subj, `Hi ${escH(owner.name)},<br>${escH(lead)}`, [['Academy', ac.name], ['Sports', sp], ['Monthly plan', inrT(pm.total)], ['Yearly plan', inrT(py.total)], [tr ? 'Trial ends' : 'Plan ends', fullD(ac.plan.until)]], '', 'Pick my plan'), { errOut: eo }), eo);
+    }
     ping(ac.id);
   }
   save();
+  try { MKE.daily(now); } catch (e) { console.error('mk daily', e.message); }
 }
 setInterval(daily, 30 * 60 * 1000); setTimeout(daily, 5000);
 
@@ -445,7 +455,7 @@ function hqState() {
   const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), refCode: ac.refCode || '', price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
   const s = db.hq.settings;
   return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, codes: db.hq.codes.map(codeView), plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
-    settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo', 'codes'] };
+    settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo', 'codes', 'emails'], emails: MKE.summary(7) };
 }
 function hqAct(p) {
   const T = C.T; const ac = p.aid && own(db.academies, p.aid);
@@ -555,7 +565,7 @@ function privacyPage() {
 <ul><li>a random visitor number kept in your browser (not a cookie, not linked to your name unless you sign up)</li><li>pages and sections viewed, buttons clicked, how long you stayed</li><li>the website that sent you (for example Google or Instagram)</li><li>phone, tablet or computer, the browser, and your approximate city, worked out from your internet address. The address itself is not saved.</li></ul>
 <p>We never record what you type into forms. If you create an account, your visit history is linked to that account so we can see how academies found us. Visit records are deleted after 400 days. To stop being counted on a device, open <a href="/?notrack">${HOST_NAME}/?notrack</a> once.</p>
 <h2>Payments</h2><p>Plan payments go through Razorpay. We do not see or store card or bank details. Parent fee payments go straight to each academy's own UPI ID.</p>
-<h2>Emails</h2><p>We send emails needed to run your account, such as receipts, reminders and password resets.</p>
+<h2>Emails</h2><p>We send emails needed to run your account, such as receipts, reminders and password resets. Academy owners also get short tips for the sports they run, a monthly report of their academy, greetings on festivals and sport days, and a fortnightly sport news and kit digest. Every one of these has a link to stop them; receipts and plan reminders still come. To know if these tips are useful, we record when an email is opened or a link in it is clicked. Parents and players never get these emails.</p>
 <h2>Your choices</h2><p>Academy owners can download all their data from Settings. To correct or delete your data, email <a href="mailto:marketing@veyracreatives.com">marketing@veyracreatives.com</a>.</p>
 <p class="muted">City data: IP Geolocation by <a href="https://db-ip.com">DB-IP</a>.</p></main></body></html>`;
 }
@@ -581,6 +591,9 @@ const server = http.createServer(async (req, res) => {
       try { await apOff(ac, 'email link'); } catch (e) { return html('Could not turn off', `<h1>We could not turn it off</h1><p>${escH(e.message)}</p><p>Please try again in a minute, or email marketing@veyracreatives.com and we will do it for you.</p>`); }
       return html('Auto-debit is off', `<h1>Auto-debit is off</h1><p>Done. No more money will be taken for ${escH(ac.name)}. Your plan stays active until ${escH(fullD(ac.plan.until))}. We sent you an email to confirm.</p><a class="btn" href="${BASE}/#admin-setup">Open my admin</a>`);
     }
+    if (p.startsWith('/e/o/')) { MKE.track('o', p.slice(5).replace(/\.gif$/, '')); res.writeHead(200, { 'content-type': 'image/gif', 'cache-control': 'no-store' }); return res.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')); }
+    if (p.startsWith('/e/c/')) { const to = MKE.track('c', p.slice(5), u.searchParams.get('u'), u.searchParams.get('s')); res.writeHead(302, { location: to || BASE + '/', 'cache-control': 'no-store' }); return res.end(); }
+    if (p === '/email-prefs' && (M === 'GET' || M === 'POST')) return MKE.prefs(req, res, u, (t, bd) => send(res, 200, apPage(t, bd), MIME['.html'], { 'cache-control': 'no-store' }), body);
     if (p === '/terms' || p === '/terms/') return send(res, 200, termsPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p === '/privacy' || p === '/privacy/') return send(res, 200, privacyPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p === '/api/va' && M === 'POST') { try { A.track(req, await body(req, 3e4)); } catch (_) {} res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
@@ -610,7 +623,7 @@ const server = http.createServer(async (req, res) => {
         if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay && pay.notes && pay.notes.aid && pay.notes.plan) applyPaid(pay.notes.aid, pay.notes.plan, Math.round(pay.amount / 100), pay.id, pay.order_id, pay.notes.code, pay.notes.list);
         return send(res, 200, { ok: true });
       }
-      const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo)$/.test(p);
+      const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo|emails)$/.test(p);
       if (M !== 'POST' && !hqGet) return bad(res, 'Not found', 404);
       const b = hqGet ? {} : await body(req, p === '/api/upload' ? 7e6 : 2e5);
 
@@ -632,7 +645,7 @@ const server = http.createServer(async (req, res) => {
         const ac = C.newAcademy({ name: String(b.academy).slice(0, 80), place: String(b.city || '').slice(0, 80), sport: String(b.sport || ''), otherName: String(b.otherName || ''), now: Date.now(), trialDays: db.hq.plans.trial });
         ac.admins.push(usr.uid); ac.vid = vid; ac.consentAt = Date.now(); if (refCode) ac.refCode = refCode; db.academies[ac.id] = ac; env.link(usr.uid, ac.id, 'admin'); A.server(vid, 'signup', { n: ac.name, x: email, id: ac.id });
         hqLog(`New trial: ${ac.name} (${email})${refCode ? ' with code ' + refCode : ''}`); startSession(res, usr.uid);
-        mail(email, 'Welcome to Veyra Academy', `Hi ${b.name},\n\n${ac.name} is set up with a ${db.hq.plans.trial}-day free trial.\nOpen: ${BASE}/#admin\n\nStart by adding your batches, coaches and players.\n`);
+        if (!MKE.onSignup(ac)) mail(email, 'Welcome to Veyra Academy', `Hi ${b.name},\n\n${ac.name} is set up with a ${db.hq.plans.trial}-day free trial.\nOpen: ${BASE}/#admin\n\nStart by adding your batches, coaches and players.\n`);
         return send(res, 200, { ok: true, created: true });
       }
       if (p === '/api/enquiry') {
@@ -690,6 +703,9 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/hq/state') return send(res, 200, hqState());
         if (p === '/api/hq/analytics') return send(res, 200, A.report({ days: u.searchParams.get('days') }));
         if (p === '/api/hq/users') return send(res, 200, hqUsers());
+        if (p === '/api/hq/emails') return send(res, 200, MKE.state());
+        if (p === '/api/hq/email-preview') return send(res, 200, MKE.preview(b || {}));
+        if (p === '/api/hq/email-act') { const r = await MKE.act(b || {}, mailOn); save(); return send(res, 200, { msg: r, emails: MKE.state() }); }
         if (p === '/api/hq/insights') { const acs = Object.values(db.academies), owners = {}; acs.forEach(ac => { const u = db.users[(ac.admins || [])[0]] || {}; owners[ac.id] = { name: u.name || '', email: u.email || '', phone: u.phone || '' }; }); return send(res, 200, C.insights(acs, Date.now(), owners)); }
         if (p === '/api/hq/seo') return send(res, 200, seoState());
         if (p === '/api/hq/seo-run') { const r = await seoRun(b); save(); return send(res, 200, Object.assign({ seo: seoState() }, r)); }

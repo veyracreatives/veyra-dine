@@ -630,7 +630,7 @@ const server = http.createServer(async (req, res) => {
         Object.assign(U, { phone: String(b.phone || '').replace(/[^\d+ -]/g, '').slice(0, 20), via: gp ? 'google' : 'email', vid, lastLogin: Date.now(), logins: 1 }); if (gp) { U.google = true; U.lastVia = 'google'; GPEND.delete(String(b.gtoken)); }
         if (db.hq.leads) db.hq.leads = db.hq.leads.filter(x => x.email !== email);
         const ac = C.newAcademy({ name: String(b.academy).slice(0, 80), place: String(b.city || '').slice(0, 80), sport: String(b.sport || ''), otherName: String(b.otherName || ''), now: Date.now(), trialDays: db.hq.plans.trial });
-        ac.admins.push(usr.uid); ac.vid = vid; if (refCode) ac.refCode = refCode; db.academies[ac.id] = ac; env.link(usr.uid, ac.id, 'admin'); A.server(vid, 'signup', { n: ac.name, x: email, id: ac.id });
+        ac.admins.push(usr.uid); ac.vid = vid; ac.consentAt = Date.now(); if (refCode) ac.refCode = refCode; db.academies[ac.id] = ac; env.link(usr.uid, ac.id, 'admin'); A.server(vid, 'signup', { n: ac.name, x: email, id: ac.id });
         hqLog(`New trial: ${ac.name} (${email})${refCode ? ' with code ' + refCode : ''}`); startSession(res, usr.uid);
         mail(email, 'Welcome to Veyra Academy', `Hi ${b.name},\n\n${ac.name} is set up with a ${db.hq.plans.trial}-day free trial.\nOpen: ${BASE}/#admin\n\nStart by adding your batches, coaches and players.\n`);
         return send(res, 200, { ok: true, created: true });
@@ -690,6 +690,7 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/hq/state') return send(res, 200, hqState());
         if (p === '/api/hq/analytics') return send(res, 200, A.report({ days: u.searchParams.get('days') }));
         if (p === '/api/hq/users') return send(res, 200, hqUsers());
+        if (p === '/api/hq/insights') { const acs = Object.values(db.academies), owners = {}; acs.forEach(ac => { const u = db.users[(ac.admins || [])[0]] || {}; owners[ac.id] = { name: u.name || '', email: u.email || '', phone: u.phone || '' }; }); return send(res, 200, C.insights(acs, Date.now(), owners)); }
         if (p === '/api/hq/seo') return send(res, 200, seoState());
         if (p === '/api/hq/seo-run') { const r = await seoRun(b); save(); return send(res, 200, Object.assign({ seo: seoState() }, r)); }
         if (p === '/api/hq/logout') { delete db.hq.hqSessions[hqToken(req)]; save(); return send(res, 200, { ok: true }); }

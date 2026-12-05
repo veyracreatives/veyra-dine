@@ -201,12 +201,19 @@ function parentAtt() {
   <div class="hstack" style="gap:16px;font-size:14px"><span>Present <b>${v.filter(x => x === 'P').length}</b></span><span>Late <b>${v.filter(x => x === 'L').length}</b></span><span>Absent <b>${v.filter(x => x === 'A').length}</b></span></div></div></div>
   <div class="note">${ic('bell')}<span>You get a notification in this app as soon as the coach marks ${esc(first(p.name))} absent or late.</span></div>`;
 }
+// more than one child: one line per child and the family total, so nothing is missed when switching tabs
+function familyFees() {
+  const k = kids(); if (k.length < 2) return '';
+  const rows = k.map(x => { const ob = openBills(x), due = ob.filter(b => b.st !== 'verify').reduce((t, b) => t + b.amt, 0), chk = ob.some(b => b.st === 'verify'); return { x, due, chk }; }), tot = rows.reduce((t, r) => t + r.due, 0);
+  return `<div class="card"><div class="card-h"><div><h3>All your children</h3><div class="sub">${tot ? inr(tot) + ' due in total' : 'Nothing due right now'}</div></div></div><div class="list">${rows.map(r => `<button type="button" class="row sx-row" data-act="child" data-p="${r.x.id}"><div class="who grow">${jersey(r.x)}<div><b>${esc(r.x.name)}</b><small>${esc(batch(r.x.batch).name)} · ${inr(r.x.fee)} a month</small></div></div>${r.due ? `<b class="tnum">${inr(r.due)}</b>` : r.chk ? '<span class="pill p-warn">Being checked</span>' : '<span class="pill p-ok">Paid</span>'}</button>`).join('')}</div></div>`;
+}
 function parentFees() {
   if (!kids().length) return noKids();
   const tabs = childTabs(); const p = player(U.child);
   const ob = openBills(p); const paid = (B.payments || []).filter(x => x.pid === p.id);
   return `${tabs}<div><h2 style="font-size:24px">Fees</h2><p class="muted" style="margin-top:4px">${inr(p.fee)} a month · due on the ${ord(B.academy.dueDay)} · late fee ${inr(B.academy.lateFee)} after the ${ord(B.academy.lateAfter)}</p></div>
   ${feeCard(p, true)}
+  ${familyFees()}
   <div class="note">${ic('rupee')}<span>Paid in cash to the coach or the office? That counts too. The academy marks it paid and you get a receipt here.</span></div>
   ${ob.length > 1 ? `<div class="card"><div class="card-h"><h3>Open bills</h3></div><div class="list">${ob.map(b => `<div class="row"><div class="grow"><b>${T.monthName(b.m)}</b><small class="faint" style="display:block;font-size:12.5px">${b.st === 'verify' ? (b.utr ? 'Being checked · ID ' + esc(b.utr) : 'Being checked · screenshot sent') : b.st === 'overdue' ? 'Overdue' : 'Due ' + T.short(b.due)}</small></div><b class="tnum">${inr(b.amt)}</b>${b.st === 'verify' ? feePill('verify') : `<button class="btn btn-primary btn-sm" type="button" data-act="pay" data-p="${p.id}" data-m="${b.m}">Pay</button>`}</div>`).join('')}</div></div>` : ''}
   <div class="card"><div class="card-h"><h3>Past payments</h3></div><div class="list">${paid.length ? paid.map(x => `<div class="row"><div class="grow"><b>${T.monthName(x.m)}</b><small class="faint" style="display:block;font-size:12.5px">Paid ${T.short(T.date(x.at))} · ${esc(x.via)} · ${x.receipt}</small></div><span class="tnum" style="font-weight:600">${inr(x.amt)}</span><button class="btn btn-quiet btn-sm" type="button" data-act="receipt" data-p="${p.id}" data-m="${x.m}" aria-label="Receipt ${x.receipt}">${ic('receipt')}</button></div>`).join('') : '<div class="empty">No payments yet.</div>'}</div></div>`;
@@ -220,6 +227,7 @@ function parentProgress() {
   ${pr ? `<div class="card glow"><div class="card-b" style="display:grid;gap:16px">${(pr.skills || SPB(p.batch).skills).map((s, i) => `<div class="skill"><span>${s}</span><span class="pips">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= pr.scores[i] ? 'on' : ''}"></i>`).join('')}</span><b class="tnum">${pr.scores[i]}/5</b></div>`).join('')}
   ${pr.note ? `<div class="divider"></div><div class="who" style="align-items:flex-start">${av(pr.by, 'sm')}<div><b>Coach's note</b><p class="muted" style="font-size:14px;margin-top:4px;white-space:normal">${esc(pr.note)}</p></div></div>` : ''}</div></div>` : `<div class="card"><div class="card-b">${empty('star', 'You get a notification when the coach shares the first progress card.')}</div></div>`}
   ${badges.length ? `<div class="card"><div class="card-h"><h3>Badges</h3></div><div class="card-b hstack" style="gap:10px">${badges.map(b => `<span class="pill p-brand plain" style="height:30px;font-size:13px">${b}</span>`).join('')}</div></div>` : ''}
+  ${parentSport(p)}
   ${parentHealth(p)}`;
 }
 function parentHealth(p) {

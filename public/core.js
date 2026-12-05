@@ -908,6 +908,25 @@ C.SX = {
   other: { lw: 'Level', lv: LV_GEN, min: 24, pos: [], prof: [], ev: [T_('sc', 'Test score', 'pts')], st: [['pts', 'Points'], ['pos', 'Position']], reg: 'Federation / association ID' }
 };
 C.SX = Object.assign(Object.create(null), C.SX);
+// short list of what is special for a sport (landing page, sport pages)
+C.sportSpecials = k => { const X = C.sxOf(k), S = C.SPORTS[k] || C.SPORTS.other, out = [];
+  out.push(`${X.lv.length} ${X.lw === 'Belt' ? 'belts' : X.lw.toLowerCase() + 's'}: ${X.lv[0]} to ${X.lv[X.lv.length - 1]}, with gradings and certificates`);
+  if (X.rating) out.push(({ elo: 'FIDE / club rating and puzzle rating', dupr: 'DUPR-style rating (2.00 to 8.00)', plv: 'Doubles rating (0 to 7)', rkp: 'PSA-style ranking points', hcp: 'Handicap index worked out from scorecards' })[X.rating]);
+  if (X.scorecard) out.push('Per-hole scorecards for 9 or 18 holes');
+  if (X.ladder) out.push('Challenge ladder: win and move up');
+  if (X.prof.some(p => p[2] === 'P')) out.push('Doubles partner pairing');
+  if (X.hours) out.push(`${X.hours.label} towards ${X.hours.goal}`);
+  if (X.routes) out.push('Routes with their own records, plus a ride log');
+  if (k === 'climbing') out.push('Route and boulder grades (6a+, V3) and belay certificates');
+  if (C.ASSETS[k]) out.push(({ horseriding: 'Horse for each rider, vet and farrier log', cycling: 'Bike fit and service log', climbing: 'Rope and harness inspection log' })[k]);
+  if (X.wt) out.push('Weight categories from weigh-ins');
+  const evs = X.ev.filter(e => e[0] !== X.rating && e[3] !== 'sum').slice(0, k === 'other' ? 1 : 3).map(e => e[1].replace(/ \(.*\)$/, ''));
+  if (evs.length) out.push('Personal bests: ' + evs.join(', ').toLowerCase());
+  if (X.pos.length) out.push(X.pos.slice(0, 4).join(', ') + (X.pos.length > 4 ? ' and more' : ''));
+  if (X.st.length && k !== 'other') out.push('Per-player stats: ' + X.st.slice(0, 3).map(x => x[1].replace(/ \(.*\)$/, '').toLowerCase().replace(/^won$/, 'wins')).join(', '));
+  out.push(`${capS(S.sub || 'venue')} booking with a clash check`);
+  return out.filter(Boolean); };
+const capS = s => s[0].toUpperCase() + s.slice(1);
 C.sxOf = k => C.SX[k] || C.SX.other;
 C.WEIGHT_SPORTS = ['kabaddi', 'swimming', 'martial', 'taekwondo', 'boxing', 'wrestling'];
 // cycling routes the academy rides (ac.sx.routes): each one is its own timed event, so riders get a record per route
@@ -963,7 +982,7 @@ def('sx.profile', STAFF, (ac, ctx, p) => {
   if (p.pos != null) pr.pos = X.pos.includes(p.pos) ? p.pos : '';
   if (p.reg != null) pr.reg = str(p.reg, 40);
   if (p.prof && typeof p.prof === 'object') { pr.x = pr.x || {}; X.prof.forEach(([key, , opts]) => { if (p.prof[key] == null) return; const v = str(p.prof[key], 80);
-    if (opts === 'P') { const mate = v && v !== pl.id ? active(ac).find(x => x.id === v && x.batch === pl.batch) : null; pr.x[key] = mate ? mate.id : ''; pr.x[key + 'N'] = mate ? mate.name : ''; return; }
+    if (opts === 'P') { const mate = v && v !== pl.id ? active(ac).find(x => x.id === v && x.batch === pl.batch) : null; if (v && !mate) err('Pick a partner from the same batch'); pr.x[key] = mate ? mate.id : ''; pr.x[key + 'N'] = mate ? mate.name : ''; return; }
     pr.x[key] = Array.isArray(opts) ? (opts.includes(v) ? v : '') : v; }); }
   return { msg: 'Saved' };
 });
@@ -1048,7 +1067,7 @@ def('sx.trialDel', AM, (ac, ctx, p) => { const S = sxData(ac); S.trials = S.tria
 def('sx.round', STAFF, (ac, ctx, p) => {
   const pl = sxPlayer(ac, ctx, p.pid), k = C.batchSport(ac, pl.batch); if (!C.sxOf(k).scorecard) err('Scorecards are for golf batches');
   const holes = Array.isArray(p.holes) ? p.holes.slice(0, 18) : []; if (holes.length !== 9 && holes.length !== 18) err('Fill 9 or 18 holes');
-  const par = [], sc = []; holes.forEach((h, i) => { const pa = num(h && h.par, 3, 6), st = num(h && h.s, 1, 15); if (pa == null) err(`Hole ${i + 1}: par must be 3, 4, 5 or 6`); if (st == null) err(`Hole ${i + 1}: add the strokes`); par.push(pa); sc.push(st); });
+  const par = [], sc = []; holes.forEach((h, i) => { const blank = x => x == null || String(x).trim() === '', pa = blank(h && h.par) ? null : num(h.par, 3, 6), st = blank(h && h.s) ? null : num(h.s, 1, 15); if (pa == null) err(`Hole ${i + 1}: par must be 3, 4, 5 or 6`); if (st == null) err(`Hole ${i + 1}: add the strokes`); par.push(pa); sc.push(st); });
   const tot = sc.reduce((t, x) => t + x, 0), pt = par.reduce((t, x) => t + x, 0), course = str(p.course, 60) || 'Course', S = sxData(ac), date = sxDate(p.date, ctx);
   const before = C.bests(ac, pl.id, k)[holes.length === 18 ? 'g18' : 'g9'];
   S.recs.push({ id: C.id('r'), pid: pl.id, ev: holes.length === 18 ? 'g18' : 'g9', val: tot, date, note: `${course} · ${tot - pt >= 0 ? '+' : ''}${tot - pt}`, by: ctx.name, at: ctx.now, card: { course, par, s: sc } });

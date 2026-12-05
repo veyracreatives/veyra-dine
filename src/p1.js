@@ -84,6 +84,7 @@ const DemoAPI = (() => {
     mail() { return false; }
   });
   function reset() {
+    try { localStorage.removeItem('vf-demo-promo'); } catch (_) {}
     db = { users: {}, mem: [], ac: {}, ses: null, hq: { plans: { monthly: 1450, yearly: 8500, trial: 10 }, sales: [], keys: [], activity: [], seq: 41 } };
     const ac = C.demo(env(), Date.now()); db.ac[ac.id] = ac; db.demoAid = ac.id;
     const now = Date.now(), D = 864e5;
@@ -99,7 +100,7 @@ const DemoAPI = (() => {
   function boot() {
     load(); if (!db.ses || !db.ac[db.ses.aid] || !db.mem.some(m => m.uid === db.ses.uid && m.aid === db.ses.aid && m.role === db.ses.role)) { db.ses = null; save(); return Promise.resolve(null); }
     const a = ac(); const m = db.mem.filter(x => x.uid === db.ses.uid).map(x => ({ aid: x.aid, role: x.role, name: (db.ac[x.aid] || {}).name }));
-    const bt = C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }); if (bt.plan && meOf(db.ses).role === 'admin') bt.plan.autopay = C.apView(a, db.hq.plans); return Promise.resolve(bt);
+    const bt = C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }); if (bt.plan && meOf(db.ses).role === 'admin') bt.plan.autopay = C.apView(a, db.hq.plans); const pr = demoPromo(db.ses.role); if (pr) bt.promo = pr; return Promise.resolve(bt);
   }
   const ok = v => Promise.resolve(v);
   const no = m => Promise.reject(new Error(m));
@@ -120,6 +121,9 @@ const DemoAPI = (() => {
     buyPlan(type) { load(); const a = ac(); const amt = C.planPrice(a, type, db.hq.plans).total; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
     autopayStart() { load(); const a = ac(); const amt = C.planPrice(a, 'monthly', db.hq.plans).total, first = C.planActive(a, Date.now()) ? a.plan.until : Date.now(); a.autopay = Object.assign(a.autopay && C.apOn(a) ? a.autopay : {}, { subId: 'sub_demo', status: 'authenticated', amount: amt, needAmount: null, chargeAt: first, activatedAt: Date.now(), offAt: null, offBy: null }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} turned on monthly auto-debit (${inr(amt)})` }); save(); return ok({ msg: `Preview: auto-debit is on (${inr(amt)} a month). On the live site this opens Razorpay to approve it.` }); },
     autopayOff() { load(); const a = ac(); if (!a.autopay) return no('Auto-debit is not on'); Object.assign(a.autopay, { status: 'cancelled', offAt: Date.now(), offBy: 'owner', chargeAt: null }); save(); return ok({ msg: 'Auto-debit is off. No more money will be taken.' }); },
+    promo(path, b) { load(); if (!db.ses || !['admin', 'manager'].includes(db.ses.role)) return no('Only the academy owner or manager can do this'); let st = {}; try { st = JSON.parse(localStorage.getItem('vf-demo-promo') || '{}'); } catch (_) {}
+      if (path === '/api/promo/pref') st.pushOff = !b.push; else { const n = Math.round(+b.players) || 0; if (n < 1 || n > 200) return no('How many players want to play?'); st[b.id] = { at: Date.now(), players: n }; }
+      localStorage.setItem('vf-demo-promo', JSON.stringify(st)); return boot().then(bt => ({ boot: bt, msg: path === '/api/promo/pref' ? (b.push ? 'Tournament and offer notifications on' : 'Tournament and offer notifications off') : 'Sent to the organiser. On the live site they get it by email and reply to you.' })); },
     upload() { return ok({ id: '' }); },
     reset() { reset(); return ok(); },
     subscribe(cb) { window.addEventListener('storage', e => { if (e.key === KEY) cb(); }); }
@@ -150,6 +154,7 @@ const LiveAPI = (() => {
     planCode: code => req('/api/plan/code', { code }),
     autopayStart: () => autopayWithRazorpay(),
     autopayOff: () => req('/api/plan/autopay/off', {}),
+    promo: (path, b) => req(path, b),
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
     subscribe(cb) {
       let es, wait = 1000;

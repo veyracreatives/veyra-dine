@@ -78,7 +78,7 @@ let mailer = null, mailerKey = '';
 function mail(to, subject, text, html, opt) {
   const s = db.hq.settings.smtp; if (!s.host || !s.user || !s.pass || !to) return Promise.resolve(false);
   try { if (!mailer || mailerKey !== s.host + s.user + s.pass) { mailer = require('nodemailer').createTransport({ host: s.host, port: +s.port || 465, secure: +s.port !== 587, auth: { user: s.user, pass: s.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 }); mailerKey = s.host + s.user + s.pass; }
-    const m = { from: s.from || `Veyra Academy <${s.user}>`, replyTo: 'marketing@veyracreatives.com', to, subject, text: text + '\n\nQuestions? Reply to this email or write to marketing@veyracreatives.com' };
+    const m = { from: s.from || `Veyra Academy <${s.user}>`, replyTo: (opt && opt.replyTo) || 'marketing@veyracreatives.com', to, subject, text: text + '\n\nQuestions? Reply to this email or write to marketing@veyracreatives.com' };
     if (html) m.html = html; if (opt && opt.headers) m.headers = opt.headers;
     return mailer.sendMail(m).then(() => true, e => { console.error('mail', e.message); if (opt && opt.errOut) opt.errOut.err = e.message; hqLog(`Email to ${to} failed: ${e.message}`); save(); return false; }); } catch (e) { console.error('mail setup', e.message); if (opt && opt.errOut) opt.errOut.err = e.message; return Promise.resolve(false); }
 }
@@ -150,7 +150,8 @@ function bootFor(s) {
   const memberships = db.mem.filter(m => m.uid === s.uid).map(m => ({ aid: m.aid, role: m.role, name: (db.academies[m.aid] || {}).name }));
   const extra = { memberships, pushKey: db.push.pub };
   if (s.role === 'admin' || s.role === 'manager') extra.offerPhones = pushUids(ac.id).filter(u => !(ac.offerMute || {})[u]).length;
-  const bt = C.boot(ac, me(s), Date.now(), extra); if (s.role === 'admin') { bt.plan.autopay = apView(ac); if (ac.refCode && planCodeCheck(ac.refCode).c) bt.plan.refCode = ac.refCode; } return bt;
+  const bt = C.boot(ac, me(s), Date.now(), extra); if (s.role === 'admin' || s.role === 'manager') { const pr = PROMO.forAcademy(ac, s.role); if (pr) bt.promo = pr; }
+  if (s.role === 'admin') { bt.plan.autopay = apView(ac); if (ac.refCode && planCodeCheck(ac.refCode).c) bt.plan.refCode = ac.refCode; } return bt;
 }
 
 /* ---------------- live updates (Server-Sent Events) ---------------- */
@@ -222,6 +223,11 @@ function rzp(method, p, payload) {
     r.on('error', no); r.end(data);
   });
 }
+
+/* ---------------- brand ads + tournament listings (lib/promo.js): owners and managers only, never parents ---------------- */
+const PROMO = require('./lib/promo.js')({ db, C, BASE, mail, save, hqLog, escH, push, rzp });
+MKE.setPromo(ac => PROMO.digestItems(ac));
+setInterval(() => { try { const h = +new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(11, 13); if (h >= 10 && h < 20) PROMO.pushTick(); } catch (e) { console.error('promo push', e.message); } }, Number(process.env.PROMO_TICK_MS) || 30 * 60e3);
 
 /* ---------------- monthly auto-debit (Razorpay Subscriptions: UPI AutoPay or card e-mandate) ----------------
    The owner turns it on once in Settings & plan. Razorpay then takes the monthly price every month: base plan + extra sports
@@ -455,7 +461,7 @@ function hqState() {
   const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), refCode: ac.refCode || '', price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
   const s = db.hq.settings;
   return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, codes: db.hq.codes.map(codeView), plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
-    settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo', 'codes', 'emails'], emails: MKE.summary(7) };
+    settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo', 'codes', 'emails', 'promo'], emails: MKE.summary(7), promo: (() => { const x = PROMO.state(); return { income: x.income, counts: x.counts }; })() };
 }
 function hqAct(p) {
   const T = C.T; const ac = p.aid && own(db.academies, p.aid);
@@ -572,6 +578,7 @@ function termsPage() {
 <h2 id="extra-sports">Extra sports</h2><ul><li>Your first sport is included in the plan. Each extra sport your batches run adds ₹${ex('monthly').toLocaleString('en-IN')} a month on the Monthly plan, or ₹${ex('yearly').toLocaleString('en-IN')} a year on the Yearly plan.</li><li>Sports are counted from your batches. If you add a sport while a plan is running, nothing is charged straight away: the extra sport is added to your next payment, combined into one bill.</li><li>The price for your academy is always shown in Settings &amp; plan before you pay.</li></ul>
 <h2 id="auto-debit">Monthly auto-debit</h2><ul><li>You can choose to pay the Monthly plan by auto-debit (UPI AutoPay or a card e-mandate) through Razorpay. You approve it once in your UPI app or with your bank. The Yearly plan is always a one-time payment and is never debited automatically.</li><li>Auto-debit takes your monthly price (the plan plus any extra sports) every month on the same date. If you turn it on during your free trial or while a plan is still running, the first debit is on the day that trial or plan ends.</li><li>When you set it up, Razorpay may take a small check amount to confirm the mandate. It is refunded straight away.</li><li>We email you a reminder ${AP_REMIND_DAYS} days before every debit, with the amount, the date and a link to turn auto-debit off. Your bank or UPI app may also send its own notice.</li><li>If you add or remove a sport, the auto-debit amount changes from the next debit and we email you the new amount first. Some UPI mandates have a fixed amount: then we ask you to approve the new amount once in Settings &amp; plan, and until you do, the old amount is debited.</li><li>You can turn auto-debit off at any time: in Settings &amp; plan, from the link in any reminder email, or by writing to us. Once it is off, no more money is taken, and your plan stays active until the end of the time already paid for.</li><li>If a debit fails, Razorpay tries again over the next few days. If it still fails, auto-debit stops, we email you, and you can pay by hand or set it up again.</li><li>If we change the Monthly price, the new price applies to auto-debits only after we have told you by email at least 7 days before.</li></ul>
 <h2>Cancellation and refunds</h2><ul><li>You can stop any time. A Monthly or Yearly plan stays active until the end of the period you paid for and is not renewed unless auto-debit is on.</li><li>Within 7 days of a payment (including a monthly auto-debit), if Veyra Academy does not work for you, write to us and we refund the full amount. Your plan is then stopped.</li><li>After 7 days, payments are not refundable. If you were charged twice or the wrong amount, we refund the extra in full.</li><li>Approved refunds go back to the account you paid from within 5 to 7 working days.</li></ul>
+<h2 id="listings">Ads and tournament listings</h2><ul><li>Brands and tournament organisers can list on <a href="/advertise">/advertise</a> and <a href="/tournaments/list">/tournaments/list</a>. Veyra checks every listing before it shows and may refuse any listing.</li><li>Listings show only to academy owners and managers, never to parents, players or coaches. We never share academy or player data with advertisers; they see only total views and clicks. When an academy sends an "interested" request, the organiser gets that academy\'s name, contact name and email.</li><li>If we do not approve a paid listing, we refund it in full. Once a listing is live, the price is not refundable. No GST is charged.</li></ul>
 <h2>Your data</h2><p>Your academy's data belongs to you. You can download all of it from Settings at any time, and it is kept even when a plan ends. See the <a href="/privacy">privacy policy</a>.</p>
 <h2>Fees from parents</h2><p>Parents pay their fees straight to the academy's own UPI ID. Veyra never holds or handles academy fee money and is not responsible for fees between an academy and its parents.</p>
 <h2>Your responsibilities</h2><ul><li>Keep your login safe, and only add people who should see your academy's data.</li><li>You are responsible for the players' and parents' information you add, and for having their permission to store it.</li><li>Do not use the service for anything unlawful, or try to break, copy or resell it.</li></ul>
@@ -588,7 +595,7 @@ function privacyPage() {
 <ul><li>a random visitor number kept in your browser (not a cookie, not linked to your name unless you sign up)</li><li>pages and sections viewed, buttons clicked, how long you stayed</li><li>the website that sent you (for example Google or Instagram)</li><li>phone, tablet or computer, the browser, and your approximate city, worked out from your internet address. The address itself is not saved.</li></ul>
 <p>We never record what you type into forms. If you create an account, your visit history is linked to that account so we can see how academies found us. Visit records are deleted after 400 days. To stop being counted on a device, open <a href="/?notrack">${HOST_NAME}/?notrack</a> once.</p>
 <h2>Payments</h2><p>Plan payments go through Razorpay. We do not see or store card or bank details. Parent fee payments go straight to each academy's own UPI ID.</p>
-<h2>Emails</h2><p>We send emails needed to run your account, such as receipts, reminders and password resets. Academy owners also get short tips for the sports they run, a monthly report of their academy, greetings on festivals and sport days, and a fortnightly sport news and kit digest. Every one of these has a link to stop them; receipts and plan reminders still come. To know if these tips are useful, we record when an email is opened or a link in it is clicked. Parents and players never get these emails.</p>
+<h2>Emails</h2><p>We send emails needed to run your account, such as receipts, reminders and password resets. Academy owners also get short tips for the sports they run, a monthly report of their academy, greetings on festivals and sport days, and a fortnightly sport news and kit digest, which can include tournaments near them and offers from brands we have checked. Owners and managers may also see these tournaments and offers in their app, and at most one phone notification a week about them, which they can turn off. Every one of these emails has a link to stop them; receipts and plan reminders still come. To know if these tips are useful, we record when an email is opened or a link in it is clicked. Parents and players never get these emails.</p>
 <h2>Your choices</h2><p>Academy owners can download all their data from Settings. To correct or delete your data, email <a href="mailto:marketing@veyracreatives.com">marketing@veyracreatives.com</a>.</p>
 <p class="muted">City data: IP Geolocation by <a href="https://db-ip.com">DB-IP</a>.</p></main></body></html>`;
 }
@@ -602,7 +609,7 @@ const server = http.createServer(async (req, res) => {
     /* Veyra HQ is a Windows app only (user, 2026-11-25). The website never serves it. */
     if (p === '/sw.js') return send(res, 200, fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replace('__VERSION__', VERSION), MIME['.js'], { 'cache-control': 'no-cache' });
     if (p === '/robots.txt') return send(res, 200, `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /demo\nSitemap: ${BASE}/sitemap.xml\n`, MIME['.txt']);
-    if (p === '/sitemap.xml') { const lm = new Date(BUILT).toISOString().slice(0, 10); return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${BASE}/</loc><lastmod>${lm}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url><url><loc>${BASE}/sports</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>${C.SPORT_ORDER.filter(k => k !== 'other').map(k => `<url><loc>${BASE}/sports/${k}</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`).join('')}<url><loc>${BASE}/privacy</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url><url><loc>${BASE}/terms</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url></urlset>`, 'application/xml', { 'cache-control': 'public, max-age=3600' }); }
+    if (p === '/sitemap.xml') { const lm = new Date(BUILT).toISOString().slice(0, 10); return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${BASE}/</loc><lastmod>${lm}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url><url><loc>${BASE}/sports</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>${C.SPORT_ORDER.filter(k => k !== 'other').map(k => `<url><loc>${BASE}/sports/${k}</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`).join('')}<url><loc>${BASE}/advertise</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url><url><loc>${BASE}/tournaments/list</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url><url><loc>${BASE}/privacy</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url><url><loc>${BASE}/terms</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url></urlset>`, 'application/xml', { 'cache-control': 'public, max-age=3600' }); }
     if (p === '/autopay/off' && (M === 'GET' || M === 'POST')) { // "If you want to turn this off, click here" in auto-debit emails. GET only asks, the button POSTs.
       const html = (t, bd) => send(res, 200, apPage(t, bd), MIME['.html'], { 'cache-control': 'no-store' });
       const tk = u.searchParams.get('t') || '', T = apToken(tk);
@@ -617,6 +624,10 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/e/o/')) { MKE.track('o', p.slice(5).replace(/\.gif$/, '')); res.writeHead(200, { 'content-type': 'image/gif', 'cache-control': 'no-store' }); return res.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')); }
     if (p.startsWith('/e/c/')) { const to = MKE.track('c', p.slice(5), u.searchParams.get('u'), u.searchParams.get('s')); res.writeHead(302, { location: to || BASE + '/', 'cache-control': 'no-store' }); return res.end(); }
     if (p === '/email-prefs' && (M === 'GET' || M === 'POST')) return MKE.prefs(req, res, u, (t, bd) => send(res, 200, apPage(t, bd), MIME['.html'], { 'cache-control': 'no-store' }), body);
+    if (p === '/advertise' || p === '/advertise/') return send(res, 200, PROMO.advertisePage(), MIME['.html'], { 'cache-control': 'no-cache' });
+    if (p === '/tournaments/list' || p === '/tournaments/list/') return send(res, 200, PROMO.tournPage(), MIME['.html'], { 'cache-control': 'no-cache' });
+    if ((p === '/advertise/report' || p === '/tournaments/report') && M === 'GET') { const h = PROMO.reportPage(p.startsWith('/advertise') ? 'ad' : 'tourn', u.searchParams.get('t')); return h ? send(res, 200, h, MIME['.html'], { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }) : send(res, 404, apPage('Link not valid', '<h1>This report link is not valid</h1><p>Use the link in your email, or write to marketing@veyracreatives.com.</p>'), MIME['.html']); }
+    if (p.startsWith('/p/c/')) { const to = PROMO.click(p.slice(5), u.searchParams.get('a') || '', u.searchParams.get('s') || ''); res.writeHead(302, { location: to || BASE + '/', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }); return res.end(); }
     if (p === '/sports' || p === '/sports/') return send(res, 200, sportsPage(''), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p.startsWith('/sports/')) { const k = p.slice(8).replace(/\/$/, ''); if (k !== 'other' && Object.prototype.hasOwnProperty.call(C.SPORTS, k)) return send(res, 200, sportsPage(k), MIME['.html'], { 'cache-control': 'public, max-age=3600' }); }
     if (p === '/terms' || p === '/terms/') return send(res, 200, termsPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
@@ -644,17 +655,22 @@ const server = http.createServer(async (req, res) => {
           if (ac) { if (se.charge_at) ac.autopay.chargeAt = secMs(se.charge_at); if (ev.event === 'subscription.charged' && pay && pay.status === 'captured') apCharge(ac, pay, se.charge_at); if (se.paid_count != null) ac.autopay.paidCount = Number(se.paid_count) || 0; apStatus(ac, se.status); save(); }
           return send(res, 200, { ok: true });
         }
+        if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && PROMO.webhook(pay)) return send(res, 200, { ok: true });
         if (pay && pay.notes && pay.notes.product === 'academy' && !pay.notes.plan) return send(res, 200, { ok: true });
         if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay && pay.notes && pay.notes.aid && pay.notes.plan) applyPaid(pay.notes.aid, pay.notes.plan, Math.round(pay.amount / 100), pay.id, pay.order_id, pay.notes.code, pay.notes.list);
         return send(res, 200, { ok: true });
       }
-      const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo|emails)$/.test(p);
+      const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo|emails|promo)$/.test(p);
       if (M !== 'POST' && !hqGet) return bad(res, 'Not found', 404);
       const b = hqGet ? {} : await body(req, p === '/api/upload' ? 7e6 : 2e5);
 
       if (p === '/api/plan-code') { // website: a ?code= link shows what the code gives
         if (limited(req, 'pc', 20, 600e3)) return bad(res, 'Too many tries. Wait 10 minutes.', 429);
         const v = planCodeCheck(b.code); if (v.error) return bad(res, v.error); return send(res, 200, codeQuote(v.c));
+      }
+      if (p === '/api/promo/ad' || p === '/api/promo/tourn' || p === '/api/promo/verify') {
+        if (limited(req, 'pr', p === '/api/promo/verify' ? 30 : 10, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);
+        try { return send(res, 200, await PROMO.api(p, b)); } catch (e) { return bad(res, e.message); }
       }
       if (p === '/api/signup') {
         if (limited(req, 'su', 8, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);
@@ -729,6 +745,8 @@ const server = http.createServer(async (req, res) => {
         if (p === '/api/hq/analytics') return send(res, 200, A.report({ days: u.searchParams.get('days') }));
         if (p === '/api/hq/users') return send(res, 200, hqUsers());
         if (p === '/api/hq/emails') return send(res, 200, MKE.state());
+        if (p === '/api/hq/promo') return send(res, 200, PROMO.state());
+        if (p === '/api/hq/promo-act') { const r = PROMO.act(b || {}); save(); return send(res, 200, { msg: r, promo: PROMO.state() }); }
         if (p === '/api/hq/email-preview') return send(res, 200, MKE.preview(b || {}));
         if (p === '/api/hq/email-act') { const r = await MKE.act(b || {}, mailOn); save(); return send(res, 200, { msg: r, emails: MKE.state() }); }
         if (p === '/api/hq/insights') { const acs = Object.values(db.academies), owners = {}; acs.forEach(ac => { const u = db.users[(ac.admins || [])[0]] || {}; owners[ac.id] = { name: u.name || '', email: u.email || '', phone: u.phone || '' }; }); return send(res, 200, C.insights(acs, Date.now(), owners)); }
@@ -747,6 +765,12 @@ const server = http.createServer(async (req, res) => {
         const ctx = Object.assign(me(s), { now: Date.now() });
         try { const r = C.act(ac, ctx, String(b.type), b.p || {}, env); save(); ping(ac.id); return send(res, 200, { msg: r.msg, data: r.data, boot: bootFor(s) }); }
         catch (e) { return bad(res, e.message, e.code && e.code >= 400 && e.code < 600 ? e.code : 400); }
+      }
+      if (p === '/api/promo/interest' || p === '/api/promo/pref') { // sponsored and tournament cards: owners and managers only
+        if (s.role !== 'admin' && s.role !== 'manager') return bad(res, 'Only the academy owner or manager can do this', 403);
+        if (limited(req, 'pi', 30, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);
+        try { const msg = p === '/api/promo/pref' ? ((ac.promoPushOff = !b.push), b.push ? 'Tournament and offer notifications on' : 'Tournament and offer notifications off') : PROMO.interest(ac, db.users[s.uid], b || {});
+          save(); return send(res, 200, { msg, boot: bootFor(s) }); } catch (e) { return bad(res, e.message); }
       }
       if (p === '/api/push/sub' && M === 'POST') {
         if (limited(req, 'push', 30, 60e3)) return bad(res, 'Slow down a little', 429);

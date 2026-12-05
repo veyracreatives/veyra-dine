@@ -84,6 +84,7 @@ const DemoAPI = (() => {
     mail() { return false; }
   });
   function reset() {
+    try { localStorage.removeItem('vf-demo-promo'); } catch (_) {}
     db = { users: {}, mem: [], ac: {}, ses: null, hq: { plans: { monthly: 1450, yearly: 8500, trial: 10 }, sales: [], keys: [], activity: [], seq: 41 } };
     const ac = C.demo(env(), Date.now()); db.ac[ac.id] = ac; db.demoAid = ac.id;
     const now = Date.now(), D = 864e5;
@@ -99,7 +100,7 @@ const DemoAPI = (() => {
   function boot() {
     load(); if (!db.ses || !db.ac[db.ses.aid] || !db.mem.some(m => m.uid === db.ses.uid && m.aid === db.ses.aid && m.role === db.ses.role)) { db.ses = null; save(); return Promise.resolve(null); }
     const a = ac(); const m = db.mem.filter(x => x.uid === db.ses.uid).map(x => ({ aid: x.aid, role: x.role, name: (db.ac[x.aid] || {}).name }));
-    const bt = C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }); if (bt.plan && meOf(db.ses).role === 'admin') bt.plan.autopay = C.apView(a, db.hq.plans); return Promise.resolve(bt);
+    const bt = C.boot(a, meOf(db.ses), Date.now(), { memberships: m, demo: a.id === db.demoAid }); if (bt.plan && meOf(db.ses).role === 'admin') bt.plan.autopay = C.apView(a, db.hq.plans); const pr = demoPromo(db.ses.role); if (pr) bt.promo = pr; return Promise.resolve(bt);
   }
   const ok = v => Promise.resolve(v);
   const no = m => Promise.reject(new Error(m));
@@ -120,6 +121,9 @@ const DemoAPI = (() => {
     buyPlan(type) { load(); const a = ac(); const amt = C.planPrice(a, type, db.hq.plans).total; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
     autopayStart() { load(); const a = ac(); const amt = C.planPrice(a, 'monthly', db.hq.plans).total, first = C.planActive(a, Date.now()) ? a.plan.until : Date.now(); a.autopay = Object.assign(a.autopay && C.apOn(a) ? a.autopay : {}, { subId: 'sub_demo', status: 'authenticated', amount: amt, needAmount: null, chargeAt: first, activatedAt: Date.now(), offAt: null, offBy: null }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} turned on monthly auto-debit (${inr(amt)})` }); save(); return ok({ msg: `Preview: auto-debit is on (${inr(amt)} a month). On the live site this opens Razorpay to approve it.` }); },
     autopayOff() { load(); const a = ac(); if (!a.autopay) return no('Auto-debit is not on'); Object.assign(a.autopay, { status: 'cancelled', offAt: Date.now(), offBy: 'owner', chargeAt: null }); save(); return ok({ msg: 'Auto-debit is off. No more money will be taken.' }); },
+    promo(path, b) { load(); if (!db.ses || !['admin', 'manager'].includes(db.ses.role)) return no('Only the academy owner or manager can do this'); let st = {}; try { st = JSON.parse(localStorage.getItem('vf-demo-promo') || '{}'); } catch (_) {}
+      if (path === '/api/promo/pref') st.pushOff = !b.push; else { const n = Math.round(+b.players) || 0; if (n < 1 || n > 200) return no('How many players want to play?'); st[b.id] = { at: Date.now(), players: n }; }
+      localStorage.setItem('vf-demo-promo', JSON.stringify(st)); return boot().then(bt => ({ boot: bt, msg: path === '/api/promo/pref' ? (b.push ? 'Tournament and offer notifications on' : 'Tournament and offer notifications off') : 'Sent to the organiser. On the live site they get it by email and reply to you.' })); },
     upload() { return ok({ id: '' }); },
     reset() { reset(); return ok(); },
     subscribe(cb) { window.addEventListener('storage', e => { if (e.key === KEY) cb(); }); }
@@ -150,6 +154,7 @@ const LiveAPI = (() => {
     planCode: code => req('/api/plan/code', { code }),
     autopayStart: () => autopayWithRazorpay(),
     autopayOff: () => req('/api/plan/autopay/off', {}),
+    promo: (path, b) => req(path, b),
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
     subscribe(cb) {
       let es, wait = 1000;
@@ -1981,7 +1986,91 @@ function sxModal2(m) {
     return { title: 'Scorecard', h, foot: btns('Cancel', 'Save round', 'sxCardSave', 'ok'), wide: true }; }
   if (m.t === 'sxCardView') { const r = D.recs.find(x => x.id === m.id), p = player(r.pid);
     return { title: `${p ? p.name : ''} · ${r.val}`, h: `<p class="muted">${T.full(r.date)} · by ${esc(r.by)}</p>${cardHtml(r.card)}`, foot: `<button class="btn btn-primary" type="button" data-act="close">Done</button>`, wide: true }; }
-  return null;
+  return promoModal(m);
+}
+
+/* ---------- brand ads + tournaments near you (owners and managers only; parents and coaches never get B.promo) ---------- */
+const PR = () => (B && B.promo) || null;
+const PR_KM = [['', 'Any distance'], ['25', 'Within 25 km'], ['50', 'Within 50 km'], ['100', 'Within 100 km'], ['300', 'Within 300 km']];
+function promoAd(a) {
+  return `<div class="card pr-ad"><div class="card-b"><div class="between"><span class="pr-tag">Sponsored · ${esc(a.brand)}</span><a class="faint pr-why" href="#${B.me.role}-tournaments" title="Owners and managers see these. Parents and coaches never do.">Why this?</a></div>
+    <div class="pr-body">${a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div><b class="pr-t">${esc(a.title)}</b>${a.text ? `<p>${esc(a.text)}</p>` : ''}<a class="btn btn-ghost btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener sponsored">${esc(a.cta || 'Open')}${ic('arrow')}</a></div></div></div></div>`;
+}
+const prDate = t => t.start === t.end ? T.full(t.start) : T.short(t.start) + ' to ' + T.full(t.end);
+function promoTourn(t, small) {
+  const sent = t.sent, closed = t.lastReg < B.today;
+  return `<div class="card pr-tn ${t.featured ? 'pr-feat' : ''}"><div class="card-b"><div class="between"><span class="label">${C.SPORTS[t.sport] ? (C.SPORTS[t.sport].em || '') + ' ' + esc(C.spName(ACX(), t.sport)) : ''}${t.featured ? ' · <span class="pr-f">Featured</span>' : ''}</span>${t.km != null ? `<span class="pill p-mute plain">${t.km < 3 ? "Your city" : t.km + " km"}</span>` : ''}</div>
+    <b class="pr-t">${esc(t.name)}</b><small class="faint">${prDate(t)} · ${esc(t.venue ? t.venue + ', ' : '')}${esc(t.city)}<br>By ${esc(t.org)} · ${esc(t.ages.join(', '))} · entry ${t.fee ? '₹' + t.fee.toLocaleString('en-IN') : 'free'}</small>
+    ${!small && t.desc ? `<p class="pr-d">${esc(t.desc)}</p>` : ''}
+    <div class="hstack pr-btns">${sent ? `<span class="pill p-ok">${ic('ok')}Sent · ${sent.players} player${sent.players > 1 ? 's' : ''}</span>` : closed ? '<span class="pill p-mute plain">Registration closed</span>' : `<button class="btn btn-primary btn-sm" type="button" data-act="prInt" data-id="${t.id}">I'm interested</button>`}
+    ${!small && t.map ? `<a class="btn btn-quiet btn-sm" href="${esc(t.map)}" target="_blank" rel="noopener">${ic('pin')}Map</a>` : ''}${!small && t.link ? `<a class="btn btn-quiet btn-sm" href="${esc(t.link)}" target="_blank" rel="noopener">Website</a>` : ''}
+    ${!closed ? `<small class="faint">Register by ${T.short(t.lastReg)}</small>` : ''}</div></div></div>`;
+}
+function promoHome() {
+  const P = PR(); if (!P) return '';
+  const ts = P.tourns.filter(t => t.lastReg >= B.today && !t.sent).slice(0, 3);
+  return (P.ads.length ? `<div class="pr-ads">${P.ads.slice(0, 1).map(promoAd).join('')}</div>` : '')
+    + (ts.length ? `<div class="card"><div class="card-h"><div><h3>Tournaments near you</h3><div class="sub">${P.place ? 'Nearest to ' + esc(P.place) : 'For the sports your batches play'}</div></div><a class="btn btn-ghost btn-sm" href="#${B.me.role}-tournaments" data-act="prSeeAll">See all ${P.tourns.length}</a></div><div class="card-b grid g3 pr-grid">${ts.map(t => promoTourn(t, true)).join('')}</div></div>` : '');
+}
+function promoNear() {
+  const P = PR(); if (!P) return '';
+  const f = U.prF = U.prF || { sp: '', km: '', st: '', q: '' };
+  const sports = [...new Set(P.tourns.map(t => t.sport))], states = [...new Set(P.tourns.map(t => t.state).filter(Boolean))].sort();
+  const q = f.q.trim().toLowerCase();
+  const list = P.tourns.filter(t => (!f.sp || t.sport === f.sp) && (!f.km || (t.km != null && t.km <= +f.km)) && (!f.st || t.state === f.st) && (!q || (t.city + ' ' + t.name + ' ' + t.org + ' ' + (t.venue || '')).toLowerCase().includes(q)));
+  return `<div class="card pr-filter"><div class="card-b"><div class="grid pr-fgrid">
+    ${sports.length > 1 ? SEL('prf-sp', 'Sport', [['', 'All my sports']].concat(sports.map(k => [k, C.spName(ACX(), k)])), f.sp) : ''}
+    ${SEL('prf-km', 'Distance', PR_KM, f.km)}${SEL('prf-st', 'State', [['', 'All states']].concat(states.map(x => [x, x])), f.st)}
+    <label class="field" for="prf-q"><span>City or name</span><input class="input" id="prf-q" value="${esc(f.q)}" placeholder="e.g. Pune" autocomplete="off"></label></div>
+    <p class="faint" style="font-size:13px;margin:10px 0 0">${P.place ? `Distances from ${esc(P.place)}. ` : 'Add your city in Settings to see distances. '}Only tournaments for the sports your batches play. Your request goes by email to the organiser, with your name and email.</p></div></div>
+    ${list.length ? `<div class="grid g3 pr-grid">${list.map(t => promoTourn(t)).join('')}</div>` : `<div class="card"><div class="card-b">${empty('trophy', P.tourns.length ? 'Nothing matches these filters.' : 'No tournaments listed near you yet. New ones show here as soon as organisers list them.')}</div></div>`}
+    ${P.ads.length > 1 ? promoAd(P.ads[1]) : ''}
+    <div class="card"><div class="card-b"><label class="rule" for="pr-push"><div class="grow"><b>Tournament and offer notifications</b><small>At most one a week on your phone. Parents and coaches never get these.</small></div><span class="switch"><input type="checkbox" id="pr-push" ${P.pushOff ? '' : 'checked'}><i></i></span></label>
+    <p class="faint" style="font-size:13px;margin:8px 0 0">Running a tournament? <a href="/tournaments/list" target="_blank" rel="noopener">List it free</a> · Selling kit or a service? <a href="/advertise" target="_blank" rel="noopener">Advertise</a></p></div></div>`;
+}
+function promoModal(m) {
+  if (m.t !== 'prInt') return null;
+  const P = PR(), t = P && P.tourns.find(x => x.id === m.id); if (!t) return null;
+  const n = B.players.filter(p => SPK(p.batch) === t.sport).length;
+  return { title: 'Interested · ' + t.name, h: `<p class="muted" style="margin:0">${prDate(t)} · ${esc(t.city)} · by ${esc(t.org)}. We email your request to the organiser. They reply to ${esc(B.me.email)}.</p>
+    ${F('pi-n', 'How many players want to play?', '', { type: 'number', im: 'numeric', ph: n ? `You have ${n} ${C.spName(ACX(), t.sport).toLowerCase()} players` : '' })}
+    <div class="field"><span>Age groups</span><div class="hstack" style="flex-wrap:wrap;gap:8px">${t.ages.map(a => `<label class="check"><input type="checkbox" data-piage="${esc(a)}" ${t.ages.length === 1 ? 'checked' : ''}><span>${esc(a)}</span></label>`).join('')}</div></div>
+    <label class="field" for="pi-x"><span>Note to the organiser (optional)</span><textarea class="input" id="pi-x" rows="3" maxlength="300" placeholder="e.g. 2 teams of 7, need the fixture list"></textarea></label>`,
+    foot: btns('Cancel', 'Send request', 'prIntSave', 'ok') };
+}
+const PRH = {
+  prTab: d => { U.tTab = d.v; rerender(); },
+  prSeeAll: () => { U.tTab = 'near'; location.hash = '#' + B.me.role + '-tournaments'; rerender(); },
+  prInt: d => openModal({ t: 'prInt', id: d.id }),
+  prIntSave: async () => { const ages = [...document.querySelectorAll('[data-piage]')].filter(x => x.checked).map(x => x.dataset.piage);
+    try { const r = await API.promo('/api/promo/interest', { id: U.modal.id, players: val('pi-n'), ages, note: val('pi-x') }); if (r.boot) B = r.boot; U.modal = null; rerender(); toast(r.msg); } catch (e) { fail(e); } }
+};
+document.addEventListener('change', async e => { const t = e.target; if (!t || !t.id) return;
+  if (/^prf-(sp|km|st)$/.test(t.id)) { U.prF[t.id.slice(4)] = t.value; rerender(); }
+  if (t.id === 'pr-push') { try { const r = await API.promo('/api/promo/pref', { push: t.checked }); if (r.boot) B = r.boot; rerender(); toast(r.msg); } catch (err) { t.checked = !t.checked; fail(err); } } });
+document.addEventListener('input', e => { if (e.target && e.target.id === 'prf-q') { U.prF.q = e.target.value; clearTimeout(U.prQ); U.prQ = setTimeout(() => { rerender(); const i = $('#prf-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350); } });
+['admin', 'manager'].forEach(r => { const home = VIEWS[r].home, tv = VIEWS[r].tournaments;
+  VIEWS[r].home = () => home() + promoHome();
+  VIEWS[r].tournaments = () => { const P = PR(); if (!P) return tv(); const tab = U.tTab === 'near' ? 'near' : 'ours';
+    const seg = `<div class="seg pr-seg" role="group" aria-label="Tournaments"><button type="button" data-act="prTab" data-v="ours" aria-pressed="${tab === 'ours'}">Our tournaments</button><button type="button" data-act="prTab" data-v="near" aria-pressed="${tab === 'near'}">Near you${P.tourns.length ? ` <span class="count">${P.tourns.length}</span>` : ''}</button></div>`;
+    return seg + (tab === 'near' ? `<div class="page-head"><div><h2>Tournaments near you</h2><p>Listed by organisers, nearest first. Send an "interested" request in one tap.</p></div></div>${promoNear()}` : tv()); }; });
+/* demo: sample listings so the preview shows what owners see */
+function demoPromo(role) {
+  if (role !== 'admin' && role !== 'manager') return null;
+  let st = {}; try { st = JSON.parse(localStorage.getItem('vf-demo-promo') || '{}'); } catch (_) {}
+  const d = n => T.add(T.date(), n);
+  const tn = (id, sport, name, org, city, state, km, s, len, ages, fee, featured, desc, venue) => ({ id, sport, name, org, city, state, km, venue, map: '', link: '', ages, start: d(s), end: d(s + len), lastReg: d(s - 3), fee, desc, featured, sent: st[id] || null });
+  return { place: 'Kharghar, Navi Mumbai, Maharashtra', pushOff: !!st.pushOff,
+    ads: [{ id: 'adD1', brand: 'Sportsline Kharghar', title: '20% off team kits for academies', text: 'Jerseys with numbers and your academy logo in 7 days. Football, cricket, basketball and more.', image: '', cta: 'See the offer', url: 'https://example.com', sports: [] },
+      { id: 'adD2', brand: 'Turf Nation Belapur', title: 'Weekday turf slots from ₹900 an hour', text: 'Book morning batches at 5-a-side and 7-a-side turfs in Belapur and Kharghar.', image: '', cta: 'Book a slot', url: 'https://example.com', sports: ['football', 'futsal', 'cricket'] }],
+    tourns: [tn('tnD1', 'football', 'Navi Mumbai Junior Cup', 'NM Football Association', 'Navi Mumbai', 'Maharashtra', 4, 12, 1, ['U-10', 'U-12', 'U-14'], 2500, true, '7-a-side, 3 age groups, medals for every player.', 'Yashwantrao Chavan Ground, Nerul'),
+      tn('tnD2', 'badminton', 'Thane Open Badminton (Juniors)', 'Smash Point Thane', 'Thane', 'Maharashtra', 22, 18, 2, ['U-12', 'U-14', 'U-17'], 600, false, 'Singles and doubles. Feathers provided.', 'Dadoji Konddev Stadium'),
+      tn('tnD3', 'swimming', 'Mumbai Inter-Academy Swim Meet', 'Aqua Mumbai', 'Mumbai', 'Maharashtra', 28, 25, 0, ['U-10', 'U-12', 'U-14', 'U-16'], 400, false, '25 m and 50 m freestyle, backstroke, breaststroke.', 'Andheri Sports Complex'),
+      tn('tnD4', 'chess', 'Pune Rapid Rating Open', 'Pune District Chess', 'Pune', 'Maharashtra', 105, 9, 1, ['U-8', 'U-10', 'U-12', 'Open / senior'], 800, true, 'FIDE rated rapid, 7 rounds.', ''),
+      tn('tnD5', 'cricket', 'Panvel Summer T20 Juniors', 'Panvel Cricket Club', 'Panvel', 'Maharashtra', 11, 30, 4, ['U-14', 'U-16'], 3000, false, 'Leather ball, 16 teams.', ''),
+      tn('tnD6', 'pickleball', 'Mumbai Pickleball Kids Classic', 'Pickle Mumbai', 'Mumbai', 'Maharashtra', 30, 15, 0, ['U-12', 'U-16'], 500, false, 'Doubles only, rated and unrated draws.', 'Powai'),
+      tn('tnD7', 'taekwondo', 'Goa State Taekwondo Open', 'Goa TKD', 'Panaji', 'Goa', 415, 40, 1, ['U-10', 'U-14', 'U-17'], 700, false, 'Kyorugi and poomsae.', ''),
+      tn('tnD8', 'athletics', 'Nashik Junior Athletics Meet', 'Nashik Athletics', 'Nashik', 'Maharashtra', 150, 21, 1, ['U-12', 'U-14', 'U-16'], 300, false, 'Track and field, district level.', '')] };
 }
 /* ---------- taps ---------- */
 const checked = attr => [...document.querySelectorAll(`[${attr}]`)].filter(x => x.checked).map(x => x.getAttribute(attr));
@@ -2025,4 +2114,5 @@ const SXH = {
   sxStatsSave: () => { let t; B.tournaments.forEach(x => { if (x.matches.some(y => y.id === U.modal.m)) t = x; }); const stats = {}; document.querySelectorAll('[data-sxst]').forEach(i => { if (i.value.trim() === '') return; (stats[i.dataset.sxst] = stats[i.dataset.sxst] || {})[i.dataset.k] = i.value.trim(); }); return act('match.stats', { tid: t.id, mid: U.modal.m, stats }); }
 };
 document.addEventListener('change', e => { const t = e.target; if (t.id === 'sxB') { U.sxB = t.value; rerender(); } if (t.id === 'sxEv') { U.sxEv = t.value; rerender(); } if (t.id === 'sxr-e' && U.modal) { U.modal.ev = t.value; const keep = { p: val('sxr-p'), v: val('sxr-v'), d: val('sxr-d'), n: val('sxr-n') }; U.modal.p = U.modal.p || ''; rerender(); const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.value = v; }; set('sxr-p', keep.p); set('sxr-v', keep.v); set('sxr-d', keep.d); set('sxr-n', keep.n); } });
+Object.assign(SXH, PRH);
 })();

@@ -13,7 +13,7 @@ const fmtV = (unit, v) => esc(C.fmtVal(unit, v));
 const lvName = (k, lv) => SXC(k).lv[lv || 0] || SXC(k).lv[0];
 const sxPool = () => B.players.filter(p => B.me.role !== 'coach' || B.myBatches.includes(p.batch));
 const sxBatches = () => B.batches.filter(b => B.me.role !== 'coach' || B.myBatches.includes(b.id));
-const trend = o => o.prev == null || o.dir === 'none' ? '' : o.last === o.prev ? '<span class="faint">=</span>' : ((o.dir === 'low') === (o.last < o.prev) ? '<span class="sx-up" title="Better than last time">▲</span>' : '<span class="sx-down" title="Not as good as last time">▼</span>');
+const trend = o => o.prev == null || o.dir === 'none' || o.dir === 'sum' ? '' : o.last === o.prev ? '<span class="faint">=</span>' : ((o.dir === 'low') === (o.last < o.prev) ? '<span class="sx-up" title="Better than last time">▲</span>' : '<span class="sx-down" title="Not as good as last time">▼</span>');
 const latestWt = pid => { const o = (SXD().best[pid] || {}).wt; return o ? o.last : null; };
 // stat totals in words, per sport
 function statLine(k, t) {
@@ -154,7 +154,7 @@ function sxModal(m) {
 /* ---------- 1.14.0: hours goals, golf scorecards, cycling routes, horses / bikes / safety gear ---------- */
 const sxHours = (X, best) => { const H = X.hours; if (!H) return ''; const o = best[H.ev], t = o ? o.best : 0, pct = Math.min(100, Math.round(t / H.goal * 100));
   return `<div class="sx-hours"><div class="between"><span class="label">${esc(H.label)}</span><b class="tnum">${t} of ${H.goal} h</b></div><div class="sx-meter"><i style="--w:${pct}%"></i></div><small class="faint">${t >= H.goal ? 'Goal reached' : `${Math.round((H.goal - t) * 10) / 10} h to go`}${o ? ` · last logged ${T.short(o.lastDate)}` : ''}</small></div>`; };
-const assetDue = a => { const seen = {}, out = []; (a.logs || []).forEach(l => { if (seen[l.type]) return; seen[l.type] = 1; if (l.next) out.push([l.next, l.type]); }); return out.sort((x, y) => x[0] < y[0] ? -1 : 1)[0] || null; };
+const assetDue = a => { const seen = {}, out = []; (a.logs || []).forEach(l => { if (seen[l.type] || l.type === 'Injury or rest') return; seen[l.type] = 1; if (l.next) out.push([l.next, l.type]); }); return out.sort((x, y) => x[0] < y[0] ? -1 : 1)[0] || null; };
 const assetPill = a => { if (a.off) return '<span class="pill">Retired</span>'; if (a.rest && a.rest >= B.today) return `<span class="pill p-warn">Resting till ${T.short(a.rest)}</span>`; const d = assetDue(a); return d ? (d[0] < B.today ? `<span class="pill p-bad">${esc(d[1])} overdue</span>` : d[0] <= T.add(B.today, 7) ? `<span class="pill p-warn">${esc(d[1])} ${T.short(d[0])}</span>` : `<span class="pill p-ok plain">OK till ${T.short(d[0])}</span>`) : '<span class="pill p-brand plain">No log yet</span>'; };
 // the horse / bike / gear a player uses (parent view and player pop-up)
 function sxMine(p, staff) {
@@ -167,7 +167,7 @@ const cardHtml = c => { const n = c.s.length, tp = c.par.reduce((t, x) => t + x,
   return `<div class="sx-card-wrap"><table class="sx-card tnum"><tr><th>Hole</th>${c.s.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>Total</th></tr><tr><td>Par</td>${c.par.map(x => `<td>${x}</td>`).join('')}<td>${tp}</td></tr><tr><td>Score</td>${c.s.map((x, i) => `<td><span class="${cls(x, c.par[i])}">${x}</span></td>`).join('')}<td><b>${ts}</b></td></tr></table></div><small class="faint">${esc(c.course)} · ${n} holes · ${ts - tp >= 0 ? '+' : ''}${ts - tp} to par</small>`; };
 function sxLastRound(pid) { const r = SXD().recs.filter(x => x.pid === pid && x.card).sort((a, b) => a.date < b.date ? 1 : -1)[0]; return r ? `<div class="sx-last"><span class="label">Last round · ${T.full(r.date)}</span>${cardHtml(r.card)}</div>` : ''; }
 function sxRounds(b, k, S, X, ps) {
-  const D = SXD(), rounds = D.recs.filter(r => r.card && ps.some(p => p.id === r.pid)).sort((a, c) => a.date < c.date ? 1 : -1).slice(0, 15);
+  const D = SXD(), rounds = D.recs.filter(r => r.card && ps.some(p => p.id === r.pid)).sort((a, c) => a.date < c.date ? 1 : -1).slice(0, 8);
   const rows = ps.map(p => ({ p, b: D.best[p.id] || {} })).sort((a, c) => ((a.b.hcp || {}).last ?? 99) - ((c.b.hcp || {}).last ?? 99));
   return `<div class="grid g2 sx-g"><div class="card"><div class="card-h"><div><h3>Handicaps</h3><div class="sub">Worked out from each player's last 20 scorecards (best 40%, World Handicap style). 3 rounds needed.</div></div><button class="btn btn-primary btn-sm" type="button" data-act="sxCard">${ic('plus')}New scorecard</button></div>
   <div class="list sx-l">${rows.map(({ p, b: o }) => `<button type="button" class="row sx-row" data-act="sxP" data-p="${p.id}"><div class="who grow">${jersey(p)}<div><b>${esc(p.name)}</b><small>${o.g18 ? `Best 18: ${o.g18.best}` : ''}${o.g18 && o.g9 ? ' · ' : ''}${o.g9 ? `Best 9: ${o.g9.best}` : ''}${!o.g18 && !o.g9 ? 'No rounds yet' : ''}</small></div></div><span class="pill ${o.hcp ? 'p-brand' : ''} plain tnum">${o.hcp ? 'HCP ' + o.hcp.last : 'No handicap'}</span></button>`).join('')}</div></div>
@@ -181,8 +181,8 @@ function sxRoutes(b, k, S, X, ps) {
 }
 function sxGear(b, k) {
   const A = C.ASSETS[k], list = (SXD().assets || []).filter(a => a.sport === k).sort((a, c) => (a.off - c.off) || a.name.localeCompare(c.name));
-  const due = list.filter(a => !a.off && ((assetDue(a) || [])[0] || '9') <= T.add(B.today, 7));
-  return `${due.length ? `<div class="note">${ic('bell')}<span><b>${due.length} due this week:</b> ${due.map(a => esc(a.name) + ' (' + esc(assetDue(a)[1].toLowerCase()) + ')').join(', ')}</span></div>` : ''}
+  const due = list.filter(a => !a.off && assetDue(a) && assetDue(a)[0] <= T.add(B.today, 7));
+  return `${due.length ? `<div class="note">${ic('bell')}<span><b>${due.length} due this week:</b> ${due.map(a => { const d = assetDue(a); return `${esc(a.name)} (${esc(d[1].replace(/ \(.*\)$/, '').toLowerCase())}${d[0] < B.today ? ' overdue' : ' ' + T.short(d[0])})`; }).join(', ')}</span></div>` : ''}
   <div class="card"><div class="card-h"><div><h3>${esc(A.many)}</h3><div class="sub">${A.one === 'Horse' ? 'Every horse, its usual rider, and its vet, farrier and feed log. Resting horses are marked so nobody books them.' : A.one === 'Bike' ? 'Academy and rider bikes with bike fit numbers and a service log.' : 'Ropes, harnesses, helmets and belay devices with an inspection log. Retire anything that held a big fall.'}</div></div><button class="btn btn-primary btn-sm" type="button" data-act="sxAsset" data-sport="${k}">${ic('plus')}Add ${esc(A.one.toLowerCase())}</button></div>
   <div class="list sx-l">${list.length ? list.map(a => { const r = a.pid ? player(a.pid) : null, last = (a.logs || [])[0];
     return `<button type="button" class="row sx-row" data-act="sxAsset" data-id="${a.id}"><div class="grow"><b>${esc(a.name)}</b><small>${r ? esc(A.rider) + ': ' + esc(r.name) : A.rider === 'Given to' ? 'In the gear room' : 'No rider yet'}${last ? ` · last ${esc(last.type.toLowerCase())} ${T.short(last.date)}` : ''}</small></div>${assetPill(a)}</button>`; }).join('') : `<div class="card-b">${empty('star', `No ${A.many.toLowerCase()} added yet.`)}</div>`}</div></div>`;

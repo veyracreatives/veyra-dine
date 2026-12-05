@@ -1326,7 +1326,7 @@ C.demo = (env, now) => {
     // 1.14.0 sports: ladders + doubles partners, cycling routes, golf scorecards, yoga and riding hours, horses / bikes / safety gear
     Object.assign(S.ladders, { b25: ['p69', 'p67', 'p70', 'p68'], b26: ['p72', 'p71'], b27: ['p73', 'p74'] });
     S.ladderLog.push({ id: 'lm6', bid: 'b25', w: 'p69', l: 'p67', score: '11-7, 11-9', date: T.add(today, -1), by: 'Rohan D\'Souza' }, { id: 'lm7', bid: 'b27', w: 'p73', l: 'p74', score: '11-8, 9-11, 11-6, 11-4', date: T.add(today, -3), by: 'Kiran Bhatia' }, { id: 'lm8', bid: 'b26', w: 'p72', l: 'p71', score: '6-4, 7-5', date: T.add(today, -6), by: 'Tanvi Kulkarni' });
-    [['p67', 'p68'], ['p69', 'p70'], ['p71', 'p72']].forEach(([a, b]) => { [[a, b], [b, a]].forEach(([x, y]) => { S.prof[x].x.partner = y; S.prof[x].x.partnerN = pm_(y).name; }); });
+    [['p67', 'p68'], ['p69', 'p70'], ['p71', 'p72']].forEach(([a, b]) => { [[a, b], [b, a]].forEach(([x, y]) => { S.prof[x].x.partner = y; S.prof[x].x.partnerN = pm_(y).name; if (pm_(x).batch === 'b25') S.prof[x].pos = 'Doubles'; }); });
     const R = (pid, ev, val, back, note, extra) => S.recs.push(Object.assign({ id: 'r' + pid + ev + back, pid, ev, val, date: T.add(today, -back), note: note || '', by: coachOf(pm_(pid)), at: now - back * DAY }, extra || {}));
     S.routes = [{ id: 'rt1', sport: 'cycling', name: 'Palm Beach Road loop', km: 18, note: 'Flat, start at Vashi bridge', by: 'Kunal Shetty' }, { id: 'rt2', sport: 'cycling', name: 'Kharghar hills climb', km: 9, note: 'Steady climb, about 180 m up', by: 'Kunal Shetty' }];
     [['p77', 2010, 1180], ['p78', 1935, 1105]].forEach(([pid, a, b]) => { [0, 1, 2].forEach(n => { R(pid, 'rt_rt1', a - n * 28, 35 - n * 14); R(pid, 'rt_rt2', b - n * 22, 30 - n * 14); }); });

@@ -629,7 +629,7 @@ const server = http.createServer(async (req, res) => {
         const usr = env.ensureUser({ email, name: b.name, pw: gp ? tok() : b.pw }); const U = db.users[usr.uid]; const vid = String(b.vid || '').replace(/[^\w-]/g, '').slice(0, 24);
         Object.assign(U, { phone: String(b.phone || '').replace(/[^\d+ -]/g, '').slice(0, 20), via: gp ? 'google' : 'email', vid, lastLogin: Date.now(), logins: 1 }); if (gp) { U.google = true; U.lastVia = 'google'; GPEND.delete(String(b.gtoken)); }
         if (db.hq.leads) db.hq.leads = db.hq.leads.filter(x => x.email !== email);
-        const ac = C.newAcademy({ name: String(b.academy).slice(0, 80), place: String(b.city || '').slice(0, 80), sport: String(b.sport || ''), now: Date.now(), trialDays: db.hq.plans.trial });
+        const ac = C.newAcademy({ name: String(b.academy).slice(0, 80), place: String(b.city || '').slice(0, 80), sport: String(b.sport || ''), otherName: String(b.otherName || ''), now: Date.now(), trialDays: db.hq.plans.trial });
         ac.admins.push(usr.uid); ac.vid = vid; if (refCode) ac.refCode = refCode; db.academies[ac.id] = ac; env.link(usr.uid, ac.id, 'admin'); A.server(vid, 'signup', { n: ac.name, x: email, id: ac.id });
         hqLog(`New trial: ${ac.name} (${email})${refCode ? ' with code ' + refCode : ''}`); startSession(res, usr.uid);
         mail(email, 'Welcome to Veyra Academy', `Hi ${b.name},\n\n${ac.name} is set up with a ${db.hq.plans.trial}-day free trial.\nOpen: ${BASE}/#admin\n\nStart by adding your batches, coaches and players.\n`);

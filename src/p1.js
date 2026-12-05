@@ -33,17 +33,19 @@ const coachName = b => b.coach ? staff(b.coach).name : 'No coach yet';
 const waHref = (phone, text) => `https://wa.me/${!LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}?text=${encodeURIComponent(text)}`;
 const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
 const mapUrl = g => !g || !g.map ? '' : /^https?:\/\//i.test(g.map) ? g.map : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(g.map);
-const ACX = () => ({ sport: B && B.academy.sport, batches: (B && B.batches) || [] });
+const ACX = () => ({ sport: B && B.academy.sport, otherName: (B && B.academy.otherName) || '', batches: (B && B.batches) || [] });
 const SPK = bid => C.batchSport(ACX(), bid); // sport key of a batch (its own, or the academy's main sport)
-const SPB = bid => C.SPORTS[SPK(bid)];
-const SPT = t => C.SPORTS[C.tournSport(ACX(), t)];
+const SPB = bid => C.sp(ACX(), SPK(bid));
+const SPT = t => C.sp(ACX(), C.tournSport(ACX(), t));
 const MULTI = () => !!B && C.sportsUsed(ACX()).length > 1;
 const SP = () => B ? C.venueSport(ACX()) : C.sportOf(null); // venue words: neutral when the academy runs more than one sport
 // batch form: what picking this sport does to the plan price
 const sportNote = (k, b) => { const others = C.sportsUsed({ sport: B.academy.sport, batches: B.batches.filter(x => !b || x.id !== b.id) }); const pr = CFG.plans;
   if (others.includes(k)) return 'Each batch can have its own sport. Skills, drills and match words follow it.';
-  return `${esc(C.SPORTS[k].name)} is a new sport for your academy: +${inr(C.extraFee(pr, 'monthly'))}/month or +${inr(C.extraFee(pr, 'yearly'))}/year, added to your ${B.plan.type === 'trial' ? 'plan when you buy it' : 'next payment'}. Your first sport is included.`; };
-const ASSISTS = k => /^(football|basketball)$/.test(k);
+  return `${esc(k === 'other' ? 'This sport' : C.spName(ACX(), k))} is a new sport for your academy: +${inr(C.extraFee(pr, 'monthly'))}/month or +${inr(C.extraFee(pr, 'yearly'))}/year, added to your ${B.plan.type === 'trial' ? 'plan when you buy it' : 'next payment'}. Your first sport is included.`; };
+const ASSISTS = k => /^(football|basketball|hockey)$/.test(k);
+// 'Other' sport: a text box for its name, shown only while Other is picked
+const otherBox = (id, sel, val) => `<label class="field" for="${id}" data-other-for="${sel}" ${sel === 'other' ? '' : 'hidden'}><span>Name of your sport</span><input class="input" id="${id}" maxlength="30" placeholder="e.g. Yoga, Dance, Cycling" value="${esc(val || '')}"></label>`;
 const VN = (pl, low) => { const w = SP().vn + (pl ? 's' : ''); return low ? w.toLowerCase() : w; };
 const navL = l => l === 'Grounds' ? VN(1) : l;
 const jersey = (p, cls) => `<span class="jersey ${cls || ''}" style="background:${tintBg(batch(p.batch).tint)}">${p.no || initials(p.name)}</span>`;
@@ -71,7 +73,7 @@ const csv = rows => rows.map(r => r.map(c => { const s = String(c == null ? '' :
 
 /* ---------- data: in-browser demo, or the live server ---------- */
 const DemoAPI = (() => {
-  const KEY = 'vf-demo-v3'; let db = null; let mem = null;
+  const KEY = 'vf-demo-v4'; let db = null; let mem = null;
   const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} } };
   const env = () => ({
     url: location.href.split('#')[0],
@@ -107,7 +109,7 @@ const DemoAPI = (() => {
     login(email, pw) { load(); const u = Object.values(db.users).find(x => x.email === String(email).toLowerCase().trim()); if (!u || u.pw !== pw) return no('That email and password do not match'); const m = db.mem.find(x => x.uid === u.id); if (!m) return no('Your academy has not added you yet'); db.ses = { uid: u.id, aid: m.aid, role: m.role, sid: m.sid }; save(); return ok(); },
     loginAs(role) { load(); const want = { admin: 'owner@kickstart.demo', manager: 'priya@kickstart.demo', coach: 'arjun@kickstart.demo', parent: 'sneha.patil@parent.demo' }[role]; const u = Object.values(db.users).find(x => x.email === want); const m = u && db.mem.find(x => x.uid === u.id && x.aid === db.demoAid); if (!m) { reset(); return this.loginAs(role); } db.ses = { uid: u.id, aid: m.aid, role: m.role, sid: m.sid }; save(); return ok(); },
     switchTo(aid, role) { load(); const m = db.mem.find(x => x.uid === db.ses.uid && x.aid === aid && x.role === role); if (!m) return no('Not allowed'); db.ses = { uid: m.uid, aid, role, sid: m.sid }; save(); return ok(); },
-    signup(f) { load(); if (Object.values(db.users).some(u => u.email === f.email)) return no('This email already has an account. Log in instead.'); const e = env(); const u = e.ensureUser({ email: f.email, name: f.name, pw: f.pw }); const a = C.newAcademy({ name: f.academy, place: f.city, sport: f.sport, now: Date.now(), trialDays: db.hq.plans.trial }); a.payee = f.academy; a.admins.push(u.uid); db.ac[a.id] = a; e.link(u.uid, a.id, 'admin'); db.ses = { uid: u.uid, aid: a.id, role: 'admin', sid: '' }; db.hq.activity.unshift({ at: Date.now(), text: `${f.academy} started a trial` }); save(); return ok(); },
+    signup(f) { load(); if (Object.values(db.users).some(u => u.email === f.email)) return no('This email already has an account. Log in instead.'); const e = env(); const u = e.ensureUser({ email: f.email, name: f.name, pw: f.pw }); const a = C.newAcademy({ name: f.academy, place: f.city, sport: f.sport, otherName: f.otherName, now: Date.now(), trialDays: db.hq.plans.trial }); a.payee = f.academy; a.admins.push(u.uid); db.ac[a.id] = a; e.link(u.uid, a.id, 'admin'); db.ses = { uid: u.uid, aid: a.id, role: 'admin', sid: '' }; db.hq.activity.unshift({ at: Date.now(), text: `${f.academy} started a trial` }); save(); return ok(); },
     logout() { load(); db.ses = null; save(); return ok(); },
     google() { return no('Google sign-in works on the live site. In this preview, use the demo logins below.'); },
     forgot() { return ok({ msg: 'On the live site we email a reset link. In this preview, use the demo logins.' }); },

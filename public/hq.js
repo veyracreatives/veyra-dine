@@ -25,7 +25,7 @@
     backup() { if (DESK) return window.hqBridge.backup().then(f => f && toast('Backup saved: ' + f)).catch(e => toast(e.message)); location.href = '/api/hq/backup'; }
   };
   const Demo = (() => {
-    const KEY = 'vf-demo-v5'; let db;
+    const KEY = 'vf-demo-v6'; let db;
     const load = () => { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (_) { db = null; } if (!db || !db.ac || !db.hq) seed(); db.hq.others = db.hq.others || []; db.hq.activity = db.hq.activity || []; db.hq.keys = db.hq.keys || []; };
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (_) {} };
     function seed() {

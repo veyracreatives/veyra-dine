@@ -482,3 +482,12 @@ a.tick{text-decoration:none}
 .demo-back{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--brand);text-decoration:none;white-space:nowrap}.demo-back svg{width:16px;height:16px;transform:rotate(180deg)}
 .demo-txt{flex:1 1 200px;color:var(--ink-3);min-width:0}
 @media (max-width:560px){.demo-nav{padding:8px 10px;gap:8px}.demo-txt{display:none}.demo-nav .btn{margin-left:auto}}
+/* 1.14.0: hours goal, horses / bikes / gear, golf scorecards */
+.sx-hours{display:grid;gap:6px}.sx-meter{height:10px;border-radius:10px;background:var(--line);overflow:hidden}.sx-meter i{display:block;height:100%;width:var(--w);background:var(--brand);border-radius:10px}
+.sx-asset{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--wash)}
+.sx-last{display:grid;gap:6px}
+.sx-card-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px}
+.sx-card{border-collapse:collapse;font-size:13px;min-width:100%}.sx-card th,.sx-card td{padding:6px 7px;text-align:center;border-right:1px solid var(--line);white-space:nowrap}.sx-card th{background:var(--wash);font-weight:600;color:var(--ink-3)}.sx-card td:first-child,.sx-card th:first-child{text-align:left;position:sticky;left:0;background:var(--surface);font-weight:600}
+.sx-card tr+tr td{border-top:1px solid var(--line)}.sx-card span{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:6px}
+.sx-card .eg{background:var(--brand);color:#fff;border-radius:50%}.sx-card .bi{box-shadow:inset 0 0 0 1.5px var(--ok);border-radius:50%}.sx-card .bo{box-shadow:inset 0 0 0 1.5px var(--warn)}.sx-card .db{box-shadow:inset 0 0 0 1.5px var(--bad);background:var(--bad-soft)}
+.sx-holes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.sx-hole{display:grid;gap:4px;padding:8px;border:1px solid var(--line);border-radius:12px}.sx-hole label{display:grid;gap:2px}.sx-hole small{font-size:11.5px;color:var(--ink-3)}.sx-hole .input{padding:6px 8px;text-align:center}

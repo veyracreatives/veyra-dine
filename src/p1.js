@@ -73,7 +73,7 @@ const csv = rows => rows.map(r => r.map(c => { const s = String(c == null ? '' :
 
 /* ---------- data: in-browser demo, or the live server ---------- */
 const DemoAPI = (() => {
-  const KEY = 'vf-demo-v5'; let db = null; let mem = null;
+  const KEY = 'vf-demo-v6'; let db = null; let mem = null;
   const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} } };
   const env = () => ({
     url: location.href.split('#')[0],

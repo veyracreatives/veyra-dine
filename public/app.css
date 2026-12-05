@@ -482,3 +482,14 @@ a.tick{text-decoration:none}
 .demo-back{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--brand);text-decoration:none;white-space:nowrap}.demo-back svg{width:16px;height:16px;transform:rotate(180deg)}
 .demo-txt{flex:1 1 200px;color:var(--ink-3);min-width:0}
 @media (max-width:560px){.demo-nav{padding:8px 10px;gap:8px}.demo-txt{display:none}.demo-nav .btn{margin-left:auto}}
+/* Grow section (marketplace) */
+.fgrid.mk-lgrid{grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:12px;background:none;border:0;overflow:visible}
+.mk-lgrid .fitem{border:1px solid var(--line);border-radius:var(--r-lg)}
+.mk-lgrid .fitem p b{font-weight:600;color:var(--ink)}
+.mk-lfor{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}
+.mk-lcard{display:grid;gap:10px;align-content:start;padding:22px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line)}
+.mk-lcard h3{font-size:18px}.mk-lcard p{color:var(--ink-2);font-size:14.5px;margin:0}
+.mk-llinks{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:4px}
+.mk-llinks a{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--brand);text-decoration:none;font-size:14.5px}
+.mk-llinks a svg{width:16px;height:16px}
+.mk-lgrid [hidden]{display:none!important}

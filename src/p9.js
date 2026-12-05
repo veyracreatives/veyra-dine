@@ -257,3 +257,13 @@ const MKH = {
 document.addEventListener('input', e => { const t = e.target; if (t.dataset && t.dataset.mkqty) { const q = Math.max(0, Math.min(5000, parseInt(t.value.replace(/\D/g, ''), 10) || 0)); if (q) MK.cart[t.dataset.mkqty] = q; else delete MK.cart[t.dataset.mkqty]; clearTimeout(MK.qt); MK.qt = setTimeout(() => { const keep = t.dataset.mkqty; U.mkAddr = val('mk-addr') || U.mkAddr; U.mkCn = val('mk-cn') || U.mkCn; U.mkPh = val('mk-ph') || U.mkPh; U.mkNote = val('mk-note') || U.mkNote; rerender(); const el = document.querySelector(`[data-mkqty="${keep}"]`); if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (_) {} } }, 500); } });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.mksz) MK.sz[t.dataset.mksz] = t.value; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'mk-code') { e.preventDefault(); MKH.mkCheckin(); } });
+
+/* Landing: live prices and switched-off features from HQ settings */
+function mkLanding() {
+  if (!document.getElementById('grow')) return;
+  const apply = d => { document.querySelectorAll('[data-mkp]').forEach(el => { const v = d.price[el.dataset.mkp]; if (v != null) el.textContent = Number(v).toLocaleString('en-IN'); }); document.querySelectorAll('[data-mkon]').forEach(el => { const k = el.dataset.mkon; el.hidden = k === 'insurance' ? !d.ins : d.on[k] === false; }); };
+  if (mkLanding.d) return apply(mkLanding.d);
+  fetch('/api/mk/info').then(r => r.ok ? r.json() : null).then(d => { if (d) { mkLanding.d = d; apply(d); } }).catch(() => {});
+}
+window.addEventListener('hashchange', () => setTimeout(mkLanding, 120));
+setTimeout(mkLanding, 400);

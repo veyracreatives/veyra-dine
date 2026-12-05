@@ -2030,6 +2030,16 @@ document.addEventListener('input', e => { const t = e.target; if (t.dataset && t
 document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.mksz) MK.sz[t.dataset.mksz] = t.value; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'mk-code') { e.preventDefault(); MKH.mkCheckin(); } });
 
+/* Landing: live prices and switched-off features from HQ settings */
+function mkLanding() {
+  if (!document.getElementById('grow')) return;
+  const apply = d => { document.querySelectorAll('[data-mkp]').forEach(el => { const v = d.price[el.dataset.mkp]; if (v != null) el.textContent = Number(v).toLocaleString('en-IN'); }); document.querySelectorAll('[data-mkon]').forEach(el => { const k = el.dataset.mkon; el.hidden = k === 'insurance' ? !d.ins : d.on[k] === false; }); };
+  if (mkLanding.d) return apply(mkLanding.d);
+  fetch('/api/mk/info').then(r => r.ok ? r.json() : null).then(d => { if (d) { mkLanding.d = d; apply(d); } }).catch(() => {});
+}
+window.addEventListener('hashchange', () => setTimeout(mkLanding, 120));
+setTimeout(mkLanding, 400);
+
 /* ---------- sport records (1.12.0): levels/belts, gradings, personal bests, fitness, weight, ladder, trials, match stats ---------- */
 const SXD = () => (B && B.sx) || { prof: {}, best: {}, recs: [], stats: {}, wl: {}, age: {}, ladders: {}, ladderLog: [], gradings: [], trials: [], ready: [] };
 const SXC = k => C.sxOf(k);

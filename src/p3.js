@@ -60,20 +60,33 @@ function apBlock(pm) {
     <p>Turn on auto-debit and ${inr(pm.total)} is taken every month by UPI AutoPay or card${pm.extra ? ` (${esc(pm.text)})` : ''}, so your academy never stops. We email you before every debit, and you can turn it off any time.${ap && ap.offAt && !halted ? ` <span class="faint">Turned off on ${T.full(T.date(ap.offAt))}${offBy[ap.offBy] ? ' ' + offBy[ap.offBy] : ''}.</span>` : ''}</p>
     <div><button class="btn btn-primary btn-sm" type="button" data-act="apAsk">${ic('clock')}Turn on auto-debit</button></div></div>`;
 }
+/* discount code from Veyra (e.g. DECASPORT20): lowers the one-time plan price. U.code = { code, label, prices: { monthly|yearly: { was, now } } } */
+async function applyCode(code, quiet) {
+  code = String(code || '').trim().toUpperCase(); if (!code) { if (!quiet) toast('Type the discount code'); return; }
+  try { U.code = await API.planCode(code); rerender(); if (!quiet) toast(`Code ${U.code.code} applied: ${U.code.label}`); } catch (er) { if (!quiet) fail(er); }
+}
+const codeNow = (t, p) => U.code && U.code.prices[t] ? U.code.prices[t].now : p.total;
+const codeAmt = (t, p) => U.code && U.code.prices[t] ? `<s class="was">${inr(p.total)}</s>${inr(codeNow(t, p))}` : inr(p.total);
+function codeBlock() {
+  if (U.code) return `<div class="note code-on">${ic('ok')}<span class="grow">Code <b>${esc(U.code.code)}</b> applied: ${esc(U.code.label)}.${U.code.prices[U.planSel] ? '' : ` It does not work on the ${U.planSel === 'yearly' ? 'Yearly' : 'Monthly'} plan.`}</span><button class="btn btn-ghost btn-sm" type="button" data-act="codeClear">Remove</button></div>`;
+  return `<details class="code-box"><summary>Have a discount code?</summary><div class="hstack" style="gap:8px;flex-wrap:wrap;margin-top:10px"><input class="input mono" id="pcode" placeholder="e.g. DECASPORT20" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="30" aria-label="Discount code" style="flex:1 1 200px;min-width:0;text-transform:uppercase"><button class="btn btn-ghost" type="button" data-act="codeApply">Apply</button></div></details>`;
+}
 function setupView() {
   const y = U.planSel === 'yearly', P = B.plan, pr = CFG.plans;
+  if (LIVE && P.refCode && !U.code && !U.codeTried) { U.codeTried = true; setTimeout(() => applyCode(P.refCode, true)); } // signed up with a code: fill it in
   const pm = C.planPrice(ACX(), 'monthly', pr), py = C.planPrice(ACX(), 'yearly', pr), cur = y ? py : pm;
-  const save = pm.total * 12 - py.total; // with extra sports too, so the saving matches the two prices shown
+  const save = codeNow('monthly', pm) * 12 - codeNow('yearly', py); // with extra sports too, so the saving matches the two prices shown
   const sub = p => p.extra ? `<span class="faint" style="font-size:12.5px">${inr(p.base)} plan + ${p.extra} extra sport${p.extra > 1 ? 's' : ''} × ${inr(p.fee)}</span>` : '';
   const added = P.sportsPaid && pm.sports > P.sportsPaid ? pm.sports - P.sportsPaid : 0;
   return `<div class="page-head"><div><h2>Settings & plan</h2><p>${esc(B.academy.name)}</p></div></div>
   <section class="card glow"><div class="card-h"><div><h3>Your plan</h3><div class="sub">${P.type === 'trial' ? 'Free trial' : P.type === 'yearly' ? 'Yearly plan' : 'Monthly plan'} · ${P.active ? `${P.daysLeft} day${P.daysLeft === 1 ? '' : 's'} left · ends ${T.full(T.date(P.until))}` : 'ended ' + T.full(T.date(P.until))}</div></div><span class="pill ${!P.active ? 'p-bad' : P.type === 'trial' ? 'p-warn' : 'p-ok'}">${!P.active ? 'Ended' : P.type === 'trial' ? 'Trial' : 'Active'}</span></div>
   <div class="card-b" style="display:grid;gap:16px"><div class="grid g2">
-    <button class="plan-opt" type="button" data-act="plan" data-v="monthly" aria-pressed="${!y}"><span class="between"><span class="label">Monthly</span></span><span class="amt">${inr(pm.total)}<small>/month</small></span>${sub(pm)}<span class="faint" style="font-size:13px">30 days, pay again when it ends</span></button>
-    <button class="plan-opt" type="button" data-act="plan" data-v="yearly" aria-pressed="${y}"><span class="between"><span class="label">Yearly</span>${save > 0 ? `<span class="pill p-brand plain">Save ${inr(save)}</span>` : ''}</span><span class="amt">${inr(py.total)}<small>/year</small></span>${sub(py)}<span class="faint" style="font-size:13px">${inr(Math.round(py.total / 12))} a month</span></button></div>
+    <button class="plan-opt" type="button" data-act="plan" data-v="monthly" aria-pressed="${!y}"><span class="between"><span class="label">Monthly</span></span><span class="amt">${codeAmt('monthly', pm)}<small>/month</small></span>${sub(pm)}<span class="faint" style="font-size:13px">30 days, pay again when it ends</span></button>
+    <button class="plan-opt" type="button" data-act="plan" data-v="yearly" aria-pressed="${y}"><span class="between"><span class="label">Yearly</span>${save > 0 ? `<span class="pill p-brand plain">Save ${inr(save)}</span>` : ''}</span><span class="amt">${codeAmt('yearly', py)}<small>/year</small></span>${sub(py)}<span class="faint" style="font-size:13px">${inr(Math.round(codeNow('yearly', py) / 12))} a month</span></button></div>
     <div class="note" style="align-items:flex-start">${ic('batch')}<span><b>Your sports: ${esc(C.sportsText(ACX()))}.</b> Your first sport is included. Each extra sport adds ${inr(C.extraFee(pr, 'monthly'))}/month or ${inr(C.extraFee(pr, 'yearly'))}/year.${added ? ` You added ${added} sport${added > 1 ? 's' : ''} since your last payment, so your next payment includes ${added > 1 ? 'them' : 'it'}.` : ''} Sports come from your batches.</span></div>
-    <div class="between"><span class="faint" style="font-size:13px">${ic('shield', '')} Secure payment by Razorpay: UPI, cards, net banking. No GST added.${P.active && P.type !== 'trial' ? ' Days are added on top of what you have left.' : ''}</span><button class="btn btn-primary btn-lg" type="button" data-act="buyPlan">Pay ${inr(cur.total)} with Razorpay</button></div>
-    ${apBlock(pm)}
+    <div class="between"><span class="faint" style="font-size:13px">${ic('shield', '')} Secure payment by Razorpay: UPI, cards, net banking. No GST added.${P.active && P.type !== 'trial' ? ' Days are added on top of what you have left.' : ''}</span><button class="btn btn-primary btn-lg" type="button" data-act="buyPlan">Pay ${inr(codeNow(U.planSel, cur))} with Razorpay</button></div>
+    ${codeBlock()}
+    ${apBlock(pm)}${U.code ? '<p class="faint" style="font-size:13px;margin:-6px 0 0">Discount codes work on one-time payments, so auto-debit is the full price.</p>' : ''}
     <div class="divider"></div><div class="between"><label class="field" for="lic" style="flex:1;min-width:220px"><span>Have a licence key from Veyra?</span><input class="input mono" id="lic" placeholder="VFB-XXXX-XXXX-XXXX" autocomplete="off"></label><button class="btn btn-ghost" type="button" data-act="lic" style="align-self:end">${ic('key')}Activate key</button></div></div></section>
   <div class="grid g2 g2-wide" style="align-items:start"><div class="card"><div class="card-h"><h3>Fee collection</h3></div><div class="card-b" style="display:grid;gap:14px">
     <label class="field" for="s-upi"><span>Academy UPI ID</span><input class="input mono" id="s-upi" value="${esc(B.academy.upi)}" placeholder="yourname@okaxis"></label>

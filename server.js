@@ -17,7 +17,7 @@ fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true }); fs.mkdirSync(path
 /* ---------------- storage ---------------- */
 const DBF = path.join(DATA, 'db.json');
 let db;
-function fresh() { return { users: {}, mem: [], academies: {}, sessions: {}, resets: {}, files: {}, payments: {}, hq: { pw: null, plans: { monthly: 1450, yearly: 8500, trial: 10, extraSport: { monthly: 500, yearly: 3000 } }, sales: [], keys: [], activity: [], seq: 0, settings: { razorpay: { keyId: '', keySecret: '', webhookSecret: '' }, googleClientId: '', smtp: { host: '', port: 465, user: '', pass: '', from: '' }, seo: { gsc: { sa: '', site: '' }, bing: { key: '' }, psi: { key: '' }, verify: { google: '', bing: '' } } }, hqSessions: {} } }; }
+function fresh() { return { users: {}, mem: [], academies: {}, sessions: {}, resets: {}, files: {}, payments: {}, hq: { pw: null, plans: { monthly: 1450, yearly: 8500, trial: 10, extraSport: { monthly: 500, yearly: 3000 } }, sales: [], keys: [], codes: [], activity: [], seq: 0, settings: { razorpay: { keyId: '', keySecret: '', webhookSecret: '' }, googleClientId: '', smtp: { host: '', port: 465, user: '', pass: '', from: '' }, seo: { gsc: { sa: '', site: '' }, bing: { key: '' }, psi: { key: '' }, verify: { google: '', bing: '' } } }, hqSessions: {} } }; }
 try { db = JSON.parse(fs.readFileSync(DBF, 'utf8')); } catch (e) { if (fs.existsSync(DBF)) { console.error('db.json could not be read. Not starting, so nothing is overwritten. Restore from data/backups.'); process.exit(1); } db = fresh(); }
 // 2026-11-26: Veyra set new prices (₹1,450 a month, ₹8,500 a year). Applied once; later changes in HQ are kept.
 if (db.hq && !db.hq.priceV) { db.hq.plans = Object.assign({}, db.hq.plans, { monthly: 1450, yearly: 8500 }); db.hq.priceV = 2; }
@@ -103,10 +103,10 @@ function push(uids, data) {
 const pushUids = aid => { const s = new Set(); Object.values(db.push.subs).forEach(x => s.add(x.uid)); return db.mem.filter(m => m.aid === aid && m.role === 'parent' && s.has(m.uid)).map(m => m.uid); };
 const ownerOf = ac => ac && db.users[(ac.admins || [])[0]];
 /* Plan is already on (Razorpay, HQ "mark paid", key used, days added): tell the owner, no key needed. */
-function planOnMail(ac, how, amt, receipt) {
+function planOnMail(ac, how, amt, receipt, sale) {
   const o = ownerOf(ac); if (!o || !o.email) return Promise.resolve(false);
   const until = C.T.full(C.T.date(ac.plan.until));
-  const rows = [['Academy', ac.name], ['Plan', PLAN_NAME[ac.plan.type] || ac.plan.type]].concat(amt ? [['Amount paid', '₹' + amt.toLocaleString('en-IN')]] : []).concat(receipt ? [['Receipt', receipt]] : []).concat([['Active until', until]]);
+  const rows = [['Academy', ac.name], ['Plan', PLAN_NAME[ac.plan.type] || ac.plan.type]].concat(sale && sale.code && sale.discount ? [['Price', inrT(sale.list || amt + sale.discount)], ['Discount code ' + sale.code, '- ' + inrT(sale.discount)]] : []).concat(amt ? [['Amount paid', '₹' + amt.toLocaleString('en-IN')]] : []).concat(receipt ? [['Receipt', receipt]] : []).concat([['Active until', until]]);
   const head = how === 'key' ? 'Licence key activated' : how === 'days' ? 'Days added to your plan' : 'Payment received';
   const lead = how === 'key' ? 'Your licence key worked. Your plan is now active.' : how === 'days' ? 'Veyra added days to your plan. Nothing to do on your side.' : 'Thank you for buying Veyra Academy. Your payment is received and your plan is already active. There is no key to enter: just open your admin.';
   const text = `Hi ${o.name},\n\n${lead}\n\n${rows.map(([a, b]) => a + ': ' + b).join('\n')}\n\nOpen your admin: ${BASE}/#admin-setup\n\nNo GST is charged.\nVeyra Creative & Digital Lab`;
@@ -147,7 +147,7 @@ function bootFor(s) {
   const memberships = db.mem.filter(m => m.uid === s.uid).map(m => ({ aid: m.aid, role: m.role, name: (db.academies[m.aid] || {}).name }));
   const extra = { memberships, pushKey: db.push.pub };
   if (s.role === 'admin' || s.role === 'manager') extra.offerPhones = pushUids(ac.id).filter(u => !(ac.offerMute || {})[u]).length;
-  const bt = C.boot(ac, me(s), Date.now(), extra); if (s.role === 'admin') bt.plan.autopay = apView(ac); return bt;
+  const bt = C.boot(ac, me(s), Date.now(), extra); if (s.role === 'admin') { bt.plan.autopay = apView(ac); if (ac.refCode && planCodeCheck(ac.refCode).c) bt.plan.refCode = ac.refCode; } return bt;
 }
 
 /* ---------------- live updates (Server-Sent Events) ---------------- */
@@ -163,14 +163,51 @@ function recordSale(ac, plan, amt, via, ref) {
   if (ac && C.PLAN_DAYS[plan]) { const pr = C.planPrice(ac, plan, db.hq.plans); sale.sports = pr.sports; if (pr.extra) sale.academy += ` (${pr.sports} sports)`; }
   db.hq.sales.unshift(sale); return sale;
 }
-function applyPaid(aid, plan, amt, paymentId, orderId) {
+/* ---------------- discount codes for buying plans (made in Academy HQ, e.g. DECASPORT20) ----------------
+   % or ₹ off a one-time plan payment (Razorpay, or HQ "Mark as paid"), on the full price incl. extra sports. Monthly auto-debit is always full price.
+   Sign-ups that typed a code (or came from a ?code= link) are counted, and the code is filled in for them when they buy. */
+const cleanCode = c => String(c || '').trim().toUpperCase().replace(/\s+/g, '').slice(0, 30);
+const codeSales = c => db.hq.sales.filter(x => x.code === c.code);
+function planCodeCheck(raw, plan) {
+  const code = cleanCode(raw); if (!code) return { error: 'Type a discount code' };
+  const c = db.hq.codes.find(x => x.code === code), today = C.T.date();
+  if (!c || !c.active) return { error: 'This discount code is not valid' };
+  if (c.from && c.from > today) return { error: 'This discount code starts on ' + C.T.full(c.from) };
+  if (c.until && c.until < today) return { error: 'This discount code has expired' };
+  if (c.maxUses && codeSales(c).length >= c.maxUses) return { error: 'This discount code has been fully used' };
+  if (plan && c.plans && c.plans.length && !c.plans.includes(plan)) return { error: `This code does not work on the ${plan === 'yearly' ? 'Yearly' : 'Monthly'} plan` };
+  return { c };
+}
+const codeOff = (c, price) => { price = Number(price) || 0; const off = c.kind === 'flat' ? Number(c.value) : Math.round(price * Number(c.value) / 100); return Math.max(0, Math.min(off, price - 1)); }; // never below ₹1 (Razorpay minimum)
+const codeLabel = c => (c.kind === 'flat' ? inrT(c.value) + ' off' : c.value + '% off') + (c.plans && c.plans.length === 1 ? ` the ${c.plans[0] === 'yearly' ? 'Yearly' : 'Monthly'} plan` : ' any plan');
+function codeQuote(c, ac) { const prices = {}; for (const p of ['monthly', 'yearly']) if (!c.plans || !c.plans.length || c.plans.includes(p)) { const was = ac ? C.planPrice(ac, p, db.hq.plans).total : db.hq.plans[p]; prices[p] = { was, now: was - codeOff(c, was) }; } return { code: c.code, label: codeLabel(c), prices, until: c.until || null }; }
+function codeView(c) {
+  const sales = codeSales(c), signups = Object.values(db.academies).filter(a => a.refCode === c.code);
+  return Object.assign({}, c, { label: codeLabel(c), uses: sales.length, revenue: sales.reduce((a, x) => a + (+x.amt || 0), 0), discount: sales.reduce((a, x) => a + (+x.discount || 0), 0), signups: signups.length,
+    paidSignups: signups.filter(a => sales.some(x => x.aid === a.id)).length, recent: sales.slice(0, 20).map(x => ({ academy: x.academy, plan: x.plan, amt: x.amt, discount: x.discount || 0, at: x.at, id: x.id })),
+    people: signups.sort((a, b) => b.createdAt - a.createdAt).slice(0, 50).map(a => ({ id: a.id, name: a.name, place: a.place, sport: C.sportsText(a), at: a.createdAt, plan: a.plan.type })) });
+}
+function codeSave(b) {
+  const code = cleanCode(b.code), kind = b.kind === 'flat' ? 'flat' : 'percent', value = Math.round(+b.value || 0);
+  if (!/^[A-Z0-9_-]{3,24}$/.test(code)) throw new Error('Code: 3 to 24 letters or numbers, like DECASPORT20');
+  if (kind === 'percent' ? !(value >= 1 && value <= 95) : !(value >= 1)) throw new Error(kind === 'percent' ? 'Percent off must be 1 to 95' : 'Amount off must be more than ₹0');
+  const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  let c = b.id ? db.hq.codes.find(x => x.id === b.id) : null; if (b.id && !c) throw new Error('Code not found');
+  if (db.hq.codes.some(x => x.code === code && x !== c)) throw new Error('There is already a code ' + code);
+  if (c && c.code !== code && (codeSales(c).length || Object.values(db.academies).some(a => a.refCode === c.code))) throw new Error('This code was already used, so its name cannot change. Make a new code instead.');
+  const isNew = !c; if (!c) { c = { id: C.id('dc'), createdAt: Date.now() }; db.hq.codes.unshift(c); }
+  Object.assign(c, { code, kind, value, plans: (Array.isArray(b.plans) ? b.plans : []).filter(p => p === 'monthly' || p === 'yearly'), from: day(b.from), until: day(b.until), maxUses: Math.max(0, Math.round(+b.maxUses || 0)), note: String(b.note || '').slice(0, 120), active: b.active !== false, updatedAt: Date.now() });
+  hqLog(`${isNew ? 'Made' : 'Changed'} discount code ${code}: ${codeLabel(c)}${c.active ? '' : ' (off)'}`); return c;
+}
+function applyPaid(aid, plan, amt, paymentId, orderId, code, list) {
   if (own(db.payments, paymentId)) return db.payments[paymentId];
   const ac = db.academies[aid]; if (!ac) return null;
   C.applyPlan(ac, plan, Date.now());
   const sale = recordSale(ac, plan, amt, 'Razorpay', paymentId);
+  if (code) { sale.code = cleanCode(code); sale.discount = Math.max(0, Math.round(+list || 0) - amt); sale.list = Math.round(+list || amt); }
   db.payments[paymentId] = { aid, plan, amt, orderId, at: Date.now(), sale: sale.id };
-  hqLog(`${ac.name} paid ₹${amt.toLocaleString('en-IN')} for ${plan} (Razorpay ${paymentId})`); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt });
-  planOnMail(ac, 'paid', amt, sale.id);
+  hqLog(`${ac.name} paid ₹${amt.toLocaleString('en-IN')} for ${plan} (Razorpay ${paymentId})${sale.code ? ', code ' + sale.code : ''}`); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt });
+  planOnMail(ac, 'paid', amt, sale.id, sale);
   save(); ping(aid); return db.payments[paymentId];
 }
 function rzp(method, p, payload) {
@@ -405,10 +442,10 @@ function hqToken(req) { return String(req.headers['x-hq-token'] || '') || cookie
 function hqSession(req) { const t = hqToken(req); const s = own(db.hq.hqSessions, t); if (!s || s.exp < Date.now()) return null; s.exp = Date.now() + 30 * 60 * 1000; return s; }
 function hqState() {
   const now = Date.now();
-  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
+  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), refCode: ac.refCode || '', price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
   const s = db.hq.settings;
-  return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
-    settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo'] };
+  return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, codes: db.hq.codes.map(codeView), plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
+    settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo', 'codes'] };
 }
 function hqAct(p) {
   const T = C.T; const ac = p.aid && own(db.academies, p.aid);
@@ -430,8 +467,13 @@ function hqAct(p) {
       k.email = email; return keyMail(email, k).then(ok => { if (!ok) throw new Error(`Email to ${email} failed. Check Settings > Email.`); k.emailed = Date.now(); hqLog(`Key ${k.code} emailed to ${email}`); save(); return `Key emailed to ${email}`; }); }
     case 'key.stop': { const k = db.hq.keys.find(x => x.code === p.code); if (!k) throw new Error('Key not found'); k.stopped = !k.stopped; hqLog(`Key ${k.code} ${k.stopped ? 'stopped' : 'restarted'}`); return k.stopped ? 'Key stopped. It cannot be used now.' : 'Key works again'; }
     case 'academy.extend': { if (!ac) throw new Error('Academy not found'); const d = Math.max(1, Math.min(365, +p.days || 10)); ac.plan.until = Math.max(Date.now(), ac.plan.until) + d * DAY; ac.v++; hqLog(`${ac.name}: added ${d} days`); ping(ac.id); return planOnMail(ac, 'days').then(ok => `Added ${d} days to ${ac.name}${ok ? '. Owner emailed.' : ''}`); }
-    case 'academy.paid': { if (!ac) throw new Error('Academy not found'); if (!C.PLAN_DAYS[p.plan]) throw new Error('Pick a plan'); const pr = C.planPrice(ac, p.plan, db.hq.plans), amt = Math.round(+p.amount || pr.total); C.applyPlan(ac, p.plan, Date.now()); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt }); const sale = recordSale(ac, p.plan, amt, 'Manual · ' + (p.via || 'UPI')); hqLog(`${ac.name} marked paid (${p.plan})`); ping(ac.id);
-      return planOnMail(ac, 'paid', amt, sale.id).then(ok => `${ac.name} is on the ${p.plan} plan for ₹${amt.toLocaleString('en-IN')}${pr.extra ? ` (${pr.text})` : ''}${ok ? '. Owner emailed the receipt.' : mailOn() ? '. Email to the owner failed (see Activity).' : '. No email sent: fill in Settings > Email.'}`); }
+    case 'code.save': { const c = codeSave(p.item || {}); return { msg: `Code ${c.code} saved`, code: codeView(c) }; }
+    case 'code.delete': { const c = db.hq.codes.find(x => x.id === p.id); if (!c) throw new Error('Code not found'); if (codeSales(c).length || Object.values(db.academies).some(a => a.refCode === c.code)) throw new Error('This code already brought sign-ups or sales, so it is kept for your records. Turn it off instead.'); db.hq.codes = db.hq.codes.filter(x => x !== c); hqLog(`Deleted discount code ${c.code}`); return 'Code deleted'; }
+    case 'academy.paid': { if (!ac) throw new Error('Academy not found'); if (!C.PLAN_DAYS[p.plan]) throw new Error('Pick a plan'); const pr = C.planPrice(ac, p.plan, db.hq.plans);
+      let dc = null; if (cleanCode(p.dcode)) { const v = planCodeCheck(p.dcode, p.plan); if (v.error) throw new Error(v.error); dc = v.c; }
+      const amt = Math.round(+p.amount || pr.total - (dc ? codeOff(dc, pr.total) : 0)); C.applyPlan(ac, p.plan, Date.now()); A.server(ac.vid, 'paid', { n: ac.name, id: ac.id, amt }); const sale = recordSale(ac, p.plan, amt, 'Manual · ' + (p.via || 'UPI'));
+      if (dc) { sale.code = dc.code; sale.list = pr.total; sale.discount = Math.max(0, pr.total - amt); } hqLog(`${ac.name} marked paid (${p.plan})${dc ? ', code ' + dc.code : ''}`); ping(ac.id);
+      return planOnMail(ac, 'paid', amt, sale.id, sale).then(ok => `${ac.name} is on the ${p.plan} plan for ₹${amt.toLocaleString('en-IN')}${pr.extra ? ` (${pr.text})` : ''}${ok ? '. Owner emailed the receipt.' : mailOn() ? '. Email to the owner failed (see Activity).' : '. No email sent: fill in Settings > Email.'}`); }
     case 'academy.autopayOff': { if (!ac) throw new Error('Academy not found'); return apOff(ac, 'Veyra HQ').then(() => `Auto-debit turned off for ${ac.name}. The owner gets an email.`); }
     case 'academy.autopaySync': { if (!ac) throw new Error('Academy not found'); return apSync(ac).then(() => 'Checked with Razorpay'); }
     case 'academy.suspend': { if (!ac) throw new Error('Academy not found'); ac.suspended = !ac.suspended; ac.v++; hqLog(`${ac.name} ${ac.suspended ? 'paused' : 'restored'}`); ping(ac.id); return ac.suspended ? `${ac.name} is paused` : `${ac.name} is back on`; }
@@ -565,15 +607,20 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { ok: true });
         }
         if (pay && pay.notes && pay.notes.product === 'academy' && !pay.notes.plan) return send(res, 200, { ok: true });
-        if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay && pay.notes && pay.notes.aid && pay.notes.plan) applyPaid(pay.notes.aid, pay.notes.plan, Math.round(pay.amount / 100), pay.id, pay.order_id);
+        if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay && pay.notes && pay.notes.aid && pay.notes.plan) applyPaid(pay.notes.aid, pay.notes.plan, Math.round(pay.amount / 100), pay.id, pay.order_id, pay.notes.code, pay.notes.list);
         return send(res, 200, { ok: true });
       }
       const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo)$/.test(p);
       if (M !== 'POST' && !hqGet) return bad(res, 'Not found', 404);
       const b = hqGet ? {} : await body(req, p === '/api/upload' ? 7e6 : 2e5);
 
+      if (p === '/api/plan-code') { // website: a ?code= link shows what the code gives
+        if (limited(req, 'pc', 20, 600e3)) return bad(res, 'Too many tries. Wait 10 minutes.', 429);
+        const v = planCodeCheck(b.code); if (v.error) return bad(res, v.error); return send(res, 200, codeQuote(v.c));
+      }
       if (p === '/api/signup') {
         if (limited(req, 'su', 8, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);
+        let refCode = ''; if (cleanCode(b.code)) { const v = planCodeCheck(b.code); if (v.error) return bad(res, v.error + '. Check it, or clear the code box to sign up without one.'); refCode = v.c.code; }
         const gp = b.gtoken ? GPEND.get(String(b.gtoken)) : null; if (b.gtoken && (!gp || gp.exp < Date.now())) return bad(res, 'Google sign-in timed out. Tap Continue with Google again.');
         const email = gp ? gp.email : lc(b.email); if (!/^\S+@\S+\.\S+$/.test(email)) return bad(res, 'Enter your email');
         if (!gp && String(b.pw || '').length < 8) return bad(res, 'Use at least 8 characters for the password');
@@ -583,8 +630,8 @@ const server = http.createServer(async (req, res) => {
         Object.assign(U, { phone: String(b.phone || '').replace(/[^\d+ -]/g, '').slice(0, 20), via: gp ? 'google' : 'email', vid, lastLogin: Date.now(), logins: 1 }); if (gp) { U.google = true; U.lastVia = 'google'; GPEND.delete(String(b.gtoken)); }
         if (db.hq.leads) db.hq.leads = db.hq.leads.filter(x => x.email !== email);
         const ac = C.newAcademy({ name: String(b.academy).slice(0, 80), place: String(b.city || '').slice(0, 80), sport: String(b.sport || ''), now: Date.now(), trialDays: db.hq.plans.trial });
-        ac.admins.push(usr.uid); ac.vid = vid; db.academies[ac.id] = ac; env.link(usr.uid, ac.id, 'admin'); A.server(vid, 'signup', { n: ac.name, x: email, id: ac.id });
-        hqLog(`New trial: ${ac.name} (${email})`); startSession(res, usr.uid);
+        ac.admins.push(usr.uid); ac.vid = vid; if (refCode) ac.refCode = refCode; db.academies[ac.id] = ac; env.link(usr.uid, ac.id, 'admin'); A.server(vid, 'signup', { n: ac.name, x: email, id: ac.id });
+        hqLog(`New trial: ${ac.name} (${email})${refCode ? ' with code ' + refCode : ''}`); startSession(res, usr.uid);
         mail(email, 'Welcome to Veyra Academy', `Hi ${b.name},\n\n${ac.name} is set up with a ${db.hq.plans.trial}-day free trial.\nOpen: ${BASE}/#admin\n\nStart by adding your batches, coaches and players.\n`);
         return send(res, 200, { ok: true, created: true });
       }
@@ -702,16 +749,23 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/plan/order') {
         if (s.role !== 'admin') return bad(res, 'Only the academy admin can buy a plan', 403);
         const R = db.hq.settings.razorpay; if (!R.keyId || !R.keySecret) return bad(res, 'Online payment is not switched on yet. Email marketing@veyracreatives.com for a licence key.');
-        const plan = b.plan === 'monthly' ? 'monthly' : 'yearly'; const pr = C.planPrice(ac, plan, db.hq.plans), amt = pr.total; const usr = db.users[s.uid];
-        const o = await rzp('POST', '/orders', { amount: amt * 100, currency: 'INR', receipt: 'vf-' + Date.now(), notes: { aid: ac.id, plan, academy: ac.name, sports: String(pr.sports), extra: String(pr.extraAmt) } });
-        return send(res, 200, { orderId: o.id, amount: o.amount, keyId: R.keyId, description: `${plan === 'yearly' ? 'Yearly' : 'Monthly'} plan${pr.extra ? ` + ${pr.extra} extra sport${pr.extra > 1 ? 's' : ''}` : ''} · ${ac.name}`, name: usr.name, email: usr.email });
+        const plan = b.plan === 'monthly' ? 'monthly' : 'yearly'; const pr = C.planPrice(ac, plan, db.hq.plans); const usr = db.users[s.uid];
+        let dc = null; if (cleanCode(b.code)) { const v = planCodeCheck(b.code, plan); if (v.error) return bad(res, v.error); dc = v.c; }
+        const off = dc ? codeOff(dc, pr.total) : 0, amt = pr.total - off;
+        const o = await rzp('POST', '/orders', { amount: amt * 100, currency: 'INR', receipt: 'vf-' + Date.now(), notes: Object.assign({ aid: ac.id, plan, academy: ac.name, sports: String(pr.sports), extra: String(pr.extraAmt) }, dc ? { code: dc.code, list: String(pr.total) } : {}) });
+        return send(res, 200, { orderId: o.id, amount: o.amount, keyId: R.keyId, description: `${plan === 'yearly' ? 'Yearly' : 'Monthly'} plan${pr.extra ? ` + ${pr.extra} extra sport${pr.extra > 1 ? 's' : ''}` : ''}${dc ? ` · code ${dc.code}` : ''} · ${ac.name}`, name: usr.name, email: usr.email });
+      }
+      if (p === '/api/plan/code') { // "Have a discount code?" in Settings & plan
+        if (s.role !== 'admin') return bad(res, 'Only the academy admin can do this', 403);
+        if (limited(req, 'pc', 20, 600e3)) return bad(res, 'Too many tries. Wait 10 minutes.', 429);
+        const v = planCodeCheck(b.code); if (v.error) return bad(res, v.error); return send(res, 200, codeQuote(v.c, ac));
       }
       if (p === '/api/plan/verify') {
         const R = db.hq.settings.razorpay; const exp = crypto.createHmac('sha256', R.keySecret).update(b.razorpay_order_id + '|' + b.razorpay_payment_id).digest('hex');
         if (!safeEq(exp, b.razorpay_signature)) return bad(res, 'Payment could not be checked. If money left your account, email marketing@veyracreatives.com.');
         const o = await rzp('GET', '/orders/' + encodeURIComponent(b.razorpay_order_id));
         if (o.notes.aid !== ac.id) return bad(res, 'This payment is for another academy');
-        applyPaid(ac.id, o.notes.plan, Math.round(o.amount / 100), b.razorpay_payment_id, o.id);
+        applyPaid(ac.id, o.notes.plan, Math.round(o.amount / 100), b.razorpay_payment_id, o.id, o.notes.code, o.notes.list);
         return send(res, 200, { msg: `Payment received. ${o.notes.plan === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` });
       }
       return bad(res, 'Not found', 404);

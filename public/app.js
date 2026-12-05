@@ -13,6 +13,8 @@ const initials = n => String(n || '?').replace(/[^A-Za-z ]/g, '').split(' ').fil
 const TINT = { blue: 'var(--blue)', green: 'var(--green)', red: 'var(--red)', lime: 'var(--brand)', slate: 'var(--slate)' };
 const tintBg = t => ({ blue: '#3B57A8', green: '#1F7A55', red: '#A8493A', lime: '#B07A16', slate: '#5A6070' }[t] || '#5A6070');
 const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+/* discount code from a share link (?code=DECASPORT20): kept so it is filled in at sign-up */
+const linkCode = () => { let c = ''; try { c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24); if (c) localStorage.setItem('vf_code', c); else c = localStorage.getItem('vf_code') || ''; } catch (_) {} return c; };
 const chk = id => { const el = document.getElementById(id); return !!(el && el.checked); };
 
 let B = null;           // what the server (or demo) says this person can see
@@ -109,6 +111,7 @@ const DemoAPI = (() => {
     google() { return no('Google sign-in works on the live site. In this preview, use the demo logins below.'); },
     forgot() { return ok({ msg: 'On the live site we email a reset link. In this preview, use the demo logins.' }); },
     resetPw() { return no('Reset links work on the live site'); },
+    planCode() { return no('Discount codes work on the live site. In this preview, the price stays as shown.'); },
     changePw(oldPw, newPw) { load(); const u = db.users[db.ses.uid]; if (u.pw !== oldPw) return no('Your current password is wrong'); if (String(newPw).length < 8) return no('Use at least 8 characters'); u.pw = newPw; save(); return ok({ msg: 'Password changed' }); },
     activateKey(code) { load(); code = String(code).toUpperCase().trim(); const k = db.hq.keys.find(x => x.code === code); if (!k) return no('This key is not valid. Keys look like VFB-XXXX-XXXX-XXXX'); if (k.used) return no('This key was already used'); if (k.stopped) return no('This key was stopped by Veyra'); const a = ac(); C.applyPlan(a, k.plan, Date.now()); k.used = { aid: a.id, name: a.name, at: Date.now() }; db.hq.activity.unshift({ at: Date.now(), text: `${a.name} activated key ${code}` }); save(); return ok({ msg: 'Key activated. Your plan is on.' }); },
     buyPlan(type) { load(); const a = ac(); const amt = C.planPrice(a, type, db.hq.plans).total; C.applyPlan(a, type, Date.now()); db.hq.seq++; db.hq.sales.unshift({ id: `VFR-${new Date().getFullYear()}-${String(db.hq.seq).padStart(4, '0')}`, at: Date.now(), academy: a.name, aid: a.id, plan: type, amt, via: 'Razorpay (test)' }); db.hq.activity.unshift({ at: Date.now(), text: `${a.name} paid ${inr(amt)} for ${type}` }); save(); return ok({ msg: `Payment received. ${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is on.` }); },
@@ -140,7 +143,8 @@ const LiveAPI = (() => {
     resetPw: (token, pw) => req('/api/reset', { token, pw }),
     changePw: (oldPw, newPw) => req('/api/password', { oldPw, newPw }),
     activateKey: code => req('/api/plan/key', { code }),
-    buyPlan: type => buyWithRazorpay(type),
+    buyPlan: (type, code) => buyWithRazorpay(type, code),
+    planCode: code => req('/api/plan/code', { code }),
     autopayStart: () => autopayWithRazorpay(),
     autopayOff: () => req('/api/plan/autopay/off', {}),
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
@@ -162,8 +166,8 @@ const LiveAPI = (() => {
       rz.open();
     });
   }
-  async function buyWithRazorpay(type) {
-    const o = await req('/api/plan/order', { plan: type });
+  async function buyWithRazorpay(type, code) {
+    const o = await req('/api/plan/order', { plan: type, code: code || '' });
     await loadScript('https://checkout.razorpay.com/v1/checkout.js');
     return new Promise((res, rej) => {
       const rz = new window.Razorpay({ key: o.keyId, order_id: o.orderId, amount: o.amount, currency: 'INR', name: 'Veyra Academy', description: o.description, prefill: { name: o.name, email: o.email }, theme: { color: '#0B5EAA' },
@@ -259,7 +263,8 @@ function auth(kind, token) {
     ${up ? `<label class="field" for="f-ac"><span>Academy name</span><input class="input" id="f-ac" placeholder="e.g. Kickstart Sports Academy" autocomplete="organization" required></label>
     <label class="field" for="f-sport"><span>Sport</span><select class="select" id="f-sport">${[['football', 'Football'], ['cricket', 'Cricket'], ['badminton', 'Badminton'], ['tennis', 'Tennis'], ['basketball', 'Basketball'], ['swimming', 'Swimming'], ['skating', 'Skating'], ['athletics', 'Athletics'], ['martial', 'Martial arts'], ['other', 'Other sport']].map(([k, n]) => `<option value="${k}" ${k === (new URLSearchParams(location.search).get('sport') || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <div class="grid g2"><label class="field" for="f-nm"><span>Your name</span><input class="input" id="f-nm" autocomplete="name" value="${gs ? esc(U.gsign.name || '') : ''}" required></label><label class="field" for="f-city"><span>Area or city</span><input class="input" id="f-city" placeholder="Kharghar, Navi Mumbai"></label></div>
-    <label class="field" for="f-ph"><span>Phone or WhatsApp <span class="faint" style="font-weight:500">(optional)</span></span><input class="input" id="f-ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="So we can help you set up"></label>` : ''}
+    <label class="field" for="f-ph"><span>Phone or WhatsApp <span class="faint" style="font-weight:500">(optional)</span></span><input class="input" id="f-ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="So we can help you set up"></label>
+    <details class="code-box"${linkCode() ? ' open' : ''}><summary>Have a discount code?</summary><label class="field" for="f-code" style="margin-top:10px"><input class="input mono" id="f-code" value="${esc(linkCode())}" placeholder="e.g. DECASPORT20" maxlength="30" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-label="Discount code" style="text-transform:uppercase"><span class="faint" style="font-size:12.5px;font-weight:500">It is saved on your academy and taken off when you buy a plan.</span></label></details>` : ''}
     ${rs ? '' : `<label class="field" for="f-em"><span>Email</span><input class="input" id="f-em" type="email" autocomplete="email" placeholder="you@academy.in" ${gs ? `value="${esc(U.gsign.email)}" readonly style="opacity:.75"` : ''} required></label>`}
     ${fg || gs ? '' : `<label class="field" for="f-pw"><span class="between" style="width:100%"><span>${rs ? 'New password' : 'Password'}</span>${up || rs ? '' : '<a href="#forgot" class="faint" style="font-weight:500">Forgot password?</a>'}</span><input class="input" id="f-pw" type="password" autocomplete="${up || rs ? 'new-password' : 'current-password'}" placeholder="${up || rs ? 'At least 8 characters' : ''}" required></label>`}
     <p class="faint" id="authErr" role="alert" style="font-size:13.5px;color:var(--bad);min-height:0"></p>
@@ -548,20 +553,33 @@ function apBlock(pm) {
     <p>Turn on auto-debit and ${inr(pm.total)} is taken every month by UPI AutoPay or card${pm.extra ? ` (${esc(pm.text)})` : ''}, so your academy never stops. We email you before every debit, and you can turn it off any time.${ap && ap.offAt && !halted ? ` <span class="faint">Turned off on ${T.full(T.date(ap.offAt))}${offBy[ap.offBy] ? ' ' + offBy[ap.offBy] : ''}.</span>` : ''}</p>
     <div><button class="btn btn-primary btn-sm" type="button" data-act="apAsk">${ic('clock')}Turn on auto-debit</button></div></div>`;
 }
+/* discount code from Veyra (e.g. DECASPORT20): lowers the one-time plan price. U.code = { code, label, prices: { monthly|yearly: { was, now } } } */
+async function applyCode(code, quiet) {
+  code = String(code || '').trim().toUpperCase(); if (!code) { if (!quiet) toast('Type the discount code'); return; }
+  try { U.code = await API.planCode(code); rerender(); if (!quiet) toast(`Code ${U.code.code} applied: ${U.code.label}`); } catch (er) { if (!quiet) fail(er); }
+}
+const codeNow = (t, p) => U.code && U.code.prices[t] ? U.code.prices[t].now : p.total;
+const codeAmt = (t, p) => U.code && U.code.prices[t] ? `<s class="was">${inr(p.total)}</s>${inr(codeNow(t, p))}` : inr(p.total);
+function codeBlock() {
+  if (U.code) return `<div class="note code-on">${ic('ok')}<span class="grow">Code <b>${esc(U.code.code)}</b> applied: ${esc(U.code.label)}.${U.code.prices[U.planSel] ? '' : ` It does not work on the ${U.planSel === 'yearly' ? 'Yearly' : 'Monthly'} plan.`}</span><button class="btn btn-ghost btn-sm" type="button" data-act="codeClear">Remove</button></div>`;
+  return `<details class="code-box"><summary>Have a discount code?</summary><div class="hstack" style="gap:8px;flex-wrap:wrap;margin-top:10px"><input class="input mono" id="pcode" placeholder="e.g. DECASPORT20" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="30" aria-label="Discount code" style="flex:1 1 200px;min-width:0;text-transform:uppercase"><button class="btn btn-ghost" type="button" data-act="codeApply">Apply</button></div></details>`;
+}
 function setupView() {
   const y = U.planSel === 'yearly', P = B.plan, pr = CFG.plans;
+  if (LIVE && P.refCode && !U.code && !U.codeTried) { U.codeTried = true; setTimeout(() => applyCode(P.refCode, true)); } // signed up with a code: fill it in
   const pm = C.planPrice(ACX(), 'monthly', pr), py = C.planPrice(ACX(), 'yearly', pr), cur = y ? py : pm;
-  const save = pm.total * 12 - py.total; // with extra sports too, so the saving matches the two prices shown
+  const save = codeNow('monthly', pm) * 12 - codeNow('yearly', py); // with extra sports too, so the saving matches the two prices shown
   const sub = p => p.extra ? `<span class="faint" style="font-size:12.5px">${inr(p.base)} plan + ${p.extra} extra sport${p.extra > 1 ? 's' : ''} × ${inr(p.fee)}</span>` : '';
   const added = P.sportsPaid && pm.sports > P.sportsPaid ? pm.sports - P.sportsPaid : 0;
   return `<div class="page-head"><div><h2>Settings & plan</h2><p>${esc(B.academy.name)}</p></div></div>
   <section class="card glow"><div class="card-h"><div><h3>Your plan</h3><div class="sub">${P.type === 'trial' ? 'Free trial' : P.type === 'yearly' ? 'Yearly plan' : 'Monthly plan'} · ${P.active ? `${P.daysLeft} day${P.daysLeft === 1 ? '' : 's'} left · ends ${T.full(T.date(P.until))}` : 'ended ' + T.full(T.date(P.until))}</div></div><span class="pill ${!P.active ? 'p-bad' : P.type === 'trial' ? 'p-warn' : 'p-ok'}">${!P.active ? 'Ended' : P.type === 'trial' ? 'Trial' : 'Active'}</span></div>
   <div class="card-b" style="display:grid;gap:16px"><div class="grid g2">
-    <button class="plan-opt" type="button" data-act="plan" data-v="monthly" aria-pressed="${!y}"><span class="between"><span class="label">Monthly</span></span><span class="amt">${inr(pm.total)}<small>/month</small></span>${sub(pm)}<span class="faint" style="font-size:13px">30 days, pay again when it ends</span></button>
-    <button class="plan-opt" type="button" data-act="plan" data-v="yearly" aria-pressed="${y}"><span class="between"><span class="label">Yearly</span>${save > 0 ? `<span class="pill p-brand plain">Save ${inr(save)}</span>` : ''}</span><span class="amt">${inr(py.total)}<small>/year</small></span>${sub(py)}<span class="faint" style="font-size:13px">${inr(Math.round(py.total / 12))} a month</span></button></div>
+    <button class="plan-opt" type="button" data-act="plan" data-v="monthly" aria-pressed="${!y}"><span class="between"><span class="label">Monthly</span></span><span class="amt">${codeAmt('monthly', pm)}<small>/month</small></span>${sub(pm)}<span class="faint" style="font-size:13px">30 days, pay again when it ends</span></button>
+    <button class="plan-opt" type="button" data-act="plan" data-v="yearly" aria-pressed="${y}"><span class="between"><span class="label">Yearly</span>${save > 0 ? `<span class="pill p-brand plain">Save ${inr(save)}</span>` : ''}</span><span class="amt">${codeAmt('yearly', py)}<small>/year</small></span>${sub(py)}<span class="faint" style="font-size:13px">${inr(Math.round(codeNow('yearly', py) / 12))} a month</span></button></div>
     <div class="note" style="align-items:flex-start">${ic('batch')}<span><b>Your sports: ${esc(C.sportsText(ACX()))}.</b> Your first sport is included. Each extra sport adds ${inr(C.extraFee(pr, 'monthly'))}/month or ${inr(C.extraFee(pr, 'yearly'))}/year.${added ? ` You added ${added} sport${added > 1 ? 's' : ''} since your last payment, so your next payment includes ${added > 1 ? 'them' : 'it'}.` : ''} Sports come from your batches.</span></div>
-    <div class="between"><span class="faint" style="font-size:13px">${ic('shield', '')} Secure payment by Razorpay: UPI, cards, net banking. No GST added.${P.active && P.type !== 'trial' ? ' Days are added on top of what you have left.' : ''}</span><button class="btn btn-primary btn-lg" type="button" data-act="buyPlan">Pay ${inr(cur.total)} with Razorpay</button></div>
-    ${apBlock(pm)}
+    <div class="between"><span class="faint" style="font-size:13px">${ic('shield', '')} Secure payment by Razorpay: UPI, cards, net banking. No GST added.${P.active && P.type !== 'trial' ? ' Days are added on top of what you have left.' : ''}</span><button class="btn btn-primary btn-lg" type="button" data-act="buyPlan">Pay ${inr(codeNow(U.planSel, cur))} with Razorpay</button></div>
+    ${codeBlock()}
+    ${apBlock(pm)}${U.code ? '<p class="faint" style="font-size:13px;margin:-6px 0 0">Discount codes work on one-time payments, so auto-debit is the full price.</p>' : ''}
     <div class="divider"></div><div class="between"><label class="field" for="lic" style="flex:1;min-width:220px"><span>Have a licence key from Veyra?</span><input class="input mono" id="lic" placeholder="VFB-XXXX-XXXX-XXXX" autocomplete="off"></label><button class="btn btn-ghost" type="button" data-act="lic" style="align-self:end">${ic('key')}Activate key</button></div></div></section>
   <div class="grid g2 g2-wide" style="align-items:start"><div class="card"><div class="card-h"><h3>Fee collection</h3></div><div class="card-b" style="display:grid;gap:14px">
     <label class="field" for="s-upi"><span>Academy UPI ID</span><input class="input mono" id="s-upi" value="${esc(B.academy.upi)}" placeholder="yourname@okaxis"></label>
@@ -912,7 +930,7 @@ function render() {
     const tab = B.plan.active || r.role !== 'admin' || ['setup', 'home'].includes(r.tab) ? r.tab : 'setup';
     html = shell(r.role, tab, VIEWS[r.role][tab]());
   } else if (['login', 'signup', 'forgot', 'reset'].includes(r.view)) html = auth(r.view, r.token);
-  else html = VFL.render(CFG, IC);
+  else { html = VFL.render(CFG, IC); const q = linkQuote(); if (q) html = `<div class="code-strip">${ic('ok')}<span>Code <b>${esc(q.code)}</b>: ${esc(q.label)} when you buy.${q.until ? ' Until ' + T.full(q.until) + '.' : ''}</span><a class="btn btn-primary btn-sm" href="#signup">Start free trial</a></div>` + html; }
   $('#app').innerHTML = html + modal(); $('#app').toggleAttribute('data-notrack', r.view === 'app');
   const tr = i18nOn(); $('#app').classList.toggle('tr', tr); if (tr) trDom($('#app'));
   document.title = r.view === 'landing' ? 'Sports Academy Management App India | Veyra Academy' : r.view === 'app' ? `${navL(ROLES[r.role].tabs.find(t => t[0] === r.tab)[1])} · ${B.academy.name}` : 'Veyra Academy';
@@ -966,6 +984,13 @@ function maybeGuide() {
   if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || route().view !== 'app') return;
   if (B.me.role === 'admin' && LIVE && setupDone()) { VTour.mark(gKey()); return; } // set-up academies are not interrupted
   startGuide();
+}
+/* landing opened from a share link (?code=...): show what the code gives */
+let LQ;
+function linkQuote() {
+  if (LQ !== undefined) return LQ; LQ = null; const c = LIVE && linkCode(); if (!c) return null;
+  fetch('/api/plan-code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: c }) }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.code) { LQ = j; if (!location.hash || location.hash === '#') render(); } }).catch(() => {});
+  return null;
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function countUp() {
@@ -1278,7 +1303,9 @@ document.addEventListener('click', async e => {
     pip: () => { readProg(); U.prog[U.progP].scores[+d.k] = +d.n; rerender(); },
     saveProg: async () => { readProg(); const s = U.prog[U.progP]; const r = await act('progress.save', { pid: U.progP, scores: s.scores, note: s.note }); if (r) delete U.prog[U.progP]; rerender(); },
     plan: () => { U.planSel = d.v; rerender(); },
-    buyPlan: async () => { if (!LIVE) return openModal({ t: 'buy', plan: U.planSel }); a.disabled = true; try { const r = await API.buyPlan(U.planSel); await refresh(); rerender(); toast(r.msg || 'Payment received. Your plan is on.'); } catch (er) { fail(er); } a.disabled = false; },
+    codeApply: () => applyCode(val('pcode')),
+    codeClear: () => { U.code = null; rerender(); },
+    buyPlan: async () => { if (!LIVE) return openModal({ t: 'buy', plan: U.planSel }); a.disabled = true; try { const r = await API.buyPlan(U.planSel, U.code && U.code.prices[U.planSel] ? U.code.code : ''); await refresh(); rerender(); toast(r.msg || 'Payment received. Your plan is on.'); } catch (er) { fail(er); } a.disabled = false; },
     apAsk: () => openModal({ t: 'apOn' }),
     apOffAsk: () => openModal({ t: 'apOff' }),
     apStart: async () => { a.disabled = true; try { const r = await API.autopayStart(); U.modal = null; await refresh(); rerender(); toast(r.msg || 'Auto-debit is on'); } catch (er) { fail(er); } a.disabled = false; },
@@ -1373,7 +1400,7 @@ document.addEventListener('submit', async e => {
     btn.disabled = true;
     try {
       if (kind === 'login') { const r = await API.login(em, pw); await afterLogin(r); }
-      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true }, r)); toast(`Academy created. Your ${CFG.plans.trial}-day trial has started.`); }
+      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), code: val('f-code'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true }, r)); toast(`Academy created. Your ${CFG.plans.trial}-day trial has started.`); }
       else if (kind === 'forgot') { const r = await API.forgot(em); showAuthErr(''); toast(r.msg || 'If this email has an account, a link is on its way.'); }
       else if (kind === 'reset') { await API.resetPw(f.dataset.token, pw); toast('Password saved. Log in now.'); go('login'); }
     } catch (er) { showAuthErr(er.message); }

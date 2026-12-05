@@ -174,6 +174,7 @@ document.addEventListener('click', async e => {
     savePhone: () => act('parent.phone', { phone: val('ac-ph') })
   };
   if (!H[act_] && SXH[act_]) { await SXH[act_](d, a); return; }
+  if (!H[act_] && MKH[act_]) { await MKH[act_](d, a); return; }
   if (H[act_]) { if (a.tagName === 'BUTTON' && a.closest('form') && a.type === 'submit') return; await H[act_](); }
 });
 function readSc() { if (!U.modal || !U.modal.sc) return; U.modal.sc = U.modal.sc.map((s, i) => { const sel = document.querySelector(`[data-sc="${i}"]`), n = document.querySelector(`[data-scn="${i}"]`); return [sel ? sel.value : s[0], n ? Math.max(1, +n.value || 1) : s[1]]; }); }

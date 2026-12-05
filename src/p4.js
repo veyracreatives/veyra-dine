@@ -118,7 +118,7 @@ function render() {
     const tab = B.plan.active || r.role !== 'admin' || ['setup', 'home'].includes(r.tab) ? r.tab : 'setup';
     html = shell(r.role, tab, VIEWS[r.role][tab]());
   } else if (['login', 'signup', 'forgot', 'reset'].includes(r.view)) html = auth(r.view, r.token);
-  else { html = VFL.render(CFG, IC); const q = linkQuote(); if (q) html = `<div class="code-strip">${ic('ok')}<span>Code <b>${esc(q.code)}</b>: ${esc(q.label)} when you buy.${q.until ? ' Until ' + T.full(q.until) + '.' : ''}</span><a class="btn btn-primary btn-sm" href="#signup">Start free trial</a></div>` + html; }
+  else html = VFL.render(CFG, IC);
   $('#app').innerHTML = html + modal(); $('#app').toggleAttribute('data-notrack', r.view === 'app');
   const tr = i18nOn(); $('#app').classList.toggle('tr', tr); if (tr) trDom($('#app'));
   document.title = r.view === 'landing' ? 'Sports Academy Management App India | Veyra Academy' : r.view === 'app' ? `${navL(ROLES[r.role].tabs.find(t => t[0] === r.tab)[1])} · ${B.academy.name}` : 'Veyra Academy';
@@ -172,13 +172,6 @@ function maybeGuide() {
   if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || route().view !== 'app') return;
   if (B.me.role === 'admin' && LIVE && setupDone()) { VTour.mark(gKey()); return; } // set-up academies are not interrupted
   startGuide();
-}
-/* landing opened from a share link (?code=...): show what the code gives */
-let LQ;
-function linkQuote() {
-  if (LQ !== undefined) return LQ; LQ = null; const c = LIVE && linkCode(); if (!c) return null;
-  fetch('/api/plan-code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: c }) }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.code) { LQ = j; if (!location.hash || location.hash === '#') render(); } }).catch(() => {});
-  return null;
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function countUp() {

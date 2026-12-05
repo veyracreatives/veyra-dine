@@ -14,7 +14,8 @@ const TINT = { blue: 'var(--blue)', green: 'var(--green)', red: 'var(--red)', li
 const tintBg = t => ({ blue: '#3B57A8', green: '#1F7A55', red: '#A8493A', lime: '#B07A16', slate: '#5A6070' }[t] || '#5A6070');
 const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
 /* discount code from a share link (?code=DECASPORT20): kept so it is filled in at sign-up */
-const linkCode = () => { let c = ''; try { c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24); if (c) localStorage.setItem('vf_code', c); else c = localStorage.getItem('vf_code') || ''; } catch (_) {} return c; };
+const linkCode = () => { let c = ''; try { c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24); localStorage.removeItem('vf_code'); if (c) sessionStorage.setItem('vf_code', c); else c = sessionStorage.getItem('vf_code') || ''; } catch (_) {} return c; }; // share-link code is kept for this tab only, so it never sticks to a browser
+linkCode(); // remember ?code= from the first page opened, even if signup comes later
 const chk = id => { const el = document.getElementById(id); return !!(el && el.checked); };
 
 let B = null;           // what the server (or demo) says this person can see
@@ -930,7 +931,7 @@ function render() {
     const tab = B.plan.active || r.role !== 'admin' || ['setup', 'home'].includes(r.tab) ? r.tab : 'setup';
     html = shell(r.role, tab, VIEWS[r.role][tab]());
   } else if (['login', 'signup', 'forgot', 'reset'].includes(r.view)) html = auth(r.view, r.token);
-  else { html = VFL.render(CFG, IC); const q = linkQuote(); if (q) html = `<div class="code-strip">${ic('ok')}<span>Code <b>${esc(q.code)}</b>: ${esc(q.label)} when you buy.${q.until ? ' Until ' + T.full(q.until) + '.' : ''}</span><a class="btn btn-primary btn-sm" href="#signup">Start free trial</a></div>` + html; }
+  else html = VFL.render(CFG, IC);
   $('#app').innerHTML = html + modal(); $('#app').toggleAttribute('data-notrack', r.view === 'app');
   const tr = i18nOn(); $('#app').classList.toggle('tr', tr); if (tr) trDom($('#app'));
   document.title = r.view === 'landing' ? 'Sports Academy Management App India | Veyra Academy' : r.view === 'app' ? `${navL(ROLES[r.role].tabs.find(t => t[0] === r.tab)[1])} · ${B.academy.name}` : 'Veyra Academy';
@@ -984,13 +985,6 @@ function maybeGuide() {
   if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || route().view !== 'app') return;
   if (B.me.role === 'admin' && LIVE && setupDone()) { VTour.mark(gKey()); return; } // set-up academies are not interrupted
   startGuide();
-}
-/* landing opened from a share link (?code=...): show what the code gives */
-let LQ;
-function linkQuote() {
-  if (LQ !== undefined) return LQ; LQ = null; const c = LIVE && linkCode(); if (!c) return null;
-  fetch('/api/plan-code', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: c }) }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.code) { LQ = j; if (!location.hash || location.hash === '#') render(); } }).catch(() => {});
-  return null;
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function countUp() {

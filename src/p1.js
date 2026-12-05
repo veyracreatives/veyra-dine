@@ -14,7 +14,8 @@ const TINT = { blue: 'var(--blue)', green: 'var(--green)', red: 'var(--red)', li
 const tintBg = t => ({ blue: '#3B57A8', green: '#1F7A55', red: '#A8493A', lime: '#B07A16', slate: '#5A6070' }[t] || '#5A6070');
 const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
 /* discount code from a share link (?code=DECASPORT20): kept so it is filled in at sign-up */
-const linkCode = () => { let c = ''; try { c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24); if (c) localStorage.setItem('vf_code', c); else c = localStorage.getItem('vf_code') || ''; } catch (_) {} return c; };
+const linkCode = () => { let c = ''; try { c = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24); localStorage.removeItem('vf_code'); if (c) sessionStorage.setItem('vf_code', c); else c = sessionStorage.getItem('vf_code') || ''; } catch (_) {} return c; }; // share-link code is kept for this tab only, so it never sticks to a browser
+linkCode(); // remember ?code= from the first page opened, even if signup comes later
 const chk = id => { const el = document.getElementById(id); return !!(el && el.checked); };
 
 let B = null;           // what the server (or demo) says this person can see

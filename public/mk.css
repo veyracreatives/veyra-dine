@@ -109,3 +109,6 @@ a.mk-card:hover{border-color:var(--brand);transform:translateY(-2px)}
 .mk-gal img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
 .mk-gal a:hover img{transform:scale(1.04)}
 @media (max-width:560px){.mk-cover{margin-bottom:48px}.mk-cover-logo{left:16px;bottom:-38px}.mk-cover-logo .mk-av{width:72px;height:72px}}
+
+/* 1.20.1: small phones (320-374px): header fits without sideways scroll */
+@media (max-width:374px){.mk-top-in{gap:8px}.mk-home{padding:7px 11px}.mk-home .l,.mk-home .s{display:none}}

@@ -32,7 +32,18 @@ if (!db.push.subs) db.push.subs = {};
 let saveT = null;
 function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 150); }
 function saveNow() { const tmp = DBF + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, DBF); }
+/* 1.20.1: uploads (player forms, fee screenshots) and academy logos are copied into backups/uploads every day.
+   Only new or changed files are copied, and nothing is ever deleted from there, so a removed file can still be found. */
+function backupUploads() {
+  for (const [from, to] of [[path.join(DATA, 'files'), 'files'], [path.join(DATA, 'logos'), 'logos']]) {
+    try { if (!fs.existsSync(from)) continue; const dest = path.join(DATA, 'backups', 'uploads', to); fs.mkdirSync(dest, { recursive: true });
+      for (const n of fs.readdirSync(from)) { const a = path.join(from, n), b = path.join(dest, n); const sa = fs.statSync(a); if (!sa.isFile()) continue; let sb = null; try { sb = fs.statSync(b); } catch (_) {} if (!sb || sb.size !== sa.size || sb.mtimeMs < sa.mtimeMs) fs.copyFileSync(a, b); }
+    } catch (e) { console.error('upload backup failed', e.message); }
+  }
+}
+let upDay = '';
 function backup() {
+  if (upDay !== C.T.date()) { upDay = C.T.date(); backupUploads(); }
   try { const f = path.join(DATA, 'backups', `db-${C.T.date()}.json`); if (!fs.existsSync(f) && fs.existsSync(DBF)) fs.copyFileSync(DBF, f);
     const all = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.startsWith('db-')).sort(); while (all.length > 60) fs.unlinkSync(path.join(DATA, 'backups', all.shift()));
     const mf = path.join(DATA, 'backups', `market-${C.T.date()}`); if (typeof MK !== 'undefined' && !fs.existsSync(mf)) { MK.backup(mf); const ml = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.startsWith('market-')).sort(); while (ml.length > 60) fs.rmSync(path.join(DATA, 'backups', ml.shift()), { recursive: true, force: true }); } } catch (e) { console.error('backup failed', e.message); }
@@ -60,7 +71,10 @@ function send(res, code, body, type, extra) { res.writeHead(code, Object.assign(
 const bad = (res, msg, code) => send(res, code || 400, { error: msg });
 function body(req, limit) { return new Promise((ok, no) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > (limit || 1e6)) { no(Object.assign(new Error('Too big'), { code: 413 })); req.destroy(); } else ch.push(c); }); req.on('end', () => { const raw = Buffer.concat(ch); req.raw = raw; try { ok(raw.length ? JSON.parse(raw) : {}); } catch (e) { no(Object.assign(new Error('Bad JSON'), { code: 400 })); } }); req.on('error', no); }); }
 const hits = new Map();
-function limited(req, key, max, win) { const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(); const k = key + ip; const now = Date.now(); const h = (hits.get(k) || []).filter(t => now - t < win); h.push(now); hits.set(k, h); return h.length > max; }
+// 1.20.1: X-Forwarded-For is only believed when the request comes through Caddy on this machine (its last entry is what Caddy saw).
+const clientIp = req => { const sock = String(req.socket.remoteAddress || ''); const xff = String(req.headers['x-forwarded-for'] || ''); return /^(127\.|::1$|::ffff:127\.)/.test(sock) && xff ? xff.split(',').pop().trim() : sock; };
+setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (!h.length || now - h[h.length - 1] > 2 * 3600e3) hits.delete(k); }, 10 * 60e3).unref(); // forget old tries so memory stays small
+function limited(req, key, max, win) { const ip = clientIp(req); const k = key + ip; const now = Date.now(); const h = (hits.get(k) || []).filter(t => now - t < win); h.push(now); hits.set(k, h); return h.length > max; }
 /* ---------------- visitor stats + SEO (free, self-hosted) ---------------- */
 const FUNNEL = [
   { label: 'Visited the website', match: e => e.t === 'view' },
@@ -671,7 +685,9 @@ function privacyPage() {
 const MK = require('./lib/market.js').init({ DATA, BASE, C, VERSION, db: () => db, save, ping, mail, push, rzp, hqLog, session, hqSession, body, send, bad, limited, own, escH, safeEq, VER, logoUrl });
 PROMO.setShell(MK.shell); // /advertise, /tournaments/list and their reports use the same site header and footer as the marketplace
 const server = http.createServer(async (req, res) => {
-  const u = new URL(req.url, BASE); const p = u.pathname; const M = req.method;
+  // 1.20.1: a strange address (like //x:y) used to stop the whole server. Now it just gets "Bad address".
+  let u; try { u = new URL(req.url, BASE); } catch (_) { try { u = new URL(BASE + '/' + String(req.url || '').replace(/^[/\\]+/, '')); } catch (__) { return send(res, 400, 'Bad address', MIME['.txt']); } }
+  const p = u.pathname; const M = req.method;
   try {
     if (p === '/' || p === '/index.html') return send(res, 200, page('live'), MIME['.html'], { 'cache-control': 'no-cache' });
     if (p === '/demo' || p === '/demo/') return send(res, 200, page('demo'), MIME['.html'], { 'cache-control': 'no-cache', 'x-robots-tag': 'noindex' });
@@ -715,6 +731,7 @@ const server = http.createServer(async (req, res) => {
         const s = session(req); const f = own(db.files, p.slice(10)); if (!s || !f) return bad(res, 'Not found', 404);
         const ac = db.academies[f.aid]; const pl = ac && ac.players.find(x => x.id === f.pid);
         if (f.aid !== s.aid || (s.role === 'parent' && (!pl || pl.parentUid !== s.uid))) return bad(res, 'Not allowed', 403);
+        if (s.role === 'coach' && !(pl && ac.batches.some(x => x.id === pl.batch && (x.coach === s.sid || (x.coach2 && x.coach2 === s.sid))))) return bad(res, 'Not allowed', 403); // 1.20.1: coaches see their own batches' files only
         return send(res, 200, fs.readFileSync(path.join(DATA, 'files', f.id)), f.type, { 'content-disposition': `inline; filename="${f.name.replace(/[^\w. -]/g, '')}"`, 'cache-control': 'private, max-age=3600' });
       }
       if (/^\/api\/receipt\/[\w-]{1,40}\.pdf$/.test(p) && M === 'GET') { // PDF receipt: admin/manager for any player, a parent for their own child
@@ -817,7 +834,7 @@ const server = http.createServer(async (req, res) => {
         if (usr && mailOn()) { const t = tok(); db.resets[t] = { uid: usr.id, exp: Date.now() + 3600e3 }; save(); mail(usr.email, 'Reset your Veyra Academy password', `Hi ${usr.name},\n\nMake a new password here (works for 1 hour):\n${BASE}/#reset-${t}\n\nIf you did not ask for this, ignore this email.\n`); }
         return send(res, 200, { ok: true, msg });
       }
-      if (p === '/api/reset') { const r = own(db.resets, b.token); if (!r || r.exp < Date.now()) return bad(res, 'This link has expired. Ask for a new one.'); if (String(b.pw || '').length < 8) return bad(res, 'Use at least 8 characters'); db.users[r.uid].pw = hashPw(b.pw); delete db.resets[b.token]; save(); return send(res, 200, { ok: true }); }
+      if (p === '/api/reset') { const r = own(db.resets, b.token); if (!r || r.exp < Date.now()) return bad(res, 'This link has expired. Ask for a new one.'); if (String(b.pw || '').length < 8) return bad(res, 'Use at least 8 characters'); db.users[r.uid].pw = hashPw(b.pw); delete db.resets[b.token]; Object.entries(db.sessions).forEach(([k, x]) => { if (x.uid === r.uid) delete db.sessions[k]; }); save(); return send(res, 200, { ok: true }); }
 
       if (p.startsWith('/api/hq/')) {
         if (p === '/api/hq/login') {
@@ -882,7 +899,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
       if (p === '/api/switch') { const m = db.mem.find(x => x.uid === s.uid && x.aid === b.aid && x.role === b.role); if (!m) return bad(res, 'Not allowed', 403); Object.assign(s, { aid: m.aid, role: m.role, sid: m.sid }); save(); return send(res, 200, { ok: true }); }
-      if (p === '/api/password') { const usr = db.users[s.uid]; if (!checkPw(b.oldPw, usr.pw)) return bad(res, 'Your current password is wrong'); if (String(b.newPw || '').length < 8) return bad(res, 'Use at least 8 characters'); usr.pw = hashPw(b.newPw); save(); return send(res, 200, { msg: 'Password changed' }); }
+      if (p === '/api/password') { const usr = db.users[s.uid]; if (!checkPw(b.oldPw, usr.pw)) return bad(res, 'Your current password is wrong'); if (String(b.newPw || '').length < 8) return bad(res, 'Use at least 8 characters'); usr.pw = hashPw(b.newPw); Object.entries(db.sessions).forEach(([k, x]) => { if (x.uid === s.uid && k !== s.t) delete db.sessions[k]; }); save(); return send(res, 200, { msg: 'Password changed. Other phones and computers are logged out.' }); }
       if (p === '/api/upload') {
         const pl = ac.players.find(x => x.id === b.pid && !x.left); if (!pl) return bad(res, 'Player not found');
         if (!(s.role === 'admin' || s.role === 'manager' || (s.role === 'parent' && pl.parentUid === s.uid))) return bad(res, 'Not allowed', 403);
@@ -933,6 +950,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (M === 'GET' && staticFile(res, decodeURIComponent(p.slice(1)))) return;
     send(res, 404, 'Not found', MIME['.txt']);
-  } catch (e) { console.error(M, p, e.message); if (!res.headersSent) bad(res, e.code === 413 ? 'That is too big' : e.message || 'Server error', e.code === 413 ? 413 : 500); }
+  } catch (e) {
+    console.error(M, p, e && e.stack || e);
+    if (res.headersSent) { try { res.end(); } catch (_) {} return; }
+    if (e instanceof URIError) return send(res, 400, 'Bad address', MIME['.txt']);
+    const internal = e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError; // our own bugs: never show their text to people
+    bad(res, e.code === 413 ? 'That is too big' : internal ? 'Something went wrong. Please try again.' : (e.message || 'Something went wrong. Please try again.'), e.code === 413 ? 413 : 500);
+  }
 });
+server.on('clientError', (e, sock) => { try { if (sock.writable) sock.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else sock.destroy(); } catch (_) {} });
+// a slip in a background job is written to the log; the server keeps running for everyone
+process.on('unhandledRejection', e => console.error('unhandled', e && e.stack || e));
 server.listen(PORT, HOST, () => console.log(`Veyra Academy ${VERSION} on ${HOST}:${PORT} · ${BASE}`));

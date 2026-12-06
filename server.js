@@ -33,9 +33,11 @@ function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 150); }
 function saveNow() { const tmp = DBF + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, DBF); }
 function backup() {
   try { const f = path.join(DATA, 'backups', `db-${C.T.date()}.json`); if (!fs.existsSync(f) && fs.existsSync(DBF)) fs.copyFileSync(DBF, f);
-    const all = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.startsWith('db-')).sort(); while (all.length > 60) fs.unlinkSync(path.join(DATA, 'backups', all.shift())); } catch (e) { console.error('backup failed', e.message); }
+    const all = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.startsWith('db-')).sort(); while (all.length > 60) fs.unlinkSync(path.join(DATA, 'backups', all.shift()));
+    const mf = path.join(DATA, 'backups', `market-${C.T.date()}`); if (typeof MK !== 'undefined' && !fs.existsSync(mf)) { MK.backup(mf); const ml = fs.readdirSync(path.join(DATA, 'backups')).filter(x => x.startsWith('market-')).sort(); while (ml.length > 60) fs.rmSync(path.join(DATA, 'backups', ml.shift()), { recursive: true, force: true }); } } catch (e) { console.error('backup failed', e.message); }
 }
-process.on('SIGINT', () => { saveNow(); process.exit(0); }); process.on('SIGTERM', () => { saveNow(); process.exit(0); });
+const flushAll = () => { saveNow(); try { if (typeof MK !== 'undefined') MK.flush(); } catch (_) {} };
+process.on('SIGINT', () => { flushAll(); process.exit(0); }); process.on('SIGTERM', () => { flushAll(); process.exit(0); });
 
 /* HQ first-run code: printed once, kept in data/hq-setup-code.txt until HQ has a password */
 if (!db.hq.pw) { const f = path.join(DATA, 'hq-setup-code.txt'); if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(6).toString('hex').toUpperCase() + '\n', { mode: 0o600 }); console.log('Veyra HQ setup code:', fs.readFileSync(f, 'utf8').trim(), '(open /hq to set the HQ password)'); }
@@ -406,7 +408,7 @@ function page(mode) {
   return h;
 }
 function staticFile(res, rel) {
-  if (/^(hq\.html|hq\.js|index\.html)$/.test(rel)) return false;
+  if (/^(hq\.html|hq\.js|hq-market\.js|index\.html)$/.test(rel)) return false;
   const f = path.normalize(path.join(PUB, rel)); if (!f.startsWith(PUB + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return false;
   const ext = path.extname(f); const long = /\.(png|svg|css|js)$/.test(ext) && rel !== 'sw.js';
   send(res, 200, fs.readFileSync(f), MIME[ext] || 'application/octet-stream', { 'cache-control': long ? 'public, max-age=86400' : 'no-cache' }); return true;
@@ -561,6 +563,8 @@ function privacyPage() {
 }
 
 /* ---------------- routes ---------------- */
+/* ---------------- marketplace (lib/market.js, own storage in data/market/) ---------------- */
+const MK = require('./lib/market.js').init({ DATA, BASE, C, VERSION, db: () => db, save, ping, mail, push, rzp, hqLog, session, hqSession, body, send, bad, limited, own, escH, safeEq });
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, BASE); const p = u.pathname; const M = req.method;
   try {
@@ -569,7 +573,7 @@ const server = http.createServer(async (req, res) => {
     /* Veyra HQ is a Windows app only (user, 2026-11-25). The website never serves it. */
     if (p === '/sw.js') return send(res, 200, fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replace('__VERSION__', VERSION), MIME['.js'], { 'cache-control': 'no-cache' });
     if (p === '/robots.txt') return send(res, 200, `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /demo\nSitemap: ${BASE}/sitemap.xml\n`, MIME['.txt']);
-    if (p === '/sitemap.xml') { const lm = new Date(BUILT).toISOString().slice(0, 10); return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${BASE}/</loc><lastmod>${lm}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url><url><loc>${BASE}/privacy</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url><url><loc>${BASE}/terms</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url></urlset>`, 'application/xml', { 'cache-control': 'public, max-age=3600' }); }
+    if (p === '/sitemap.xml') { const lm = new Date(BUILT).toISOString().slice(0, 10); return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${BASE}/</loc><lastmod>${lm}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url><url><loc>${BASE}/privacy</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url><url><loc>${BASE}/terms</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>${MK.sitemap().map(x => `<url><loc>${BASE}${x}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>`).join('')}</urlset>`, 'application/xml', { 'cache-control': 'public, max-age=3600' }); }
     if (p === '/autopay/off' && (M === 'GET' || M === 'POST')) { // "If you want to turn this off, click here" in auto-debit emails. GET only asks, the button POSTs.
       const html = (t, bd) => send(res, 200, apPage(t, bd), MIME['.html'], { 'cache-control': 'no-store' });
       const tk = u.searchParams.get('t') || '', T = apToken(tk);
@@ -585,6 +589,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/privacy' || p === '/privacy/') return send(res, 200, privacyPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p === '/api/va' && M === 'POST') { try { A.track(req, await body(req, 3e4)); } catch (_) {} res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
     if (p === '/healthz') return send(res, 200, { ok: true, version: VERSION });
+    if (MK.match(p)) return await MK.handle(req, res, p, M, u); // marketplace pages + /api/mk/* + /api/hq/mk
 
     if (p.startsWith('/api/')) {
       if (p === '/api/events') { const s = session(req); if (!s) return bad(res, 'Log in', 401); res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' }); res.write(': hi\n\n'); sub(s.aid, res); req.on('close', () => subs.get(s.aid) && subs.get(s.aid).delete(res)); return; }
@@ -606,6 +611,7 @@ const server = http.createServer(async (req, res) => {
           if (ac) { if (se.charge_at) ac.autopay.chargeAt = secMs(se.charge_at); if (ev.event === 'subscription.charged' && pay && pay.status === 'captured') apCharge(ac, pay, se.charge_at); if (se.paid_count != null) ac.autopay.paidCount = Number(se.paid_count) || 0; apStatus(ac, se.status); save(); }
           return send(res, 200, { ok: true });
         }
+        if (pay && pay.notes && pay.notes.product === 'market') { if (ev.event === 'payment.captured' || ev.event === 'order.paid') MK.paid(pay); return send(res, 200, { ok: true }); } // marketplace (lib/market.js)
         if (pay && pay.notes && pay.notes.product === 'academy' && !pay.notes.plan) return send(res, 200, { ok: true });
         if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay && pay.notes && pay.notes.aid && pay.notes.plan) applyPaid(pay.notes.aid, pay.notes.plan, Math.round(pay.amount / 100), pay.id, pay.order_id, pay.notes.code, pay.notes.list);
         return send(res, 200, { ok: true });

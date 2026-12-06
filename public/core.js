@@ -35,6 +35,14 @@ C.id = p => p + Date.now().toString(36).slice(-4) + Math.random().toString(36).s
 
 C.SKILLS = ['Passing', 'Dribbling', 'Shooting', 'First touch', 'Fitness', 'Teamwork'];
 C.DOCS = [['birth', 'Birth certificate'], ['photo', 'Photo'], ['medical', 'Medical form'], ['consent', 'Parent consent']];
+/* details a family still has to give the academy (1.18.0). Imports and quick adds often leave these empty. */
+C.MISS = [['parent', 'Parent name'], ['email', 'Parent email'], ['phone', 'Parent WhatsApp number'], ['dob', 'Date of birth'], ['emerg', 'Emergency contact']];
+C.missingOf = p => { const m = [], n = String(p.parentName || '').trim(), md = p.med || {};
+  if (!n || /^(parent|guardian|-|na|n\/a)$/i.test(n)) m.push('parent'); if (!p.parentEmail) m.push('email'); if (!String(p.parentPhone || '').replace(/\D/g, '')) m.push('phone');
+  if (!p.dob) m.push('dob'); if (!md.ename || !md.ephone) m.push('emerg'); return m; };
+C.MISS_SHORT = { parent: 'parent name', email: 'parent email', phone: 'WhatsApp number', dob: 'date of birth', emerg: 'emergency contact' };
+C.missText = keys => { const l = keys.map(k => C.MISS_SHORT[k] || k); return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || ''; };
+C.missMsg = (acName, p, link) => `Hi${C.missingOf(p).includes('parent') ? '' : ' ' + String(p.parentName).split(' ')[0]}, this is ${acName}. We are missing a few details for ${p.name}: ${C.missText(C.missingOf(p))}.\n\nPlease fill them here (1 minute, no login needed):\n${link}\n\nThank you!`;
 C.TINTS = ['blue', 'green', 'red', 'lime', 'slate'];
 C.DRILLS = [
   ['Dynamic warm-up', 'Warm-up', 10], ['Rondo 4 v 1', 'Passing', 12], ['Cone dribble slalom', 'Dribbling', 10], ['1 v 1 to small goals', 'Attacking', 15],
@@ -401,6 +409,15 @@ def('salary.paid', AD, (ac, ctx, p) => {
 });
 
 /* players */
+/* parent login for a player's parent email: makes the account, links it and emails the parent */
+function giveParentLogin(ac, pl, pe, env) {
+  const u = env.ensureUser({ email: pe, name: pl.parentName });
+  if (pl.parentUid && pl.parentUid !== u.uid && !active(ac).some(x => x !== pl && x.parentUid === pl.parentUid)) env.unlink(pl.parentUid, ac.id, 'parent');
+  pl.parentUid = u.uid; pl.parentEmail = pe; env.link(u.uid, ac.id, 'parent');
+  const b = batch(ac, pl.batch) || { name: 'your batch' };
+  env.mail(pe, `${ac.name}: your parent app`, `Hi ${pl.parentName},\n\n${pl.name} is now in ${b.name} at ${ac.name}.\nSee attendance, pay fees by UPI and get notices in the Veyra Academy app.\nOpen: ${env.url}/#login\nEmail: ${pe}\n${u.temp ? 'Password: ' + u.temp : 'Use your existing password or Google.'}\nOn your phone, tap Add to Home Screen to install it.\n`);
+  return { email: pe, temp: u.temp };
+}
 function savePlayer(ac, ctx, p, env, existing) {
   const name = need(str(p.name, 60), 'Add the player name');
   const b = batch(ac, p.batch) || err('Pick a batch');
@@ -412,13 +429,8 @@ function savePlayer(ac, ctx, p, env, existing) {
   const pl = existing || { id: C.id('p'), ...data, joined: isDate(p.joined) ? p.joined : T.date(ctx.now), fees: {}, med: {}, docs: {} };
   pl.parentName = str(p.parentName, 60) || pl.parentName || 'Parent';
   pl.parentPhone = str(p.parentPhone, 20);
-  if (pe && pe !== pl.parentEmail) {
-    const u = env.ensureUser({ email: pe, name: pl.parentName });
-    if (pl.parentUid && pl.parentUid !== u.uid && !active(ac).some(x => x !== pl && x.parentUid === pl.parentUid)) env.unlink(pl.parentUid, ac.id, 'parent');
-    pl.parentUid = u.uid; pl.parentEmail = pe; env.link(u.uid, ac.id, 'parent');
-    login = { email: pe, temp: u.temp };
-    env.mail(pe, `${ac.name}: your parent app`, `Hi ${pl.parentName},\n\n${name} is now in ${b.name} at ${ac.name}.\nSee attendance, pay fees by UPI and get notices in the Veyra Academy app.\nOpen: ${env.url}/#login\nEmail: ${pe}\n${u.temp ? 'Password: ' + u.temp : 'Use your existing password or Google.'}\nOn your phone, tap Add to Home Screen to install it.\n`);
-  }
+  if (p.addr !== undefined) pl.addr = str(p.addr, 200);
+  if (pe && pe !== pl.parentEmail) login = giveParentLogin(ac, pl, pe, env);
   if (!existing) ac.players.push(pl);
   return { pl, login };
 }
@@ -726,6 +738,43 @@ def('medical.save', ['admin', 'manager', 'parent'], (ac, ctx, p) => {
   if (ctx.role === 'parent') post(ac, ctx, { ico: 'shield', title: `${pl.name}'s medical details updated`, sub: 'By ' + ctx.name, aud: { roles: ['admin', 'manager'], sids: [(batch(ac, pl.batch) || {}).coach] }, href: { admin: 'health' } });
   return { msg: 'Medical details saved' };
 });
+/* the family fills in what the academy is missing: from the WhatsApp link (role 'link', server checks the signed link) or the parent app.
+   Only EMPTY fields are filled, so a forwarded link can never change an email, phone or name the academy already has. */
+C.BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+C.cleanPhone = v => { let d = String(v || '').replace(/\D/g, ''); if (d.length === 12 && d.startsWith('91')) d = d.slice(2); if (d.length === 11 && d.startsWith('0')) d = d.slice(1); return d.length >= 10 && d.length <= 13 ? d : null; };
+def('details.fill', ['link', 'parent'], (ac, ctx, p, env) => {
+  const pl = playerOf(ac, p.pid) || err('This player is no longer at the academy');
+  if (ctx.role === 'parent' && pl.parentUid !== ctx.uid) err('Not your child', 403);
+  const miss = C.missingOf(pl), md = pl.med || {}, today = T.date(ctx.now), ch = {}, got = [];
+  // 1. check everything first, so a mistake saves nothing
+  const name = str(p.name, 60);
+  if (miss.includes('parent') && name) { if (name.length < 2 || /^parent$/i.test(name)) err('Write the parent\'s full name'); ch.parentName = name; got.push('parent name'); }
+  if (miss.includes('phone') && str(p.phone, 30)) { ch.parentPhone = C.cleanPhone(p.phone) || err('The WhatsApp number does not look right. Use 10 digits, like 98200 12345.'); got.push('WhatsApp number'); }
+  if (miss.includes('dob') && p.dob) { if (!isDate(p.dob) || p.dob >= today || p.dob < '1940-01-01') err('Check the date of birth'); ch.dob = p.dob; got.push('date of birth'); }
+  if (miss.includes('emerg')) {
+    const en = p.same ? (ch.parentName || (miss.includes('parent') ? '' : pl.parentName)) : str(p.ename, 60), ep = p.same ? (ch.parentPhone || pl.parentPhone) : str(p.ephone, 30);
+    if (en || ep || p.same) { if (!en || !ep) err(p.same ? 'Add the parent name and WhatsApp number above, or untick the box and type the emergency contact' : 'Add both the emergency contact name and phone'); ch.ename = md.ename || en; ch.ephone = md.ephone || C.cleanPhone(ep) || err('The emergency phone does not look right'); got.push('emergency contact'); }
+  }
+  if (!md.blood && p.blood) { if (!C.BLOOD.includes(p.blood)) err('Pick a blood group from the list'); ch.blood = p.blood; got.push('blood group'); }
+  if (!md.allergy && str(p.allergy, 100)) { ch.allergy = str(p.allergy, 100); got.push('allergies'); }
+  if (!md.note && str(p.note, 200)) { ch.note = str(p.note, 200); got.push('note for the coach'); }
+  if (!pl.addr && str(p.addr, 200)) { ch.addr = str(p.addr, 200); got.push('address'); }
+  const docs = {}; if (ctx.role === 'link' && p.files) ['photo', 'birth'].forEach(k => { const f = p.files[k]; if (f && f.file && !(pl.docs || {})[k]) { docs[k] = { file: str(f.file, 80), name: str(f.name, 80), at: ctx.now, by: 'Family (WhatsApp link)' }; got.push(k === 'photo' ? 'photo' : 'birth certificate'); } });
+  const pe = str(p.email, 120).toLowerCase();
+  if (miss.includes('email') && pe) { if (!/^\S+@\S+\.\S+$/.test(pe)) err('The email does not look right'); got.push('email'); }
+  if (!got.length) err('Fill in at least one detail');
+  // 2. save
+  ['parentName', 'parentPhone', 'dob', 'addr'].forEach(k => { if (ch[k]) pl[k] = ch[k]; });
+  pl.med = md; ['ename', 'ephone', 'blood', 'allergy', 'note'].forEach(k => { if (ch[k]) md[k] = ch[k]; });
+  if (Object.keys(docs).length) pl.docs = Object.assign(pl.docs || {}, docs);
+  if (miss.includes('email') && pe) giveParentLogin(ac, pl, pe, env);
+  pl.dfill = ctx.now;
+  const left = C.missingOf(pl);
+  post(ac, ctx, { ico: 'parent', title: `${pl.name}: ${left.length ? 'family added details' : 'details complete'}`, sub: 'Added ' + got.join(', ') + (left.length ? ' · still missing ' + C.missText(left) : ''), aud: { roles: ['admin', 'manager'] }, href: { admin: 'players', manager: 'players' } });
+  return { msg: left.length ? 'Saved. Thank you!' : 'All details are in. Thank you!', data: { got, left } };
+});
+def('details.asked', AM, (ac, ctx, p) => { const ids = Array.isArray(p.pids) ? p.pids.slice(0, 500) : [p.pid]; let n = 0; ids.forEach(id => { const pl = playerOf(ac, id); if (pl) { pl.dreq = ctx.now; n++; } }); return { msg: n === 1 ? 'Marked as asked' : `${n} marked as asked` }; });
+def('details.newlink', AM, (ac, ctx, p) => { const pl = playerOf(ac, p.pid) || err('Player not found'); pl.dv = (pl.dv || 0) + 1; return { msg: 'Old link stopped. Send the new one.' }; });
 def('doc.set', ['admin', 'manager', 'parent'], (ac, ctx, p) => {
   const pl = playerOf(ac, p.pid) || err('Player not found'); if (ctx.role === 'parent' && pl.parentUid !== ctx.uid) err('Not your child', 403);
   if (!C.DOCS.some(d => d[0] === p.key)) err('Unknown form');
@@ -795,6 +844,7 @@ C.boot = (ac, me, now, extra) => {
     const mo = C.playerMonth(ac, p, month, today);
     const o = { id: p.id, name: p.name, no: p.no, batch: p.batch, dob: p.dob, joined: p.joined, parentName: p.parentName, att: mo.pct, attN: mo.n, med: p.med || {}, docs: p.docs || {}, brk: C.breakIn(p, month), breaks: role === 'admin' ? (p.breaks || []) : undefined };
     if (role === 'admin' || role === 'manager' || role === 'parent') { o.parentEmail = p.parentEmail || ''; o.parentPhone = p.parentPhone || ''; o.hasApp = !!p.parentUid; }
+    if (role === 'admin' || role === 'manager' || role === 'parent') { o.miss = C.missingOf(p); o.addr = p.addr || ''; } if (role === 'admin' || role === 'manager') { o.dreq = p.dreq || 0; o.dfill = p.dfill || 0; }
     if (role === 'coach' && myBatches.includes(p.batch)) o.parentPhone = p.parentPhone || '';
     if (role === 'admin' || role === 'parent') { o.bills = C.bills(ac, p, today); o.fee = feeOf(ac, p); o.feeCustom = p.fee != null; }
     if (role === 'admin') { const cur = o.bills.find(b => b.m === month) || { st: 'none' }; o.cur = cur; o.owes = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && (!b.due || b.due <= today)).reduce((t, b) => t + b.amt, 0); }
@@ -1238,7 +1288,7 @@ C.demo = (env, now) => {
     const id = 'p' + (i + 1); const email = parent.toLowerCase().replace(/[^a-z ]/g, '').replace(' ', '.') + '@parent.demo';
     if (!parentUids[parent]) { const u = env.ensureUser({ email, name: parent, pw: 'demo1234' }); parentUids[parent] = u.uid; env.link(u.uid, ac.id, 'parent'); }
     const dob = `${2026 - 7 - ageOff[b]}-${pad(1 + (i * 5) % 12)}-${pad(1 + (i * 7) % 27)}`;
-    ac.players.push({ id, name, no, batch: b, parentName: parent, parentEmail: email, parentUid: parentUids[parent], parentPhone: '99999 ' + String(10000 + i).slice(-5), dob, joined: i % 9 === 4 ? T.add(today, -20) : `${T.addMonth(month, -(1 + i % 5))}-${pad(1 + (i * 3) % 25)}`, fees: {}, med: {}, docs: {}, fee: null });
+    ac.players.push({ id, name, no, batch: b, parentName: parent, parentEmail: email, parentUid: parentUids[parent], parentPhone: '99999 ' + String(10000 + i).slice(-5), dob: i % 13 === 6 ? '' : dob, joined: i % 9 === 4 ? T.add(today, -20) : `${T.addMonth(month, -(1 + i % 5))}-${pad(1 + (i * 3) % 25)}`, fees: {}, med: i % 11 === 5 ? {} : { ename: parent, ephone: '99999 ' + String(10000 + i).slice(-5) }, docs: {}, fee: null });
   });
   // a birthday this week
   ac.players[9].dob = '2018-' + T.add(today, 3).slice(5); ac.players[23].dob = '2014-' + T.add(today, 6).slice(5);

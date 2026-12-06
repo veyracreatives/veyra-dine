@@ -32,6 +32,14 @@ const ground = id => (B && B.grounds.find(g => g.id === id)) || { name: '' };
 const coachName = b => b.coach ? staff(b.coach).name : 'No coach yet';
 const waHref = (phone, text) => `https://wa.me/${!LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}?text=${encodeURIComponent(text)}`;
 const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
+/* missing details (1.18.0): the signed link comes from the server; the demo opens a sample form */
+const dLink = p => p.dlink || (LIVE ? '' : location.origin + '/d/demo');
+const missOf = p => (p && p.miss) || [];
+const missPill = p => missOf(p).length ? '<span class="pill p-warn plain miss-pill">Details missing</span>' : '';
+const askBtn = (p, label, cls) => dLink(p) ? `<a class="btn ${cls || 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p)))}" data-act="dAsked" data-p="${p.id}" aria-label="Ask ${esc(p.name)}'s family on WhatsApp">${ic('chat')}<span>${label || 'Ask'}</span></a>` : '';
+const askList = () => B.players.filter(p => missOf(p).length && (U.pb === 'all' || p.batch === U.pb));
+const askQueue = () => askList().filter(p => !p.dreq || T.date(p.dreq) !== B.today);
+const askState = p => p.dfill && (!p.dreq || p.dfill > p.dreq) ? `Family added details ${when(p.dfill).toLowerCase()}` : p.dreq ? `Asked ${when(p.dreq).toLowerCase()}` : 'Not asked yet';
 const mapUrl = g => !g || !g.map ? '' : /^https?:\/\//i.test(g.map) ? g.map : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(g.map);
 const ACX = () => ({ sport: B && B.academy.sport, otherName: (B && B.academy.otherName) || '', batches: (B && B.batches) || [] });
 const SPK = bid => C.batchSport(ACX(), bid); // sport key of a batch (its own, or the academy's main sport)
@@ -73,7 +81,7 @@ const csv = rows => rows.map(r => r.map(c => { const s = String(c == null ? '' :
 
 /* ---------- data: in-browser demo, or the live server ---------- */
 const DemoAPI = (() => {
-  const KEY = 'vf-demo-v6'; let db = null; let mem = null;
+  const KEY = 'vf-demo-v7'; let db = null; let mem = null;
   const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} } };
   const env = () => ({
     url: location.href.split('#')[0],

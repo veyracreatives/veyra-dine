@@ -60,13 +60,21 @@ document.addEventListener('click', async e => {
     addPlayer: () => openModal({ t: 'addPlayer', b: d.b }),
     editPlayer: () => openModal({ t: 'addPlayer', p: d.p }),
     viewPlayer: () => openModal({ t: 'player', p: d.p }),
-    savePlayer: async () => { const f = { name: val('ap-n'), dob: val('ap-dob'), batch: val('ap-b'), no: val('ap-no'), parentName: val('ap-p'), parentPhone: val('ap-ph'), parentEmail: val('ap-e'), fee: role === 'admin' ? val('ap-fee') : null, joined: val('ap-j') };
+    pMiss: () => { U.pm = !U.pm; rerender(); },
+    askAll: () => openModal({ t: 'askAll' }),
+    dAsked: () => { const ids = [d.p]; act('details.asked', { pids: ids }, { keep: true, quiet: true }); },
+    askNext: () => { const p = askQueue()[0]; if (!p) return toast('Everyone in this list was asked today'); window.open(waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p))), '_blank', 'noopener'); act('details.asked', { pids: [p.id] }, { keep: true, quiet: true }); },
+    dCopy: () => { const p = player(d.p); if (p) copy(C.missMsg(B.academy.name, p, dLink(p)), 'Message with link copied'); },
+    dNewLink: () => act('details.newlink', { pid: d.p }, { keep: true }),
+    myDetails: () => openModal({ t: 'myDetails', p: d.p }),
+    saveMyDetails: () => act('details.fill', { pid: M.p, name: val('dm-name'), phone: val('dm-phone'), dob: val('dm-dob'), same: !!(document.getElementById('dm-same') || {}).checked, ename: val('dm-en'), ephone: val('dm-ep') }),
+    savePlayer: async () => { const f = { name: val('ap-n'), dob: val('ap-dob'), batch: val('ap-b'), no: val('ap-no'), parentName: val('ap-p'), parentPhone: val('ap-ph'), parentEmail: val('ap-e'), addr: val('ap-ad'), fee: role === 'admin' ? val('ap-fee') : null, joined: val('ap-j') };
       if (M.p) f.id = M.p; if (M.pre && M.pre.admId) f.admId = M.pre.admId;
       const r = await act(M.p ? 'player.update' : 'player.add', f); showCreds(r); },
     leave: () => { if (armed(a, 'Tap again: move to past players')) act('player.leave', { id: d.p }); },
     importPlayers: () => openModal({ t: 'import' }),
     importReset: () => { U.modal = { t: 'import' }; rerender(); },
-    importTpl: () => download('veyra-academy-players.csv', '\ufeff' + csv([IMPORT_COLS.map(c => c[0]), ['Aarav Patil', (B.batches[0] || { name: 'U-10' }).name, '7', '14/03/2016', 'Sneha Patil', 'sneha@example.com', '9876543210', '', '']])),
+    importTpl: () => download('veyra-academy-players.csv', '\ufeff' + csv([IMPORT_COLS.map(c => c[0]), ['Aarav Patil', (B.batches[0] || { name: 'U-10' }).name, '7', '14/03/2016', 'Sneha Patil', 'sneha@example.com', '9876543210', '', '', '']])),
     importGo: async () => { const M = U.modal; const map = {}; let gap = false; document.querySelectorAll('.imp-map').forEach(x => { if (!x.value) gap = true; map[x.dataset.from] = x.value; }); if (gap) return toast('Pick a batch for every name first');
       const rows = M.rows.map(r => Object.prototype.hasOwnProperty.call(map, r.batch || '') ? Object.assign({}, r, { batch: map[r.batch || ''] }) : Object.assign({}, r, { batch: (impBatch(r.batch) || {}).name || r.batch }));
       const r = await act('player.import', { rows }, { quiet: true }); if (r && r.data) { U.modal = { t: 'import', done: r.data }; rerender(); } },
@@ -216,7 +224,7 @@ document.addEventListener('change', async e => {
   }
 });
 /* player import: CSV from Excel or Google Sheets */
-const IMPORT_COLS = [['Player name', 'name', /^(player\s*)?name$|^player$|^child/], ['Batch', 'batch', /^batch|^group|^team/], ['Jersey no', 'no', /jersey|^no\.?$|^number/], ['Date of birth', 'dob', /birth|dob/], ['Parent name', 'parentName', /parent.*name|father|mother|guardian/], ['Parent email', 'parentEmail', /e-?mail/], ['Parent phone', 'parentPhone', /phone|mobile|whatsapp|contact/], ['Monthly fee', 'fee', /^(?!.*(regist|admission|pending|due)).*fee/], ['Joined on', 'joined', /join/]];
+const IMPORT_COLS = [['Player name', 'name', /^(player\s*)?name$|^player$|^child/], ['Batch', 'batch', /^batch|^group|^team/], ['Jersey no', 'no', /jersey|^no\.?$|^number/], ['Date of birth', 'dob', /birth|dob/], ['Parent name', 'parentName', /parent.*name|father|mother|guardian/], ['Parent email', 'parentEmail', /e-?mail/], ['Parent phone', 'parentPhone', /phone|mobile|whatsapp|contact/], ['Monthly fee', 'fee', /^(?!.*(regist|admission|pending|due)).*fee/], ['Joined on', 'joined', /join/], ['Address', 'addr', /address|^area$|locality/]];
 function parseCSV(text) {
   text = text.replace(/^\ufeff/, ''); const rows = []; let row = [], f = '', q = false;
   const sep = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';

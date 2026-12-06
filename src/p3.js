@@ -181,7 +181,9 @@ function parentHome() {
   const nx = nextSession(p); const tm = todayMarks(b.id); const mk = tm && tm.marks[p.id];
   const inj = B.injuries.find(i => i.pid === p.id && i.status !== 'fit');
   const ups = []; B.tournaments.forEach(t => t.matches.forEach(m => { if (!m.score && m.date >= B.today && (t.squad.includes(p.id) || t.batch === p.batch)) ups.push({ t, m }); })); ups.sort((x, y) => (x.m.date + x.m.time).localeCompare(y.m.date + y.m.time));
+  const pm = missOf(p).filter(k => k !== 'email');
   return `${tabs}
+  ${pm.length ? `<div class="banner warn"><span class="grow"><b>${esc(B.academy.name)} needs a few details</b> for ${esc(first(p.name))}: ${esc(C.missText(pm))}.</span><button class="btn btn-primary btn-sm" type="button" data-act="myDetails" data-p="${p.id}">Add now</button></div>` : ''}
   <div class="hero-card glow"><div class="who">${jersey(p, 'lg')}<div><span class="label">${esc(b.name)}</span><h2 class="disp" style="font-size:36px;margin-top:6px">${esc(p.name)}</h2><small style="font-size:13px">${/^coach\b/i.test(coachName(b)) ? "" : "Coach "}${esc(coachName(b))} · ${esc(ground(b.ground).name)}</small>${mapUrl(ground(b.ground)) ? `<a class="dir-link" href="${esc(mapUrl(ground(b.ground)))}" target="_blank" rel="noopener">${ic('pin')}Directions</a>` : ''}</div></div>
   <div class="divider"></div><div class="between"><div><span class="label">Next session</span><b style="display:block;font-size:17px;margin-top:6px">${nx ? (nx === B.today ? 'Today' : T.dayShort(nx)) + ', ' + T.t12(b.time) : 'Not scheduled'}</b></div>${mk ? `<span class="pill ${mk === 'A' ? 'p-bad' : mk === 'L' ? 'p-warn' : 'p-ok'}">${{ P: 'Present today', L: 'Late today', A: 'Absent today' }[mk]}</span>` : ''}</div></div>
   ${inj ? `<div class="banner warn">${ic('shield')}<span class="grow"><b>${esc(inj.what)}.</b> ${inj.status === 'out' ? 'Resting from training' : 'Light training only'}${inj.back ? ', back around ' + T.short(inj.back) : ''}.</span></div>` : ''}

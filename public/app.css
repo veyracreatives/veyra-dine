@@ -542,3 +542,13 @@ a.tick{text-decoration:none}
 @media (max-width:1200px){.ph-grid{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:760px){.ph-how,.ph-grid{grid-template-columns:1fr}.ph-verify{flex-direction:column;align-items:stretch}}
 @media (max-width:1180px){.lp-nav{display:none}.lp-cta{margin-left:auto}}
+/* missing details (1.18.0) */
+.miss-bar{padding:0 16px 14px}
+.miss-box{display:grid;gap:12px;padding:14px 16px;border-radius:14px;background:color-mix(in srgb,var(--warn) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--warn) 38%,transparent);margin-top:14px}
+.miss-box small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
+.miss-box .hstack{flex-wrap:wrap;gap:8px}
+.ask-list .row{gap:10px}
+.ask-list small{display:block;font-size:12.5px;overflow-wrap:anywhere}
+.chk-row{display:flex;gap:10px;align-items:center;font-weight:600;font-size:14px}
+.chk-row input{width:20px;height:20px}
+.ask-list .who small{white-space:normal;overflow:visible;text-overflow:clip}

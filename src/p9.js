@@ -69,7 +69,7 @@ const mkShare = (path, label) => `<button class="btn btn-ghost btn-sm" type="but
 const mkDays = ds => ds.length === 7 ? 'Every day' : ds.slice().sort().map(d => C.DOW[d]).join(', ');
 
 /* 1. get new parents */
-/* Find pictures (1.19.0): cover + up to 6 photos; with no cover, parents see a picture for your sport */
+/* Find pictures (1.19.1): cover + up to 6 photos; with no cover, parents see a picture for your sport */
 function mkPics(L, s) {
   const ph = L.photos || [], cover = L.cover || s.sportImg || `/sport-img/${B.academy.sport || 'football'}.jpg`;
   return `<div class="card"><div class="card-h"><div><h3>Pictures</h3><div class="sub">Parents see these first. Use real photos of your sessions and ground.</div></div>${ic('eye')}</div><div class="card-b" style="display:grid;gap:16px">

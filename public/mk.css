@@ -112,3 +112,5 @@ a.mk-card:hover{border-color:var(--brand);transform:translateY(-2px)}
 
 /* 1.20.1: small phones (320-374px): header fits without sideways scroll */
 @media (max-width:374px){.mk-top-in{gap:8px}.mk-home{padding:7px 11px}.mk-home .l,.mk-home .s{display:none}}
+/* 1.20.1: laptops and desktops: the top menu stays on one line (it wrapped "For academies" to a second row) */
+@media (min-width:1261px){.mk-top-in{gap:12px}.mk-nav{flex-wrap:nowrap;gap:2px}.mk-nav a{padding:8px 7px;font-size:13.5px}.mk-nav .mk-cta{margin-left:4px}}

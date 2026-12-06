@@ -64,4 +64,6 @@ Ten add-ons that earn for the academy and for Veyra, all managed in the HQ app's
 - Every day, uploaded player forms, fee screenshots and academy logos are also copied to `data/backups/uploads/` (new and changed files only; nothing is ever deleted there).
 - Try limits use the visitor's real address from Caddy, and old tries are forgotten so memory stays small.
 - Small phones (320 px): the website and marketplace headers fit without sideways scrolling.
+- Marketplace top menu stays on one line on laptops and desktops ("For academies" used to drop to a second row).
+- `/cover` shows a "Sports cover is coming soon" page (hidden from Google, no form) until HQ switches cover on and adds the partner.
 No data changes: data/ is read exactly as before.

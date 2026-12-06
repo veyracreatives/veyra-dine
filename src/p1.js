@@ -42,6 +42,13 @@ const askQueue = () => askList().filter(p => !p.dreq || T.date(p.dreq) !== B.tod
 const askState = p => p.dfill && (!p.dreq || p.dfill > p.dreq) ? `Family added details ${when(p.dfill).toLowerCase()}` : p.dreq ? `Asked ${when(p.dreq).toLowerCase()}` : 'Not asked yet';
 /* academy logo (1.19.0): falls back to initials */
 const acLogo = cls => B && B.academy.logo ? `<img class="av ac-logo ${cls || ''}" src="${esc(B.academy.logo)}" alt="${esc(B.academy.name)} logo">` : av(B ? B.academy.name : '', cls);
+/* brand colour (1.20.0): the strongest colour in the logo, for receipts and emails */
+function canvasColor(c) { try { const t = document.createElement('canvas'); t.width = t.height = 48; const x = t.getContext('2d'); x.drawImage(c, 0, 0, 48, 48); const d = x.getImageData(0, 0, 48, 48).data; const box = {};
+  for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (d[i + 3] < 200) continue; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn < 40 || mx < 50) continue;
+    const k = (r >> 5) + ',' + (g >> 5) + ',' + (b >> 5); const o = box[k] || (box[k] = { w: 0, c: 0, r: 0, g: 0, b: 0 }); o.w += 1 + (mx - mn) / 128; o.c++; o.r += r; o.g += g; o.b += b; }
+  const top = Object.values(box).sort((p, q) => q.w - p.w)[0]; if (!top || top.c < 20) return '';
+  return '#' + [top.r, top.g, top.b].map(v => Math.round(v / top.c).toString(16).padStart(2, '0')).join(''); } catch (_) { return ''; } }
+const imgColor = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(canvasColor(im)); im.onerror = () => ok(''); im.src = src; });
 const brandMark = () => B && B.academy.logo ? `<img class="ac-mark" src="${esc(B.academy.logo)}" alt="${esc(B.academy.name)} logo">` : logo();
 const mapUrl = g => !g || !g.map ? '' : /^https?:\/\//i.test(g.map) ? g.map : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(g.map);
 const ACX = () => ({ sport: B && B.academy.sport, otherName: (B && B.academy.otherName) || '', batches: (B && B.batches) || [] });
@@ -117,6 +124,7 @@ const DemoAPI = (() => {
   const no = m => Promise.reject(new Error(m));
   return {
     boot,
+    receiptData(id) { load(); return ok(C.receiptData(ac(), id)); },
     act(type, p) { load(); if (!db.ses) return no('Please log in again'); try { const me = meOf(db.ses); const r = C.act(ac(), { ...me, now: Date.now() }, type, p, env()); save(); return ok(r); } catch (e) { return Promise.reject(e); } },
     login(email, pw) { load(); const u = Object.values(db.users).find(x => x.email === String(email).toLowerCase().trim()); if (!u || u.pw !== pw) return no('That email and password do not match'); const m = db.mem.find(x => x.uid === u.id); if (!m) return no('Your academy has not added you yet'); db.ses = { uid: u.id, aid: m.aid, role: m.role, sid: m.sid }; save(); return ok(); },
     loginAs(role) { load(); const want = { admin: 'owner@kickstart.demo', manager: 'priya@kickstart.demo', coach: 'arjun@kickstart.demo', parent: 'sneha.patil@parent.demo' }[role]; const u = Object.values(db.users).find(x => x.email === want); const m = u && db.mem.find(x => x.uid === u.id && x.aid === db.demoAid); if (!m) { reset(); return this.loginAs(role); } db.ses = { uid: u.id, aid: m.aid, role: m.role, sid: m.sid }; save(); return ok(); },

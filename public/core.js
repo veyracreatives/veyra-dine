@@ -241,7 +241,12 @@ const def = (name, roles, fn) => { A[name] = { roles, fn }; };
 def('logo.set', AD, (ac, ctx, p) => {
   if (p.clear) { ac.logo = null; return { msg: 'Logo removed' }; }
   const d = String(p.data || ''); if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(d)) err('Pick a PNG, JPG or SVG logo'); if (d.length > 700000) err('This logo is too big. Try a smaller picture.');
-  ac.logo = { v: ctx.now, data: d }; return { msg: 'Logo saved. It shows in every app, on receipts and in emails.' };
+  ac.logo = { v: ctx.now, data: d }; if (/^#[0-9a-f]{6}$/i.test(p.color || '') && !ac.colorSet) ac.color = p.color.toLowerCase(); return { msg: 'Logo saved. It shows in every app, on receipts and in emails.' };
+});
+/* brand colour (1.20.0): receipts and emails use it. Picked from the logo, or set by hand in Settings */
+def('brand.color', AD, (ac, ctx, p) => {
+  if (p.auto) { delete ac.colorSet; ac.color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? p.color.toLowerCase() : ''; return { msg: 'Colour follows your logo' }; }
+  if (!/^#[0-9a-f]{6}$/i.test(p.color || '')) err('Pick a colour'); ac.color = p.color.toLowerCase(); ac.colorSet = true; return { msg: 'Colour saved. Receipts and emails use it.' };
 });
 def('academy.save', AD, (ac, ctx, p) => {
   if (p.name != null) ac.name = need(str(p.name, 80), 'Add the academy name');
@@ -529,9 +534,19 @@ function receipt(ac, ctx, pl, m, amt, via, utr, env) {
   pl.fees[m] = { st: 'paid', amt, at: ctx.now, via, receipt: no };
   ac.payments.unshift({ id: C.id('r'), pid: pl.id, m, amt, via, utr: utr || '', at: ctx.now, receipt: no, by: ctx.name });
   post(ac, ctx, { ico: 'receipt', title: `${T.monthOnly(m)} fee received for ${pl.name}`, sub: `₹${amt.toLocaleString('en-IN')} · ${via} · receipt ${no}`, aud: { pids: [pl.id] }, href: { parent: 'fees' } });
-  if (pl.parentEmail && ac.settings.chan.email) env.mail(pl.parentEmail, `Receipt ${no} from ${ac.name}`, `Hi ${pl.parentName},\n\nWe received ₹${amt.toLocaleString('en-IN')} for ${pl.name}'s ${T.monthName(m)} fee (${via}).\nReceipt: ${no}\nNo GST charged.\n\n${ac.name}\n`);
+  if (pl.parentEmail && ac.settings.chan.email) env.mail(pl.parentEmail, `Receipt ${no} from ${ac.name}: ₹${amt.toLocaleString('en-IN')} for ${pl.name}`, `Hi ${pl.parentName},\n\nWe received ₹${amt.toLocaleString('en-IN')} for ${pl.name}'s ${T.monthName(m)} fee (${via}).\nReceipt: ${no}\nThe PDF receipt is attached.\nNo GST charged.\n\n${ac.name}\n`, null, { receipt: ac.payments[0].id });
   return no;
 }
+/* everything a receipt shows (email, PDF, app) for one payment */
+C.receiptData = (ac, payId) => {
+  const x = (ac.payments || []).find(y => y.id === payId); if (!x) return null;
+  const pl = (ac.players || []).find(y => y.id === x.pid) || { name: 'Player', parentName: '' }; const b = batch(ac, pl.batch); const sp = C.spName(ac, C.batchSport(ac, pl.batch));
+  const amt = '₹' + Number(x.amt || 0).toLocaleString('en-IN'), date = T.full(T.date(x.at)), via = String(x.via || 'Cash');
+  return { id: x.id, org: ac.name, place: ac.place || '', color: ac.color || '', no: x.receipt, billTo: pl.name, billSub: [pl.parentName && pl.parentName !== 'Parent' ? 'Parent: ' + pl.parentName : '', [b && b.name, sp].filter(Boolean).join(' · ')].filter(Boolean),
+    meta: [['Receipt no.', x.receipt], ['Date paid', date], ['Payment method', via]].concat(x.utr ? [[/upi/i.test(via) ? 'UPI ref' : 'Reference', x.utr]] : []).concat(x.by ? [['Received by', x.by]] : []),
+    rows: [['Monthly fee', [b && b.name, sp].filter(Boolean).join(' · '), T.monthName(x.m), amt]], total: amt, amt: x.amt, month: T.monthName(x.m), via, utr: x.utr || '', date, parent: pl.parentName || '', player: pl.name,
+    stampSub: date.toUpperCase(), notes: ['Thank you! Your payment is received.', 'No GST charged. This receipt is made by computer and needs no signature.'], foot: 'Made with Veyra Academy · academy.veyracreatives.com' };
+};
 def('fee.approve', AD, (ac, ctx, p, env) => {
   const q = ac.queue.find(x => x.id === p.id) || err('Already handled');
   const pl = ac.players.find(x => x.id === q.pid) || err('Player not found');
@@ -832,7 +847,7 @@ C.canDo = (type, role) => !!A[type] && A[type].roles.includes(role);
 /* ctx = { uid, role, sid, name, now }. env = { ensureUser, link, unlink, resetPw, mail, url } */
 C.logoSrc = (ac, base) => !ac || !ac.logo ? '' : ac.logo.data || `${base || ''}/logo/${ac.id}?v=${ac.logo.v}`;
 C.act = (ac, ctx, type, payload, env) => {
-  if (env && env.mail) { const m = env.mail; env = Object.assign({}, env, { mail: (to, s, t) => m(to, s, t, null, { ac }) }); } // emails in the academy's name carry its logo
+  if (env && env.mail) { const m = env.mail; env = Object.assign({}, env, { mail: (to, s, t, h, o) => m(to, s, t, h || null, Object.assign({}, o, { ac })) }); } // emails in the academy's name carry its logo
   const a = A[type]; if (!a) err('Unknown action');
   if (!a.roles.includes(ctx.role)) err('Your login cannot do this', 403);
   if (!C.planActive(ac, ctx.now) && type !== 'feed.seen' && type !== 'offer.mute') err(ac.suspended ? 'This academy is paused. Contact marketing@veyracreatives.com' : 'Your plan has ended. Pick a plan in Settings & plan to keep going.', 402);
@@ -872,7 +887,7 @@ C.boot = (ac, me, now, extra) => {
   const att = {}; [today].forEach(d => { att[d] = {}; Object.entries(ac.att[d] || {}).forEach(([bid, r]) => { if (role === 'parent') { const m = {}; kids.forEach(k => { if (r.marks[k]) m[k] = r.marks[k]; }); att[d][bid] = { marks: m, at: r.at, by: r.by }; } else att[d][bid] = r; }); });
   const B = {
     v: ac.v, now, today, month, me: { uid: me.uid, role, sid: me.sid || '', name: me.name, email: me.email || '' },
-    academy: { id: ac.id, name: ac.name, logo: C.logoSrc(ac), place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
+    academy: { id: ac.id, name: ac.name, logo: C.logoSrc(ac), color: ac.color || '', colorSet: !!ac.colorSet, place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
     plan: { type: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, daysLeft: Math.max(0, Math.ceil((ac.plan.until - now) / DAY)), sportsPaid: ac.plan.type === 'trial' ? 0 : ac.plan.sports || 1 },
     batches: ac.batches.map(b => ({ ...b, off: (b.off || []).filter(d => d >= T.add(today, -7)) })), grounds: ac.grounds, staff, players, kids, myBatches,
     att, sessionsToday: C.sessionsOn(ac, today).map(b => b.id),

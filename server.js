@@ -3,6 +3,7 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), https = require('https');
 const C = require('./public/core.js');
+const RPDF = require('./public/receipt-pdf.js');
 require('./public/icons.js'); const L = require('./public/landing.js');
 const WP = require('./lib/push.js');
 const { Analytics } = require('./lib/analytics.js'); const { SEO } = require('./lib/seo.js');
@@ -81,7 +82,7 @@ function mail(to, subject, text, html, opt) {
   const s = db.hq.settings.smtp; if (!s.host || !s.user || !s.pass || !to) return Promise.resolve(false);
   try { if (!mailer || mailerKey !== s.host + s.user + s.pass) { mailer = require('nodemailer').createTransport({ host: s.host, port: +s.port || 465, secure: +s.port !== 587, auth: { user: s.user, pass: s.pass }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 }); mailerKey = s.host + s.user + s.pass; }
     const m = { from: s.from || `Veyra Academy <${s.user}>`, replyTo: (opt && opt.replyTo) || 'marketing@veyracreatives.com', to, subject, text: text + '\n\nQuestions? Reply to this email or write to marketing@veyracreatives.com' };
-    if (html) m.html = html; if (opt && opt.headers) m.headers = opt.headers;
+    if (html) m.html = html; if (opt && opt.headers) m.headers = opt.headers; if (opt && opt.attach) m.attachments = opt.attach;
     return mailer.sendMail(m).then(() => true, e => { console.error('mail', e.message); if (opt && opt.errOut) opt.errOut.err = e.message; hqLog(`Email to ${to} failed: ${e.message}`); save(); return false; }); } catch (e) { console.error('mail setup', e.message); if (opt && opt.errOut) opt.errOut.err = e.message; return Promise.resolve(false); }
 }
 const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -134,17 +135,63 @@ const env = {
   link(uid, aid, role, sid) { if (!db.mem.some(m => m.uid === uid && m.aid === aid && m.role === role)) db.mem.push({ uid, aid, role, sid: sid || '' }); },
   unlink(uid, aid, role) { db.mem = db.mem.filter(m => !(m.uid === uid && m.aid === aid && m.role === role)); Object.entries(db.sessions).forEach(([t, s]) => { if (s.uid === uid && s.aid === aid && s.role === role) delete db.sessions[t]; }); },
   resetPw(uid) { const t = tempPw(); db.users[uid].pw = hashPw(t); Object.entries(db.sessions).forEach(([k, s]) => { if (s.uid === uid) delete db.sessions[k]; }); return t; },
-  mail: (to, subject, text, html, opt) => mail(to, subject, text, html || (opt && opt.ac ? acMailHtml(opt.ac, subject, text) : undefined), opt && opt.ac ? undefined : opt),
+  mail: (to, subject, text, html, opt) => { const ac = opt && opt.ac;
+    if (ac && opt.receipt) { const r = C.receiptData(ac, opt.receipt); if (r) { const pdf = receiptPdf(ac, r); return mail(to, subject, text, receiptHtml(ac, r), pdf ? { attach: [{ filename: `Receipt-${r.no}.pdf`, content: pdf, contentType: 'application/pdf' }] } : undefined); } }
+    return mail(to, subject, text, html || (ac ? acMailHtml(ac, subject, text) : undefined), ac ? undefined : opt); },
   push: (uids, data) => { push(uids, data).catch(() => {}); }
 };
 /* academy logo (1.19.0): files in DATA/logos, served at /logo/<id>?v= */
 const LOGOS = path.join(DATA, 'logos'); try { fs.mkdirSync(LOGOS, { recursive: true }); } catch (_) {}
 const logoUrl = ac => ac && ac.logo && !ac.logo.data ? `${BASE}/logo/${ac.id}?v=${ac.logo.v}` : '';
 const acBadge = (ac, size) => { const u = logoUrl(ac), n = escH(ac.name), z = size || 48; return u ? `<img src="${u}" width="${z}" height="${z}" alt="${n}" style="width:${z}px;height:${z}px;border-radius:12px;object-fit:cover;display:block">` : `<span style="display:inline-block;width:${z}px;height:${z}px;line-height:${z}px;border-radius:12px;background:#0B5EAA;color:#fff;font-weight:bold;text-align:center;font-size:${Math.round(z * .36)}px">${escH(String(ac.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span>`; };
-function acMailHtml(ac, subject, text) { // emails sent in an academy's name (parents, coaches): its logo on top
-  const body = escH(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#0B5EAA">$1</a>').replace(/\n/g, '<br>');
-  return `<div style="font-family:Arial,sans-serif;max-width:560px;color:#14202e;font-size:15px;line-height:1.55"><table style="border-collapse:collapse;margin:0 0 18px"><tr><td style="padding:0 12px 0 0">${acBadge(ac, 48)}</td><td><b style="font-size:17px">${escH(ac.name)}</b>${ac.place ? `<div style="color:#5b6b7c;font-size:13px">${escH(ac.place)}</div>` : ''}</td></tr></table><div>${body}</div><p style="color:#8a97a6;font-size:12px;margin-top:24px;border-top:1px solid #eee;padding-top:12px">Sent for ${escH(ac.name)} by Veyra Academy. Questions? Reply to this email or write to marketing@veyracreatives.com</p></div>`;
+/* branded emails (1.20.0): the academy's colour band, logo and name on top, a white card, one button for the first link */
+const acInk = ac => RPDF.ink(ac.color || '#0B5EAA');
+function mailFrame(ac, inner, pre) {
+  const c = acInk(ac);
+  return `<!doctype html><html><body style="margin:0;padding:0;background:#f1f4f8"><div style="display:none;max-height:0;overflow:hidden">${escH(pre || '')}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f4f8;padding:24px 10px"><tr><td align="center">`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#14202e">`
+    + `<tr><td style="background:${c};padding:22px 26px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="padding-right:14px"><div style="background:#ffffff;border-radius:14px;padding:4px;display:inline-block">${acBadge(ac, 52)}</div></td><td><div style="color:#ffffff;font-size:19px;font-weight:bold;line-height:1.25">${escH(ac.name)}</div>${ac.place ? `<div style="color:#ffffff;opacity:.82;font-size:13px;margin-top:3px">${escH(ac.place)}</div>` : ''}</td></tr></table></td></tr>`
+    + `<tr><td style="padding:26px 26px 8px;font-size:15px;line-height:1.6">${inner}</td></tr>`
+    + `<tr><td style="padding:18px 26px 24px;color:#8a97a6;font-size:12px;line-height:1.5;border-top:1px solid #edf0f4">Sent for ${escH(ac.name)} by Veyra Academy. Questions? Reply to this email or write to <a href="mailto:marketing@veyracreatives.com" style="color:#8a97a6">marketing@veyracreatives.com</a></td></tr></table></td></tr></table></body></html>`;
 }
+function acMailHtml(ac, subject, text) { // every email sent in an academy's name (parents, coaches)
+  const c = acInk(ac); let btn = '';
+  const body = escH(text).replace(/(https?:\/\/[^\s<]+)/g, (u) => { if (!btn) btn = u; return `<a href="${u}" style="color:${c}">${u}</a>`; }).replace(/\n/g, '<br>');
+  if (!btn) btn = BASE + '/#login'; const label = /#login|\/#|\/$/.test(btn) || btn === BASE ? 'Open the app' : 'Open link';
+  const head = String(subject || '').replace(new RegExp('^' + String(ac.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*'), '');
+  return mailFrame(ac, `${head ? `<h2 style="margin:0 0 12px;font-size:20px;line-height:1.3;color:#14202e">${escH(head)}</h2>` : ''}${body}${btn ? `<p style="margin:22px 0 6px"><a href="${btn}" style="display:inline-block;background:${c};color:#ffffff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold">${label}</a></p>` : ''}`, subject);
+}
+function receiptHtml(ac, r) { // fee receipt laid out like a bill
+  const c = acInk(ac), row = (a, b, last) => `<tr><td style="padding:8px 0;color:#5b6b7c;font-size:14px;${last ? '' : 'border-bottom:1px solid #edf0f4'}">${escH(a)}</td><td align="right" style="padding:8px 0;font-weight:bold;font-size:14px;${last ? '' : 'border-bottom:1px solid #edf0f4'}">${escH(b)}</td></tr>`;
+  const inner = `<p style="margin:0 0 4px">Hi ${escH(r.parent && r.parent !== 'Parent' ? r.parent.split(' ')[0] : 'there')},</p><p style="margin:0 0 18px">We received your payment for ${escH(r.player)}. Thank you!</p>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #dce3eb;border-radius:14px;border-collapse:separate"><tr><td style="padding:18px 20px">`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td><div style="font-size:11px;letter-spacing:1.5px;color:#5b6b7c;font-weight:bold">RECEIPT</div><div style="font-family:Consolas,monospace;font-size:16px;font-weight:bold;margin-top:2px">${escH(r.no)}</div></td><td align="right"><span style="display:inline-block;border:2px solid #1e8e3e;color:#1e8e3e;border-radius:8px;padding:4px 12px;font-weight:bold;font-size:15px;letter-spacing:2px">PAID</span></td></tr></table>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px">${row('Player', r.player)}${r.billSub[1] ? row('Batch', r.billSub[1]) : ''}${row('For', r.month + ' fee')}${row('Date paid', r.date)}${row('Payment method', r.via + (r.utr ? ' · ' + r.utr : ''))}</table>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;background:#f6f8fb;border-radius:10px"><tr><td style="padding:14px 16px;font-weight:bold;font-size:15px">Total paid</td><td align="right" style="padding:14px 16px;font-weight:bold;font-size:22px;color:${c}">${escH(r.total)}</td></tr></table>`
+    + `</td></tr></table><p style="margin:16px 0 0;color:#5b6b7c;font-size:13px">The PDF receipt is attached. You can also download it any time in the parent app, under Fees. No GST charged.</p>`;
+  return mailFrame(ac, inner, `Receipt ${r.no}: ${r.total} received for ${r.player}`);
+}
+/* the academy logo as a picture the PDF can use: JPEG as it is, PNG turned into RGB on white */
+const logoCache = new Map();
+function logoImg(ac) {
+  if (!ac.logo || ac.logo.data) return null; const k = ac.id + ':' + ac.logo.v; if (logoCache.has(k)) return logoCache.get(k);
+  let out = null; try { const b = fs.readFileSync(path.join(LOGOS, ac.id));
+    if (b[0] === 0xff && b[1] === 0xd8) { const sz = RPDF.jpegSize(b); if (sz && sz.c === 3) out = { type: 'jpeg', w: sz.w, h: sz.h, bytes: b }; }
+    else out = pngRgb(b); } catch (e) { console.error('logo for pdf', e.message); }
+  if (logoCache.size > 200) logoCache.clear(); logoCache.set(k, out); return out;
+}
+function pngRgb(b) {
+  if (b.readUInt32BE(12) !== 0x49484452) return null; const w = b.readUInt32BE(16), h = b.readUInt32BE(20), bd = b[24], ct = b[25], il = b[28]; if (bd !== 8 || il || ![2, 6].includes(ct) || w > 2048 || h > 2048) return null;
+  const idat = []; for (let i = 8; i < b.length;) { const len = b.readUInt32BE(i), t = b.toString('latin1', i + 4, i + 8); if (t === 'IDAT') idat.push(b.slice(i + 8, i + 8 + len)); if (t === 'IEND') break; i += 12 + len; }
+  const raw = require('zlib').inflateSync(Buffer.concat(idat)), bpp = ct === 6 ? 4 : 3, stride = w * bpp, px = Buffer.alloc(h * stride), rgb = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++) { const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, o = y * stride;
+    for (let x = 0; x < stride; x++) { const a = x >= bpp ? px[o + x - bpp] : 0, up = y ? px[o - stride + x] : 0, ul = y && x >= bpp ? px[o - stride + x - bpp] : 0; let v = raw[src + x];
+      if (f === 1) v += a; else if (f === 2) v += up; else if (f === 3) v += (a + up) >> 1; else if (f === 4) { const p0 = a + up - ul, pa = Math.abs(p0 - a), pb = Math.abs(p0 - up), pc = Math.abs(p0 - ul); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : ul; }
+      px[o + x] = v & 255; } }
+  for (let i = 0, j = 0; i < w * h; i++, j += bpp) { const al = bpp === 4 ? px[j + 3] / 255 : 1; for (let c = 0; c < 3; c++) rgb[i * 3 + c] = Math.round(px[j + c] * al + 255 * (1 - al)); }
+  return { type: 'flate', w, h, bytes: require('zlib').deflateSync(rgb) };
+}
+function receiptPdf(ac, r) { try { return Buffer.from(RPDF.build(r, logoImg(ac))); } catch (e) { console.error('receipt pdf', e.message); return null; } }
 function saveLogo(ac) { // move the data URL the action stored into a file
   const m = ac.logo && ac.logo.data && /^data:image\/(png|jpeg);base64,(.+)$/.exec(ac.logo.data); if (!m) return;
   const buf = Buffer.from(m[2], 'base64'); const ok = m[1] === 'png' ? buf.slice(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) : buf[0] === 0xff && buf[1] === 0xd8;
@@ -670,6 +717,11 @@ const server = http.createServer(async (req, res) => {
         if (f.aid !== s.aid || (s.role === 'parent' && (!pl || pl.parentUid !== s.uid))) return bad(res, 'Not allowed', 403);
         return send(res, 200, fs.readFileSync(path.join(DATA, 'files', f.id)), f.type, { 'content-disposition': `inline; filename="${f.name.replace(/[^\w. -]/g, '')}"`, 'cache-control': 'private, max-age=3600' });
       }
+      if (/^\/api\/receipt\/[\w-]{1,40}\.pdf$/.test(p) && M === 'GET') { // PDF receipt: admin/manager for any player, a parent for their own child
+        const s = session(req); if (!s) return bad(res, 'Log in', 401); const ac = db.academies[s.aid]; const r = C.receiptData(ac, p.slice(13, -4)); const x = r && ac.payments.find(y => y.id === r.id); const pl = x && ac.players.find(y => y.id === x.pid);
+        if (!r || !(s.role === 'admin' || s.role === 'manager' || (s.role === 'parent' && pl && pl.parentUid === s.uid))) return bad(res, 'Not found', 404);
+        const pdf = receiptPdf(ac, r); if (!pdf) return bad(res, 'Could not make the PDF', 500);
+        res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': pdf.length, 'content-disposition': `attachment; filename="Receipt-${r.no}.pdf"`, 'cache-control': 'private, no-store' }); return res.end(pdf); }
       if (p === '/api/export' && M === 'GET') { const s = session(req); if (!s || s.role !== 'admin') return bad(res, 'Only the academy admin can download all data', 403); const ac = db.academies[s.aid]; return send(res, 200, JSON.stringify(ac, null, 2), 'application/json', { 'content-disposition': `attachment; filename="veyra-academy-${C.T.date()}.json"` }); }
       if (p === '/api/razorpay/webhook' && M === 'POST') {
         await body(req, 2e5); const sec = db.hq.settings.razorpay.webhookSecret; const sig = req.headers['x-razorpay-signature'];
@@ -799,7 +851,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/logo') { // academy logo upload / remove (admin)
         if (limited(req, 'logo', 30, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);
         const prev = ac.logo; const ctx = Object.assign(me(s), { now: Date.now() });
-        try { const r = C.act(ac, ctx, 'logo.set', b.clear ? { clear: true } : { data: b.data }, env); if (b.clear) { try { fs.unlinkSync(path.join(LOGOS, ac.id)); } catch (_) {} } else saveLogo(ac); save(); ping(ac.id); return send(res, 200, { msg: r.msg, boot: bootFor(s) }); }
+        try { const r = C.act(ac, ctx, 'logo.set', b.clear ? { clear: true } : { data: b.data, color: b.color }, env); if (b.clear) { try { fs.unlinkSync(path.join(LOGOS, ac.id)); } catch (_) {} } else saveLogo(ac); save(); ping(ac.id); return send(res, 200, { msg: r.msg, boot: bootFor(s) }); }
         catch (e) { ac.logo = prev; return bad(res, e.message, e.code && e.code >= 400 && e.code < 600 ? e.code : 400); }
       }
       if (p === '/api/act') {

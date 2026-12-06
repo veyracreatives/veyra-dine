@@ -100,6 +100,7 @@ document.addEventListener('click', async e => {
     removeStaff: () => { if (armed(a, 'Tap again: remove')) act('staff.remove', { id: d.s }); },
     staffReset: async () => showCreds(await act('staff.reset', { id: d.s })),
     addBatch: () => { if (role !== 'admin') return; openModal({ t: 'batch' }); },
+    goUpi: () => { go('admin-setup'); const t0 = Date.now(), find = () => { const i = $('#s-upi'); if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => i.focus({ preventScroll: true }), 350); } else if (Date.now() - t0 < 2000) setTimeout(find, 100); }; setTimeout(find, 120); }, // 1.20.2: checklist 'Add your UPI ID' goes straight to the UPI box
     editBatch: () => openModal({ t: 'batch', b: d.b }),
     saveBatch: () => (val('b-sp') === '__add' && !val('b-sp-new')) ? toast('Pick the new sport, or keep your sport') : act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp') === '__add' ? (val('b-sp-new') || '') : val('b-sp'), otherName: val('b-other') }),
     delBatch: () => { if (armed(a, 'Tap again: remove')) act('batch.delete', { id: d.b }); },
@@ -291,13 +292,15 @@ document.addEventListener('submit', async e => {
   if (f.id === 'authForm') {
     const kind = f.dataset.kind, em = val('f-em').toLowerCase(), pw = $('#f-pw') ? $('#f-pw').value : '';
     const btn = f.querySelector('[type=submit]'); showAuthErr('');
+    // 1.20.2: check the sign-up boxes in the order people see them, and put the cursor in the first empty one
+    if (kind === 'signup') { if (!val('f-ac')) { showAuthErr('Add your academy name'); $('#f-ac').focus(); return; } if ($('#f-sport') && !val('f-sport')) { showAuthErr('Pick your sport'); $('#f-sport').focus(); return; } if (val('f-sport') === 'other' && $('#f-other') && !val('f-other')) { showAuthErr('Type the name of your sport'); $('#f-other').focus(); return; } if (!val('f-nm')) { showAuthErr('Add your name'); $('#f-nm').focus(); return; } }
     if (kind !== 'reset' && !/^\S+@\S+\.\S+$/.test(em)) { showAuthErr('Enter your email'); $('#f-em').focus(); return; }
-    if (((kind === 'signup' && !U.gsign) || kind === 'reset') && pw.length < 8) { showAuthErr('Use at least 8 characters for the password'); return; }
+    if (((kind === 'signup' && !U.gsign) || kind === 'reset') && pw.length < 8) { showAuthErr('Use at least 8 characters for the password'); if ($('#f-pw')) $('#f-pw').focus(); return; }
     if (kind === 'signup' && (!val('f-ac') || !val('f-nm'))) { showAuthErr('Add the academy name and your name'); return; }
     btn.disabled = true;
     try {
       if (kind === 'login') { const r = await API.login(em, pw); await afterLogin(r); }
-      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), otherName: val('f-other'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), code: val('f-code'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true }, r)); toast(`Academy created. Your ${CFG.plans.trial}-day trial has started.`); }
+      else if (kind === 'signup') { const r = await API.signup({ academy: val('f-ac'), sport: val('f-sport'), otherName: val('f-other'), name: val('f-nm'), city: val('f-city'), phone: val('f-ph'), code: val('f-code'), email: em, pw, gtoken: U.gsign ? U.gsign.gtoken : undefined }); U.gsign = null; await afterLogin(Object.assign({ created: true, msg: `Welcome, ${first(val('f-nm'))}. Your ${CFG.plans.trial}-day free trial has started.` }, r)) /* 1.20.2: one message, not two stacked */; }
       else if (kind === 'forgot') { const r = await API.forgot(em); showAuthErr(''); toast(r.msg || 'If this email has an account, a link is on its way.'); }
       else if (kind === 'reset') { await API.resetPw(f.dataset.token, pw); toast('Password saved. Log in now.'); go('login'); }
     } catch (er) { showAuthErr(er.message); }

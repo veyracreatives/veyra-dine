@@ -65,3 +65,17 @@ Ten add-ons that earn for the academy and for Veyra, all managed in the HQ app's
 - Try limits use the visitor's real address from Caddy, and old tries are forgotten so memory stays small.
 - Small phones (320 px): the website and marketplace headers fit without sideways scrolling.
 No data changes: data/ is read exactly as before.
+
+## First-day fixes from a real-user check (1.20.2)
+Tested as a new owner (sign-up to first fee), a coach, a manager and a parent on phones.
+- Sign-up: no sport is picked for you ("Pick your sport"); boxes are checked top to bottom and the cursor goes to the first empty one; the password box matches the others; one welcome message; new owners start on the Dashboard with the setup checklist.
+- Checklist "Add your UPI ID" jumps straight to the UPI box.
+- A new academy's first venue is named for its sport (Court 1, Main pool, Net 1, Main pitch...). Existing academies keep their names.
+- Phones: messages show at the top while a pop-up is open, so they never cover Copy / Send on WhatsApp / Save.
+- Adult players: their login card and emails use their own name (not "Parent"), and they are not asked for a parent name.
+- Missing-details banner says what is actually missing (usually the emergency contact), not "parent details".
+- No "#0" when a player has no number; "1 player", "1 batch", "1 court" (not "1 players").
+- "Saved. Nobody was absent, so no parent was messaged." instead of "0 parents told about an absence".
+- Manager home: "Staff in today" (it counts the manager too).
+- The UPI QR code library is served from this server (public/vendor), not cdnjs, and works offline in the app.
+- Live updates start only after login (no repeated "not logged in" calls on the website).

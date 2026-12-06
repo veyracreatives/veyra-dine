@@ -756,7 +756,7 @@ const server = http.createServer(async (req, res) => {
         if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay && pay.notes && pay.notes.aid && pay.notes.plan) applyPaid(pay.notes.aid, pay.notes.plan, Math.round(pay.amount / 100), pay.id, pay.order_id, pay.notes.code, pay.notes.list);
         return send(res, 200, { ok: true });
       }
-      const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo|emails|promo|verify-file)$/.test(p);
+      const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo|emails|promo|verify-file|insights)$/.test(p);
       if (M !== 'POST' && !hqGet) return bad(res, 'Not found', 404);
       const b = hqGet ? {} : await body(req, p === '/api/upload' || p === '/api/verify/proof' ? 7e6 : p === '/api/d/save' ? 9e6 : p === '/api/logo' ? 1e6 : 2e5);
 

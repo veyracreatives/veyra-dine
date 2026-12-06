@@ -61,6 +61,10 @@ document.addEventListener('click', async e => {
     editPlayer: () => openModal({ t: 'addPlayer', p: d.p }),
     viewPlayer: () => openModal({ t: 'player', p: d.p }),
     pMiss: () => { U.pm = !U.pm; rerender(); },
+    lgBg: () => { U.lg.bg = d.v; rerender(); setTimeout(lgDraw); },
+    lgClear: async () => { if (!confirm('Remove your academy logo? Your initials show instead.')) return; try { const r = LIVE ? await API.logo({ clear: true }) : await API.act('logo.set', { clear: true }); if (r && r.boot) B = r.boot; else await refresh(true); rerender(); toast('Logo removed'); } catch (er) { fail(er); } },
+    lgSave: async () => { const c = $('#lgc'); if (!c) return; let data = c.toDataURL('image/png'); if (data.length > 650000) { U.lg.bg = 'white'; lgDraw(); data = c.toDataURL('image/jpeg', .9); }
+      try { const r = LIVE ? await API.logo({ data }) : await API.act('logo.set', { data }); if (r && r.boot) B = r.boot; else await refresh(true); U.modal = null; U.lg = null; rerender(); toast((r && r.msg) || 'Logo saved'); } catch (er) { fail(er); } },
     askAll: () => openModal({ t: 'askAll' }),
     dAsked: () => { const ids = [d.p]; act('details.asked', { pids: ids }, { keep: true, quiet: true }); },
     askNext: () => { const p = askQueue()[0]; if (!p) return toast('Everyone in this list was asked today'); window.open(waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p))), '_blank', 'noopener'); act('details.asked', { pids: [p.id] }, { keep: true, quiet: true }); },
@@ -191,6 +195,17 @@ function readSc() { if (!U.modal || !U.modal.sc) return; U.modal.sc = U.modal.sc
 function readPlan() { if (!U.planEdit) return; const f = $('#pl-focus'), n = $('#pl-note'); if (f) U.planEdit.focus = f.value; if (n) U.planEdit.note = n.value; }
 function readProg() { const n = $('#progNote'); if (n && U.prog[U.progP]) U.prog[U.progP].note = n.value; }
 
+/* logo cropper: zoom with the slider, drag to move */
+function lgDraw() { const c = $('#lgc'), L = U.lg; if (!c || !L || !L.img) return; const g = c.getContext('2d'), S = 512; g.clearRect(0, 0, S, S); if (L.bg === 'white') { g.fillStyle = '#fff'; g.fillRect(0, 0, S, S); }
+  const w = L.img.naturalWidth || 512, h = L.img.naturalHeight || 512, k = Math.min(S / w, S / h) * L.z, dw = w * k, dh = h * k; g.drawImage(L.img, (S - dw) / 2 + L.x, (S - dh) / 2 + L.y, dw, dh); }
+function lgLoad(file) { if (!/^image\/(png|jpeg|svg\+xml|webp)$/.test(file.type)) return toast('Pick a PNG, JPG or SVG file'); if (file.size > 8 * 1024 * 1024) return toast('Pick a file under 8 MB');
+  const img = new Image(), url = URL.createObjectURL(file); img.onload = () => { U.lg = { img, z: 1, x: 0, y: 0, bg: file.type === 'image/jpeg' ? 'white' : 'none' }; openModal({ t: 'logo' }); setTimeout(lgDraw, 30); }; img.onerror = () => toast('Could not open this picture. Try a PNG or JPG.'); img.src = url; }
+let lgDrag = null;
+document.addEventListener('pointerdown', e => { if (e.target.id !== 'lgc' || !U.lg) return; const r = e.target.getBoundingClientRect(); lgDrag = { sx: e.clientX, sy: e.clientY, x: U.lg.x, y: U.lg.y, k: 512 / r.width }; e.target.setPointerCapture(e.pointerId); });
+document.addEventListener('pointermove', e => { if (!lgDrag || !U.lg) return; U.lg.x = lgDrag.x + (e.clientX - lgDrag.sx) * lgDrag.k; U.lg.y = lgDrag.y + (e.clientY - lgDrag.sy) * lgDrag.k; lgDraw(); });
+document.addEventListener('pointerup', () => { lgDrag = null; });
+document.addEventListener('input', e => { if (e.target.id === 'lg-z' && U.lg) { U.lg.z = +e.target.value; lgDraw(); } });
+document.addEventListener('change', e => { if (e.target.id === 'lg-file' && e.target.files[0]) { lgLoad(e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'pq') { U.pq = t.value; const pos = t.selectionStart; rerender(); const n = $('#pq'); n.focus(); n.setSelectionRange(pos, pos); }

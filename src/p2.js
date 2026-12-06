@@ -90,12 +90,12 @@ function shell(role, tab, body) {
     : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="install">${ic('phone')}Install the app</a><a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
   return `<div class="shell">
   <aside class="side"><a class="brand" href="#${role}">${logo()}<div><b>VEYRA ACADEMY</b><small>${R.label} app</small></div></a>
-    ${role === 'parent' ? '' : `<div class="academy">${av(B.academy.name, 'sm')}<div><b>${esc(B.academy.name)}</b><small>${esc(B.academy.place)}</small></div></div>`}
+    ${role === 'parent' && !B.academy.logo ? '' : `<div class="academy">${acLogo('sm')}<div><b>${esc(B.academy.name)}</b><small>${esc(B.academy.place)}</small></div></div>`}
     <nav class="nav" aria-label="${R.label}">${navHTML}</nav>
     <div class="side-foot">${planBox}<button class="who" type="button" data-act="account" style="padding:8px;border:0;background:none;text-align:left;width:100%;cursor:pointer;color:inherit">${av(B.me.name)}<div><b>${esc(B.me.name)}</b><small>${role === 'parent' ? 'Parent' : role === 'admin' ? 'Academy owner' : esc((myStaff() || {}).title || R.label)}</small></div></button></div>
   </aside>
   <div class="main">
-    <header class="top">${logo('m-brand')}<h1>${navL(cur[1])}</h1>
+    <header class="top">${B.academy.logo ? `<img class="m-brand ac-logo-m" src="${esc(B.academy.logo)}" alt="${esc(B.academy.name)} logo">` : logo('m-brand')}<h1>${navL(cur[1])}</h1>
       <div class="top-actions">
         <div class="role-switch"><button class="btn btn-ghost btn-sm" type="button" data-act="menu" aria-expanded="${U.menu}">${ic(LIVE ? 'players' : 'swap')}<span class="hide-sm">${LIVE ? esc(first(B.me.name)) : 'Preview as ' + R.label}</span><span class="sr">Menu</span></button>
         ${U.menu ? `<div class="menu" role="menu">${menuItems}</div>` : ''}</div>

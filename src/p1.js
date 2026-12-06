@@ -40,6 +40,9 @@ const askBtn = (p, label, cls) => dLink(p) ? `<a class="btn ${cls || 'btn-quiet'
 const askList = () => B.players.filter(p => missOf(p).length && (U.pb === 'all' || p.batch === U.pb));
 const askQueue = () => askList().filter(p => !p.dreq || T.date(p.dreq) !== B.today);
 const askState = p => p.dfill && (!p.dreq || p.dfill > p.dreq) ? `Family added details ${when(p.dfill).toLowerCase()}` : p.dreq ? `Asked ${when(p.dreq).toLowerCase()}` : 'Not asked yet';
+/* academy logo (1.19.0): falls back to initials */
+const acLogo = cls => B && B.academy.logo ? `<img class="av ac-logo ${cls || ''}" src="${esc(B.academy.logo)}" alt="${esc(B.academy.name)} logo">` : av(B ? B.academy.name : '', cls);
+const brandMark = () => B && B.academy.logo ? `<img class="ac-mark" src="${esc(B.academy.logo)}" alt="${esc(B.academy.name)} logo">` : logo();
 const mapUrl = g => !g || !g.map ? '' : /^https?:\/\//i.test(g.map) ? g.map : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(g.map);
 const ACX = () => ({ sport: B && B.academy.sport, otherName: (B && B.academy.otherName) || '', batches: (B && B.batches) || [] });
 const SPK = bid => C.batchSport(ACX(), bid); // sport key of a batch (its own, or the academy's main sport)
@@ -163,6 +166,7 @@ const LiveAPI = (() => {
     autopayStart: () => autopayWithRazorpay(),
     autopayOff: () => req('/api/plan/autopay/off', {}),
     promo: (path, b) => req(path, b),
+    logo: b => req('/api/logo', b),
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
     subscribe(cb) {
       let es, wait = 1000;

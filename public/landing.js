@@ -126,7 +126,8 @@ function render(cfg, IC) {
   return `<div class="lp">
   <header class="lp-head"><div class="wrap">
     <a class="brand" href="#">${logo()}<div><b>VEYRA ACADEMY</b><small>Academy app</small></div></a>
-    <nav class="lp-nav" aria-label="Main"><a href="#features" data-scroll="features">Features</a><a href="#apps" data-scroll="apps">Apps</a><a href="#connected" data-scroll="connected">How it connects</a><a href="#grow" data-scroll="grow">Grow</a><a href="#partners" data-scroll="partners">Partners</a><a href="#pricing" data-scroll="pricing">Pricing</a><a href="#faq" data-scroll="faq">FAQ</a></nav>
+    <nav class="lp-nav" aria-label="Main"><a href="#features" data-scroll="features">Features</a><a href="#grow" data-scroll="grow">Grow</a><a href="#partners" data-scroll="partners">Partners</a><a href="#pricing" data-scroll="pricing">Pricing</a><a href="#faq" data-scroll="faq">FAQ</a><a class="lp-hl" href="/find">${ic('search')}Find an academy</a><a class="lp-hl" href="/advertise">${ic('megaphone')}Advertise</a></nav>
+    <details class="lp-more"><summary class="btn btn-ghost" aria-label="Menu">${ic('menu')}<span>Menu</span></summary><div class="lp-more-p"><a class="lp-hl" href="/find">${ic('search')}Find an academy near you</a><a class="lp-hl" href="/advertise">${ic('megaphone')}Advertise to academies</a><hr><a href="#features" data-scroll="features">Features</a><a href="#apps" data-scroll="apps">Apps</a><a href="#connected" data-scroll="connected">How it connects</a><a href="#grow" data-scroll="grow">Grow</a><a href="#partners" data-scroll="partners">Partners</a><a href="#pricing" data-scroll="pricing">Pricing</a><a href="#faq" data-scroll="faq">FAQ</a><a href="#login">Log in</a><a href="#" class="lp-more-app" data-act="install">Get the app</a></div></details>
     <div class="lp-cta"><button class="btn btn-ghost get-app" type="button" data-act="install" aria-label="Install the app">${ic('phone')}<span>Get the app</span></button><a class="btn btn-ghost login" href="#login">Log in</a><a class="btn btn-primary" href="#signup">Free trial</a></div>
   </div></header>
   <main>
@@ -136,6 +137,7 @@ function render(cfg, IC) {
       <h1 class="disp"><span class="ln">Run your sports</span><span class="ln">academy <em>like a pro</em></span></h1>
       <p class="lead">Attendance, fees, coaches and parents in one app. Coaches mark a session in 30 seconds. Parents pay by UPI and see every session. You see everything, live.</p>
       <div class="hstack"><a class="btn btn-primary btn-lg" href="#signup">Start ${P.trial}-day free trial ${ic('arrow')}</a><a class="btn btn-ghost btn-lg" href="${demo}#admin">Try the live demo</a></div>
+      <div class="hero-links"><a href="/find">${ic('search')}<span><b>Parents:</b> find an academy near you</span>${ic('arrow')}</a><a href="/advertise">${ic('megaphone')}<span><b>Brands:</b> advertise to academies</span>${ic('arrow')}</a></div>
       <div class="sports-row">${[['⚽', 'Football'], ['🏏', 'Cricket'], ['🏸', 'Badminton'], ['🎾', 'Tennis'], ['🏀', 'Basketball'], ['🏊', 'Swimming'], ['⛸️', 'Skating'], ['🏃', 'Athletics'], ['🥋', 'Martial arts']].map(([e, x]) => `<a class="sport-ic" href="#sports" title="${x}"><span aria-hidden="true">${e}</span>${x}</a>`).join('')}<a class="sport-ic more" href="#sports">+ 12 more sports</a></div>
       <div class="trust"><span>${ic('ok')}No card needed</span><span>${ic('ok')}Phone, tablet and laptop</span><span>${ic('ok')}Sign in with Google</span></div>
     </div>

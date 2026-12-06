@@ -806,7 +806,7 @@
         <p class="muted" style="margin:0 0 10px;font-size:13px">${list.length} customers · ${list.reduce((a, c) => a + c.points, 0)} points unused (worth ${cur(Math.round(list.reduce((a, c) => a + c.points, 0) * L.value))})</p>
         ${f.length ? `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Customer</th><th class="r">Points</th><th class="r hide-sm">Visits</th><th class="r hide-sm">Spent</th><th></th></tr></thead><tbody>${f.map(c => `<tr><td><b>${esc(c.name || '–')}</b><br><span class="muted">${c.phone}</span></td><td class="r"><b>${c.points}</b></td><td class="r hide-sm">${c.visits}</td><td class="r hide-sm">${cur(c.spent)}</td><td class="r"><button class="btn btn-sm" data-adj="${c.phone}">Change</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${icon('user', 36)}<div>${list.length ? 'No match' : 'No customers yet. Points start when guests or staff add a mobile number to an order.'}</div></div>`}`;
       const cq = o.querySelector('#cq'); cq.oninput = e => { q = e.target.value.trim().toLowerCase(); const pos = e.target.selectionStart; draw(); const n = o.querySelector('#cq'); n.focus(); n.setSelectionRange(pos, pos); };
-      o.querySelector('#ccsv').onclick = () => { const qq = v => `"${String(v ?? '').replace(/"/g, '""')}"`; const rows = [['Name', 'Mobile', 'Points', 'Visits', 'Spent', 'Last visit'].map(qq).join(',')].concat(list.map(c => [c.name, c.phone, c.points, c.visits, c.spent, (c.lastAt || '').slice(0, 10)].map(qq).join(','))); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv' })); a.download = 'loyalty-customers.csv'; a.click(); };
+      o.querySelector('#ccsv').onclick = () => { const qq = v => `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v ?? '')).replace(/"/g, '""')}"`; const rows = [['Name', 'Mobile', 'Points', 'Visits', 'Spent', 'Last visit'].map(qq).join(',')].concat(list.map(c => [c.name, c.phone, c.points, c.visits, c.spent, (c.lastAt || '').slice(0, 10)].map(qq).join(','))); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv' })); a.download = 'loyalty-customers.csv'; a.click(); };
       o.querySelectorAll('[data-adj]').forEach(b => b.onclick = async () => {
         const c = list.find(x => x.phone === b.dataset.adj);
         const m = modal(`<form><div class="sheet-head"><h3>${esc(c.name || c.phone)}</h3><button type="button" class="icon-btn" data-close>${icon('x', 20)}</button></div><div class="sheet-body form">
@@ -1133,7 +1133,7 @@
       printBill({ table: { name: o.tableName }, when: o.createdAt, orders: [o], people: o.customerName ? [{ name: o.customerName }] : [], lines: o.items.map(l => ({ name: l.name, qty: l.qty, price: l.price })), discount: o.discount || 0, coupons: o.coupon ? [o.coupon] : [], total: o.total, paid: [] }); });
     const csv = document.getElementById('csv');
     if (csv) csv.onclick = () => {
-      const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const q = v => `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v ?? '')).replace(/"/g, '""')}"`;
       const rows = [['Order', 'Date', 'Time', 'Type', 'Table', 'Platform order no.', 'Customer', 'Items', 'Status', 'Total'].map(q).join(',')].concat(R.list.map(o => [o.number, dkey(Date.parse(o.createdAt)), new Date(o.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), o.channel === 'swiggy' ? 'Swiggy' : o.channel === 'zomato' ? 'Zomato' : o.tableName === 'Counter' || o.tableName === 'Takeaway' ? 'Takeaway / counter' : 'Dine-in', o.tableName, o.platformRef || '', o.customerName, o.items.map(l => `${l.qty} x ${l.name}`).join('; '), o.status, o.total].map(q).join(',')));
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv' }));
       a.download = `orders-${S.rFrom}${one ? '' : '-to-' + S.rTo}.csv`; a.click();
@@ -1169,7 +1169,7 @@
     box.querySelectorAll('[data-wssort]').forEach(b => b.onclick = () => { S.wsSort = b.dataset.wssort; drawWhatSells(R, one); });
     const all = box.querySelector('#wsAll'); if (all) all.onclick = () => { S.wsAll = !S.wsAll; drawWhatSells(R, one); };
     box.querySelector('#wsCsv').onclick = () => {
-      const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const q = v => `"${(typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v ?? '')).replace(/"/g, '""')}"`;
       const rows = [['Dish', 'Category', 'Sold', 'Share of items %', 'Sales', 'Share of sales %', 'In orders %'].map(q).join(',')]
         .concat(R.dishes.map(d => [d.name, d.category, d.qty, pct(d.qty, totalQty).toFixed(1), d.sales, pct(d.sales, base).toFixed(1), pct(d.orders, R.orders).toFixed(1)].map(q).join(',')))
         .concat(R.notSold.map(n => [n.name, n.category, 0, 0, 0, 0, 0].map(q).join(',')))
@@ -1674,14 +1674,14 @@
     draw();
     const gq = box.querySelector('#gq'); if (gq) gq.oninput = () => { q = gq.value; draw(); };
     const gc = box.querySelector('#gcsv'); if (gc) gc.onclick = () => {
-      const cell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v;
+      const cell = v => { v = v == null ? '' : v; if (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v; }; /* 1.0.20: no spreadsheet formulas from guest names */
       const csv = [['Name', 'Mobile', 'Email', 'Orders', 'Spent', 'First visit', 'Last visit', 'Offer emails', 'Offer notifications'], ...list.map(g => [g.name, g.phone, g.email, g.orders, g.spent, g.createdAt.slice(0, 10), g.lastAt.slice(0, 10), g.offers && g.offers.mail ? 'Yes' : 'No', g.offers && g.offers.push ? 'Yes' : 'No'])].map(r => r.map(cell).join(',')).join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'guests.csv'; a.click();
     };
   }
   function resetGuest(g) {
     const pw = String(Math.floor(1000 + Math.random() * 9000));
-    confirmBox(`Reset password for ${g.name}?`, `Their new password will be ${pw}. Tell them, and they can log in with it.`, 'Reset password').then(async ok => {
+    confirmBox(`Reset password for ${esc(g.name)}?`, `Their new password will be ${pw}. Tell them, and they can log in with it.`, 'Reset password').then(async ok => {
       if (!ok) return;
       try { await api(`/api/admin/guests/${g.id}/password`, { method: 'POST', body: { password: pw } }); toast(`${icon('check', 18)} New password for ${esc(g.name)}: <b>${pw}</b>`, 'ok'); } catch (err) { toast(esc(err.message), 'error'); }
     });
@@ -1897,7 +1897,7 @@
     c.querySelectorAll('[data-cedit]').forEach(b => b.onclick = () => couponForm(list.find(x => x.id === b.dataset.cedit), () => renderOffers(c)));
     c.querySelectorAll('[data-csend]').forEach(b => b.onclick = async () => {
       const x = list.find(y => y.id === b.dataset.csend);
-      if (!(await confirmBox(`Send ${x.code} to your customers?`, `${A ? A.reach : 'Your'} customer${A && A.reach === 1 ? '' : 's'} will get “${x.label}” as a phone notification${A && A.emailReady ? ' and an email' : ''}. This can't be undone.`, 'Send now'))) return;
+      if (!(await confirmBox(`Send ${esc(x.code)} to your customers?`, `${A ? A.reach : 'Your'} customer${A && A.reach === 1 ? '' : 's'} will get “${esc(x.label)}” as a phone notification${A && A.emailReady ? ' and an email' : ''}. This can't be undone.`, 'Send now'))) return;
       b.disabled = true;
       try { await api(`/api/admin/coupons/${x.id}/announce`, { method: 'POST', body: {} }); toast(`${icon('check', 18)} Sending ${esc(x.code)} to your customers`, 'ok'); }
       catch (err) { toast(esc(err.message), 'error'); }

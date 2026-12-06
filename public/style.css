@@ -337,3 +337,5 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 .show-sm{display:none}
 @media (max-width:640px){.show-sm{display:block}}
 tr.cd1 td{border-bottom:0!important}
+/* optional Verified badge (1.17.0) */
+.vf-badge{display:inline-flex;align-items:center;gap:4px;font:700 12px/1 var(--f-body,Inter,sans-serif);color:#065F46;background:#D1FAE5;border-radius:99px;padding:4px 9px;white-space:nowrap;vertical-align:middle;justify-self:start}

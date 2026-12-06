@@ -19,19 +19,39 @@ function marketSection(ic) {
     ['insurance', 'shield', 'Sports cover', 'Players and parents can ask a licensed insurance partner about cover for injuries. Veyra only passes on the request they agree to share.'],
     ['reports', 'chart', 'Data reports', 'Brands and investors buy reports on demand, fees and timings by sport and city. Anonymous: groups under 5 are hidden, and no child is ever named.']
   ];
-  const others = [
-    ['Parents', 'Find an academy near you and book a trial class. Buy event tickets.', [['/find', 'Find an academy'], ['/events', 'Events']]],
-    ['Coaches', 'Find coaching jobs and earn certificates.', [['/jobs', 'Coach jobs'], ['/courses', 'Courses']]],
-    ['Teams and organisers', 'Book a ground or court by the hour, straight from the academy.', [['/grounds', 'Book a ground'], ['/events', 'Events']]],
-    ['Brands', `Sponsor an academy near your shop, or advertise to academy owners. ₹${p('matchFee')} per academy you contact.`, [['/sponsor', 'Sponsor an academy'], ['/advertise', 'Advertise']]],
-    ['Scouts and clubs', `Search players whose parents said yes. Access is checked by hand. ₹${p('scoutPass')} for 30 days.`, [['/scouts', 'Apply for access']]],
-    ['Investors and researchers', 'Anonymous reports on sports academies by sport and city.', [['/reports', 'Data reports']]]
-  ];
   return `<section class="sec" id="grow" style="padding-top:0"><div class="wrap">
     <div class="sec-head"><span class="eyebrow" style="justify-self:start">Grow your academy</span><h2 class="disp">More parents, more income, <em>same app</em></h2><p>Everything below is built into Veyra Academy for every sport. Turn on what you need from the Grow section of the admin app. Each new trial request, order, booking and ticket also reaches you by app notification and email.</p></div>
     <div class="fgrid mk-lgrid rv">${own.map(([k, i, h, t]) => `<div class="fitem" data-mkon="${k}"${k === 'insurance' ? ' hidden' : ''}>${ic(i)}<div><h3>${h}</h3><p>${t}</p></div></div>`).join('')}</div>
-    <div class="sec-head" style="margin-top:72px"><span class="eyebrow" style="justify-self:start">Not an academy?</span><h2 class="disp">For brands, organisers, <em>coaches and scouts</em></h2><p>Veyra connects academies with the people around them. Children’s details stay with the academy and the parent.</p></div>
-    <div class="mk-lfor rv">${others.map(([h, t, l]) => `<div class="mk-lcard"><h3>${h}</h3><p>${t}</p><div class="mk-llinks">${l.map(([u, n]) => `<a href="${u}">${n} ${ic('arrow')}</a>`).join('')}</div></div>`).join('')}</div>
+  </div></section>`;
+}
+/* Everyone who is not an academy: what they get, the price, how it works, and the optional Verified badge (1.17.0).
+   Prices for ads and tournaments come from HQ (cfg.promo); marketplace prices fill in from /api/mk/info (data-mkp). */
+function partnerHub(ic, PR) {
+  PR = PR || {}; const r = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'), p = k => `₹<b data-mkp="${k}">${MK_P[k]}</b>`;
+  const rad = PR.radius || {};
+  const cards = [
+    ['megaphone', 'Brands, kit shops and turfs', 'Advertise to academy owners', [`Your offer shows to owners and managers of academies that run your sport: a sponsored card in their app, a spot in their fortnightly sport email, and at most one phone notification a week.`, `Pick cities, a distance from a city, whole states or all of India.`, `You get a private report link with views and clicks.`],
+      [['Per city', r(PR.city) + ' a week'], ['Distance from a city', 'from ' + r(rad[10]) + ' a week'], ['Per state', r(PR.state) + ' a week'], ['All of India', r(PR.india) + ' a week']], 'Parents and children never see ads.', [['/advertise', 'Advertise now'], ['/sponsor', 'Sponsor one academy']], 'brand'],
+    ['trophy', 'Tournament organisers', 'List your tournament', [`Academies that run your sport see it in "Tournaments near you", nearest first.`, `They tap Interested and tell you how many players and which age groups. The request comes straight to your email.`, `Your report link shows every interested academy.`],
+      [['Basic listing', PR.basicFree === false ? r(PR.featured) : 'Free'], ['Featured', r(PR.featured) + ' one time']], 'Featured: top of the list, in the sport email and one phone notification to nearby academies.', [['/tournaments/list', 'List a tournament']], 'org'],
+    ['star', 'Sponsors', 'Sponsor a local academy', [`Academies list what a brand gets: jersey logo, banners, the tournament name.`, `You see player numbers and age groups, never children's names.`],
+      [['Contact an academy', p('matchFee') + ' each']], 'You and the academy agree the sponsorship between you.', [['/sponsor', 'See academies to sponsor']], 'sponsor'],
+    ['whistle', 'Coaches', 'Jobs and certificates', [`Apply for coach jobs at academies near you in one minute. Free.`, `Every application needs your coaching certificate: a photo or PDF of your licence or course certificate, or a Veyra certificate number. Only that academy sees it.`, `No certificate yet? Take a short Veyra course on your phone and get one.`],
+      [['Applying', 'Free'], ['Starter course', 'Free']], 'The certificate is the only document Veyra Academy ever asks for.', [['/jobs', 'Coach jobs'], ['/courses', 'Courses']], ''],
+    ['eye', 'Scouts, clubs and colleges', 'Scout players', [`Search players whose parents switched on a scout profile: first name, age group, records and the coach's comment.`, `Never a photo, surname or contact. You message through the academy.`, `Veyra checks every scout by hand before access.`],
+      [['Scout pass', p('scoutPass') + ' for 30 days']], '', [['/scouts', 'Apply for access']], 'scout'],
+    ['pin', 'Teams and event organisers', 'Book grounds, sell tickets', [`Book an academy's ground or court by the hour, when its batches are not using it.`, `Pay the academy's UPI ID straight. Event tickets come with a QR code.`],
+      [['Booking', 'Academy price'], ['Tickets', 'Academy price']], '', [['/grounds', 'Book a ground'], ['/events', 'Events']], ''],
+    ['parent', 'Parents', 'Find an academy', [`Search academies near you by sport and age, see batches and fees, and book a trial class.`, `Your child's details stay with the academy and you.`],
+      [['For parents', 'Always free']], '', [['/find', 'Find an academy'], ['/events', 'Events']], ''],
+    ['chart', 'Investors and researchers', 'Data reports', [`Reports on demand, fees and timings by sport and city.`, `Anonymous: groups under 5 are hidden and no child is ever named.`],
+      [['Reports', 'Price on each report']], '', [['/reports', 'See reports']], '']
+  ];
+  return `<section class="sec" id="partners" style="padding-top:0"><div class="wrap">
+    <div class="sec-head"><span class="eyebrow" style="justify-self:start">Not an academy?</span><h2 class="disp">Brands, organisers, coaches, <em>scouts and sponsors</em></h2><p>Reach the academies on Veyra, or work with them. Everything you need to know is here: what you get, what it costs and how it works. No GST is charged. Children's details stay with the academy and the parent.</p></div>
+    <div class="ph-how rv">${[['1', 'Fill one short form', 'On the page for what you want to do. Brands and featured tournaments pay online with Razorpay.'], ['2', 'Veyra checks it', 'Our team approves every ad, tournament and scout, usually within one working day. Not approved? Full refund.'], ['3', 'Academies see it', 'Only the academies it fits, by sport and place. You get a report link by email.']].map(([n, t, d]) => `<div><b>${n}</b><span><strong>${t}</strong>${d}</span></div>`).join('')}</div>
+    <div class="ph-grid rv">${cards.map(([i, who, h, pts, prices, small, links, vk]) => `<article class="ph-card">${ic(i)}<span class="label">${who}</span><h3>${h}</h3><ul>${pts.map(x => `<li>${x}</li>`).join('')}</ul><dl class="ph-price">${prices.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>${small ? `<p class="faint ph-small">${small}</p>` : ''}<div class="mk-llinks">${links.map(([u, n]) => `<a href="${u}">${n} ${ic('arrow')}</a>`).join('')}${vk ? `<a class="ph-vf" href="/verify?k=${vk}">Get verified (optional)</a>` : ''}</div></article>`).join('')}</div>
+    <div class="ph-verify rv"><div><span class="vf-badge">✓ Verified</span><h3>The Verified badge is optional</h3><p>Anyone can list without it. If you want academy owners to trust you more, confirm your email with a code and share whatever you have: GST, shop licence, Udyam, club letter, website or Instagram. Our team checks it once and your ads, tournaments and offers show the badge. Academy owners can get it too.</p></div><a class="btn btn-primary" href="/verify">Get the Verified badge</a></div>
   </div></section>`;
 }
 function sportsSection(ic) {
@@ -106,7 +126,7 @@ function render(cfg, IC) {
   return `<div class="lp">
   <header class="lp-head"><div class="wrap">
     <a class="brand" href="#">${logo()}<div><b>VEYRA ACADEMY</b><small>Academy app</small></div></a>
-    <nav class="lp-nav" aria-label="Main"><a href="#features" data-scroll="features">Features</a><a href="#apps" data-scroll="apps">Apps</a><a href="#connected" data-scroll="connected">How it connects</a><a href="#grow" data-scroll="grow">Grow</a><a href="#pricing" data-scroll="pricing">Pricing</a><a href="#get-app" data-scroll="get-app">Install</a><a href="#faq" data-scroll="faq">FAQ</a></nav>
+    <nav class="lp-nav" aria-label="Main"><a href="#features" data-scroll="features">Features</a><a href="#apps" data-scroll="apps">Apps</a><a href="#connected" data-scroll="connected">How it connects</a><a href="#grow" data-scroll="grow">Grow</a><a href="#partners" data-scroll="partners">Partners</a><a href="#pricing" data-scroll="pricing">Pricing</a><a href="#faq" data-scroll="faq">FAQ</a></nav>
     <div class="lp-cta"><button class="btn btn-ghost get-app" type="button" data-act="install" aria-label="Install the app">${ic('phone')}<span>Get the app</span></button><a class="btn btn-ghost login" href="#login">Log in</a><a class="btn btn-primary" href="#signup">Free trial</a></div>
   </div></header>
   <main>
@@ -169,7 +189,7 @@ function render(cfg, IC) {
     <div class="sec-head"><span class="eyebrow" style="justify-self:start">Emails that send themselves</span><h2 class="disp">Tips for <em>your sport</em>, never someone else's</h2><p>Every academy owner gets short, useful emails about the sports they actually run. A swimming academy only gets swimming. Nothing to switch on.</p></div>
     <div class="em-grid rv">${[['star', 'Your sport only', 'Feature tips, drills of the fortnight and sport news for the sports in your batches. Multi-sport academies get each of their sports.'], ['calendar', 'Festivals and big sport days', 'Diwali, Holi, Eid, Christmas, National Sports Day, plus World Cup, Wimbledon, the Masters or the Tour de France, only to the sports they fit.'], ['chart', 'Monthly report', 'On the 1st: attendance, fees collected, new players, personal bests and milestones like 100 players or your first year.'], ['gift', 'Kit offers and news', 'Twice a month: headlines for your sport and kit offers for it. Never sent to parents.'], ['eye', 'See every email', 'Our team sees whether each email was sent, opened or clicked, and a failed one is tried again by itself.'], ['x', 'One click to stop', 'Every email has an unsubscribe link. Receipts and plan reminders still come.']].map(([i, t, d]) => `<div class="card em-card">${ic(i)}<b>${t}</b><p>${d}</p></div>`).join('')}</div>
   </div></section>
-  <section class="sec" id="partners" style="padding-top:0"><div class="wrap">
+  <section class="sec" id="tournaments" style="padding-top:0"><div class="wrap">
     <div class="sec-head"><span class="eyebrow" style="justify-self:start">Tournaments and offers</span><h2 class="disp">Find tournaments <em>near you</em></h2><p>Organisers list their tournaments and academies see the nearest ones for the sports they run, with dates, age groups and fees. Send an "interested" request in one tap. Brands can show offers to academy owners. Parents and children never see ads.</p></div>
     <div class="em-grid em4 rv">${[['trophy', 'Tournaments near you', 'Nearest first, filtered by sport, distance, state or city. Only for the sports your batches play.'], ['mail', 'One-tap entry request', 'Tell the organiser how many players and which age groups. They reply straight to you.'], ['shield', 'Owners only', 'Sponsored offers show to owners and managers. Never to parents, players or coaches.'], ['bell', 'You stay in control', 'At most one notification a week, and you can turn it off.']].map(([i, t, d]) => `<div class="card em-card">${ic(i)}<b>${t}</b><p>${d}</p></div>`).join('')}</div>
     <div class="hstack" style="flex-wrap:wrap;gap:10px;margin-top:22px"><a class="btn btn-primary" href="/tournaments/list">List a tournament (free)</a><a class="btn btn-ghost" href="/advertise">Advertise to academy owners</a></div>
@@ -185,6 +205,7 @@ function render(cfg, IC) {
     <p class="muted" style="max-width:760px;margin-top:20px">Whether you run a football academy in Kharghar, a cricket academy in Vashi or a swimming school in Thane, the app works the same way: add your batches and players, give coaches the coach app, and send parents one link. Setup takes an afternoon, and we help by email.</p>
   </div></section>
   ${marketSection(ic)}
+  ${partnerHub(ic, cfg.promo)}
   <section class="sec" id="pricing" style="background:var(--surface);border-block:1px solid var(--line)"><div class="wrap">
     <div class="sec-head"><span class="eyebrow" style="justify-self:start">Pricing</span><h2 class="disp">One plan. <em>Everything in it.</em></h2><p>Unlimited players, coaches and parents. Start with ${P.trial} days free, then pay securely with Razorpay.</p></div>
     <div class="price-wrap rv">
@@ -204,7 +225,7 @@ function render(cfg, IC) {
   <section class="sec" style="padding-top:0"><div class="wrap"><div class="final rv"><h2 class="disp">Your academy, <em>sorted by Monday</em></h2><p class="muted" style="max-width:520px">Set up batches, invite coaches and send the parent link in one afternoon.</p><div class="hstack" style="justify-content:center"><a class="btn btn-primary btn-lg" href="#signup">Start free trial</a><a class="btn btn-ghost btn-lg" href="#login">Log in</a></div>
   <form id="enqForm" class="enq" novalidate><p class="enq-h"><b>Want a walkthrough first?</b> Leave your details and we will reply within a day.</p><div class="enq-g"><input class="input" id="eq-n" placeholder="Your name" autocomplete="name" aria-label="Your name"><input class="input" id="eq-a" placeholder="Academy name" autocomplete="organization" aria-label="Academy name"><input class="input" id="eq-p" placeholder="Phone or WhatsApp" inputmode="tel" autocomplete="tel" aria-label="Phone or WhatsApp"><input class="input" id="eq-e" placeholder="Email" type="email" autocomplete="email" aria-label="Email"><input id="eq-w" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px"></div><button class="btn btn-ghost" type="submit">Request a walkthrough</button><small id="eq-msg" role="status"></small></form></div></div></section>
   </main>
-  <footer class="lp-foot"><div class="wrap"><a class="brand" href="#">${logo()}<div><b>VEYRA ACADEMY</b><small>by Veyra Creatives</small></div></a><span>Questions? <a href="mailto:marketing@veyracreatives.com" style="color:inherit">marketing@veyracreatives.com</a> · same-day reply</span><span><a href="/privacy" style="color:inherit">Privacy policy</a> · <a href="/terms" style="color:inherit">Terms</a> · <a href="/tournaments/list" style="color:inherit">List a tournament</a> · <a href="/advertise" style="color:inherit">Advertise</a></span><span>© ${new Date().getFullYear()} Veyra Creatives</span></div></footer>
+  <footer class="lp-foot"><div class="wrap"><a class="brand" href="#">${logo()}<div><b>VEYRA ACADEMY</b><small>by Veyra Creatives</small></div></a><span>Questions? <a href="mailto:marketing@veyracreatives.com" style="color:inherit">marketing@veyracreatives.com</a> · same-day reply</span><span><a href="/privacy" style="color:inherit">Privacy policy</a> · <a href="/terms" style="color:inherit">Terms</a> · <a href="/tournaments/list" style="color:inherit">List a tournament</a> · <a href="/advertise" style="color:inherit">Advertise</a> · <a href="/jobs" style="color:inherit">Coach jobs</a> · <a href="/verify" style="color:inherit">Get verified</a></span><span>© ${new Date().getFullYear()} Veyra Creatives</span></div></footer>
   </div>`;
 }
 const L = { render, ld, faqs, SPORT_INTRO };

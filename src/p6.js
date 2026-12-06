@@ -67,7 +67,9 @@ document.addEventListener('click', async e => {
     importPlayers: () => openModal({ t: 'import' }),
     importReset: () => { U.modal = { t: 'import' }; rerender(); },
     importTpl: () => download('veyra-academy-players.csv', '\ufeff' + csv([IMPORT_COLS.map(c => c[0]), ['Aarav Patil', (B.batches[0] || { name: 'U-10' }).name, '7', '14/03/2016', 'Sneha Patil', 'sneha@example.com', '9876543210', '', '']])),
-    importGo: async () => { const M = U.modal; const r = await act('player.import', { rows: M.rows }, { quiet: true }); if (r && r.data) { U.modal = { t: 'import', done: r.data }; rerender(); } },
+    importGo: async () => { const M = U.modal; const map = {}; let gap = false; document.querySelectorAll('.imp-map').forEach(x => { if (!x.value) gap = true; map[x.dataset.from] = x.value; }); if (gap) return toast('Pick a batch for every name first');
+      const rows = M.rows.map(r => Object.prototype.hasOwnProperty.call(map, r.batch || '') ? Object.assign({}, r, { batch: map[r.batch || ''] }) : Object.assign({}, r, { batch: (impBatch(r.batch) || {}).name || r.batch }));
+      const r = await act('player.import', { rows }, { quiet: true }); if (r && r.data) { U.modal = { t: 'import', done: r.data }; rerender(); } },
     exportPlayers: () => download('players.csv', csv([['Name', 'Jersey', 'Batch', 'Date of birth', 'Parent', 'Parent email', 'Parent phone', 'Attendance %', 'Monthly fee', 'Owes', 'Joined'], ...B.players.map(p => [p.name, p.no, batch(p.batch).name, p.dob, p.parentName, p.parentEmail, p.parentPhone, p.att == null ? '' : p.att, p.fee, p.owes || 0, p.joined])])),
     exportFees: () => download('fees.csv', csv([['Receipt', 'Paid on', 'Player', 'For month', 'Amount', 'Paid by', 'UPI ID'], ...(B.payments || []).map(x => [x.receipt, T.date(x.at), (player(x.pid) || { name: 'Past player' }).name, x.m, x.amt, x.via, x.utr])])),
     exportAtt: () => { const rows = [['Date', 'Batch', 'Player', 'Mark', 'Marked by']]; Object.keys(B.attHistory || {}).sort().forEach(dt => Object.entries(B.attHistory[dt]).forEach(([bid, r]) => Object.entries(r.marks).forEach(([pid, v]) => rows.push([dt, batch(bid).name, (player(pid) || { name: 'Past player' }).name, { P: 'Present', L: 'Late', A: 'Absent' }[v], r.by])))); download('attendance.csv', csv(rows)); },
@@ -225,6 +227,8 @@ function parseCSV(text) {
 }
 function isoDate(s) { s = String(s || '').trim(); if (!s) return ''; let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { const y = m[3].length === 2 ? (+m[3] > 40 ? '19' : '20') + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; } return ''; }
+// batch names from a sheet: exact match first, then ignoring case, spaces and dashes ("girls-vibgyor" = "Girls Vibgyor")
+function impBatch(n) { const k = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const x = k(n); if (!x) return B.batches.length === 1 ? B.batches[0] : null; return B.batches.find(b => b.name === n) || B.batches.find(b => k(b.name) === x) || null; }
 function readImport(text, name) {
   const rows = parseCSV(text); if (rows.length < 2) return { err: 'This file has no player rows. Use the template and save it as CSV.' };
   while (rows.length > 1 && rows[0].filter(c => c.trim()).length < 2) rows.shift(); // a title line above the headings

@@ -1908,6 +1908,21 @@ const mkShare = (path, label) => `<button class="btn btn-ghost btn-sm" type="but
 const mkDays = ds => ds.length === 7 ? 'Every day' : ds.slice().sort().map(d => C.DOW[d]).join(', ');
 
 /* 1. get new parents */
+/* Find pictures (1.19.1): cover + up to 6 photos; with no cover, parents see a picture for your sport */
+function mkPics(L, s) {
+  const ph = L.photos || [], cover = L.cover || s.sportImg || `/sport-img/${B.academy.sport || 'football'}.jpg`;
+  return `<div class="card"><div class="card-h"><div><h3>Pictures</h3><div class="sub">Parents see these first. Use real photos of your sessions and ground.</div></div>${ic('eye')}</div><div class="card-b" style="display:grid;gap:16px">
+    <div class="mkp-cover" style="background-image:url('${esc(cover)}')"><span class="mkp-logo">${acLogo('lg')}</span>${L.cover ? '' : `<span class="pill p-mute mkp-tag">Default ${esc(C.spName(ACX(), B.academy.sport))} picture</span>`}</div>
+    <div class="hstack" style="flex-wrap:wrap"><label class="btn btn-ghost btn-sm" style="cursor:pointer">${ic('up')}${L.cover ? 'Change cover photo' : 'Add cover photo'}<input type="file" accept="image/*" data-mkpic="cover" hidden></label>${L.cover ? `<button class="btn btn-quiet btn-sm" type="button" data-act="mkPicDel" data-id="${esc(L.coverId)}">Remove cover</button>` : ''}${B.academy.logo ? '' : `<a class="btn btn-quiet btn-sm" href="#admin-setup">${ic('star')}Add your logo</a>`}</div>
+    <div><b style="font-size:14px">More photos</b> <span class="faint" style="font-size:13px">${ph.length}/6</span></div>
+    <div class="mkp-grid">${ph.map(p => `<div class="mkp-it"><img src="${esc(p.url)}" alt="" loading="lazy"><div class="mkp-act"><button class="btn btn-ghost btn-sm" type="button" data-act="mkPicCover" data-id="${esc(p.id)}">Make cover</button><button class="btn btn-ghost btn-sm" type="button" data-act="mkPicDel" data-id="${esc(p.id)}" aria-label="Remove photo">${ic('x')}</button></div></div>`).join('')}${ph.length < 6 ? `<label class="mkp-add">${ic('plus')}<span>Add photo</span><input type="file" accept="image/*" data-mkpic="gallery" hidden></label>` : ''}</div>
+  </div></div>`;
+}
+function mkShrink(file) { return new Promise((ok, no) => { if (!/^image\//.test(file.type)) return no(new Error('Pick a photo')); const img = new Image(), u = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+    let q = .85, d = c.toDataURL('image/jpeg', q); while (d.length > 1.5e6 && q > .4) { q -= .1; d = c.toDataURL('image/jpeg', q); } ok(d); };
+  img.onerror = () => no(new Error('Could not open this photo. Try a JPG or PNG.')); img.src = u; }); }
+document.addEventListener('change', async e => { const t = e.target; if (!t.dataset || !t.dataset.mkpic || !t.files[0]) return; const kind = t.dataset.mkpic; try { toast('Uploading…'); const data = await mkShrink(t.files[0]); t.value = ''; await mkOp('find.photo', { kind, data }); } catch (er) { fail(er); } });
 function mkFind() {
   if (!MK.st) return mkWait('Get new parents'); const s = MK.st, L = s.listing || { on: false, trial: { on: true, price: 0 }, credits: 0, used: 0, views: 0 }, P = s.price;
   const left = Math.max(0, P.leadFree - L.used);
@@ -1921,6 +1936,7 @@ function mkFind() {
     <div class="grid g2">${SEL('mf-trial', 'Trial classes', [['1', 'Take trial requests'], ['0', 'No trial requests']], L.trial && L.trial.on === false ? '0' : '1')}${F('mf-tp', 'Trial price ₹ (0 = free)', (L.trial || {}).price || 0, { im: 'numeric' })}</div>
     <p class="faint" style="font-size:13px">Parents see your batches, days, times, fees and venues from the app. They never see your players.</p>
     <div class="between"><span class="faint" style="font-size:13px">${B.batches.length ? '' : 'Add a batch first so parents have something to book.'}</span><button class="btn btn-primary" type="button" data-act="mkFindSave">${ic('ok')}Save</button></div></div></div>
+  ${mkPics(L, s)}
   <div class="grid g2">
   <div class="card"><div class="card-h"><h3>Recent trial requests</h3><a class="btn btn-quiet btn-sm" href="#admin-admissions">Admissions</a></div><div class="list">${(s.leads || []).length ? s.leads.map(l => `<div class="row mkr"><div class="grow"><b>${esc(l.child || l.parent)}</b>${l.age ? `<small>age ${esc(l.age)}</small>` : ''}<small>${esc(l.sport)} · ${esc(l.parent)} · ${when(l.at)}</small></div></div>`).join('') : `<div class="card-b">${empty('board', 'No trial requests yet. Share your page link in your Instagram bio and WhatsApp status.')}</div>`}</div></div>
   <div class="card"><div class="card-h"><h3>Get featured</h3>${ic('star')}</div><div class="card-b" style="display:grid;gap:12px"><p class="muted" style="font-size:14px">Show at the top when parents search your sport in your city.</p>
@@ -2065,6 +2081,8 @@ function mkModal(m) {
 }
 const MKH = {
   mkCopy: d => copy(d.v, 'Link copied'),
+  mkPicDel: d => { if (confirm('Remove this photo?')) mkOp('find.photoDel', { id: d.id }); },
+  mkPicCover: d => mkOp('find.photoCover', { id: d.id }),
   mkFindSave: () => mkOp('find.save', { on: chk('mf-on'), about: val('mf-about'), area: val('mf-area'), city: val('mf-city'), trialOn: val('mf-trial') === '1', trialPrice: val('mf-tp') }),
   mkBuyLeads: () => mkOp('buy.leads'), mkFeat: d => mkOp('buy.featured', { sport: val('mf-fs'), days: +d.v }),
   mkOrder: () => { const items = Object.entries(MK.cart).filter(([, q]) => q > 0).map(([pid, qty]) => ({ pid, qty, size: MK.sz[pid] || ((MK.st.kit.find(p => p.id === pid) || {}).sizes || '').split(',')[0].trim() })); U.mkAddr = val('mk-addr'); U.mkCn = val('mk-cn'); U.mkPh = val('mk-ph'); U.mkNote = val('mk-note');

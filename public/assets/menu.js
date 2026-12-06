@@ -73,7 +73,7 @@
       const o = JSON.parse(e.data); rememberOrder(o);
       if (o.gid !== GID) { document.querySelectorAll('.overlay').forEach(x => x.close ? x.close() : x.remove()); toast(`${icon('check', 18)} ${esc(o.by)} sent the table's order to the kitchen`, 'ok'); location.hash = 'order=' + o.id; }
     });
-    tableStream.addEventListener('settled', () => { justSettled = true; if (location.hash === '#bill') renderBill(); toast(`${icon('check', 18)} Bill settled. Thank you for dining with us!`, 'ok'); });
+    tableStream.addEventListener('settled', e => { justSettled = true; try { lastBill = (JSON.parse(e.data) || {}).bill || null; } catch { lastBill = null; } if (location.hash === '#bill') renderBill(); toast(`${icon('check', 18)} Bill settled. Thank you for dining with us!${lastBill ? ' <a href="#bill" style="color:inherit;font-weight:700;text-decoration:underline">Get your bill</a>' : ''}`, 'ok'); });
   }
   function rememberOrder(o) {
     const mine = load(ORDERS_KEY, []).filter(x => x.id !== o.id && Date.now() - Date.parse(x.createdAt) < 12 * 3600e3);
@@ -447,9 +447,12 @@
     const due = target ? Math.max(0, target.amount - (splitMode === 'equal' ? paidBy(GID) : paidBy(target.gid))) : 0;
     app.innerHTML = `<div class="status-page bill-page">
       <button class="btn btn-ghost btn-sm" id="back">${icon('left', 18)} Back to menu</button>
-      <h1 class="bill-h">Split the bill</h1>
-      <p class="muted" style="margin:2px 0 16px">${esc(D.table.name)} · ${B.orders.length} order${B.orders.length === 1 ? '' : 's'}</p>
-      ${!B.lines.length ? `<div class="empty">${icon('receipt', 40)}<div>${justSettled ? 'All paid. Thank you for dining with us!' : 'No orders on this table yet.'}</div></div>` : `
+      <h1 class="bill-h">${!B.lines.length && justSettled && lastBill ? 'Your bill' : 'Split the bill'}</h1>
+      <p class="muted" style="margin:2px 0 16px">${esc(D.table.name)}${!B.lines.length && justSettled && lastBill ? ' · paid and cleared' : ` · ${B.orders.length} order${B.orders.length === 1 ? '' : 's'}`}</p>
+      ${!B.lines.length ? (justSettled && lastBill ? `<div class="gbill"><div class="gbill-ic">${icon('receipt', 30)}</div><h3>Thank you for dining with us!</h3><p class="muted">Your bill ${esc(lastBill.no)} · ${cur(lastBill.total)}</p>
+          <a class="btn btn-primary btn-block" href="/bill.pdf?t=${encodeURIComponent(lastBill.t)}" target="_blank" rel="noopener">${icon('download', 18)} Download bill (PDF)</a>
+          <div class="gbill-mail"><input class="input" id="gbm" type="email" inputmode="email" autocomplete="email" placeholder="Your email address" value="${esc((G && G.email) || '')}"><button class="btn" id="gbs">${icon('mail', 18)} Email it</button></div></div>`
+          : `<div class="empty">${icon('receipt', 40)}<div>${justSettled ? 'All paid. Thank you for dining with us!' : 'No orders on this table yet.'}</div></div>`) : `
       <div class="bill-total"><div><small>Table total</small><b>${cur(B.total)}</b>${B.discount ? `<span class="save-chip">You saved ${cur(B.discount)}${B.coupons.length ? ' with ' + B.coupons.map(esc).join(', ') : ''}</span>` : ''}</div>
         <div><small>Still to pay</small><b class="${left ? '' : 'ok'}">${left ? cur(left) : 'All paid'}</b></div></div>
       <div class="seg2"><button class="${splitMode === 'person' ? 'on' : ''}" data-mode="person">By what each person ate</button><button class="${splitMode === 'equal' ? 'on' : ''}" data-mode="equal">Split equally</button></div>
@@ -487,9 +490,11 @@
       try { B = await api(`/api/menu/${slug}/table/paid`, { method: 'POST', body: { t: tableToken, gid: splitMode === 'equal' ? GID : target.gid, name: splitMode === 'equal' ? (myName() || 'A guest') : target.name, amount: due } }); toast(`${icon('check', 18)} Thanks! The counter has been told.`, 'ok'); renderBill(); }
       catch (err) { ip.disabled = false; toast(esc(err.message), 'error'); }
     };
+    const gbs = document.getElementById('gbs'); if (gbs) { const gbm = document.getElementById('gbm'); gbm.onkeydown = e => { if (e.key === 'Enter') gbs.click(); };
+      gbs.onclick = async () => { gbs.disabled = true; try { await api(`/api/menu/${slug}/bill-email`, { method: 'POST', body: { t: lastBill.t, email: gbm.value } }); toast(`${icon('check', 18)} Bill sent to ${esc(gbm.value)}`, 'ok'); gbs.innerHTML = `${icon('check', 18)} Sent`; } catch (err) { gbs.disabled = false; toast(esc(err.message), 'error'); } }; }
     const ab = document.getElementById('askbill'); if (ab) ab.onclick = async () => { try { await api(`/api/menu/${slug}/requests`, { method: 'POST', body: { table: tableToken, type: 'bill' } }); toast(`${icon('check', 18)} The staff will bring your bill.`, 'ok'); } catch (err) { toast(esc(err.message), 'error'); } };
   }
-  let justSettled = false;
+  let justSettled = false, lastBill = null; // the bill made when the staff cleared the table (signed link for the PDF)
   function noop() {}
 
   // ---------- WiFi and loyalty points ----------

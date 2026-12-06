@@ -347,7 +347,7 @@ async function runOfferJobs() {
             const day = db.config.offerMail && db.config.offerMail.day === istDay() ? db.config.offerMail : (db.config.offerMail = { day: istDay(), n: 0 });
             if (day.n >= OFFER_MAIL_DAY) A.mailSkipped++;
             else {
-              try { const mm = offerMail(r, c, g, j.base); await mailer.send(mm.cfg, mm); A.mail++; day.n++; }
+              try { const mm = offerMail(r, c, g, j.base); await mailer.send(mm.cfg, Object.assign(mm, { framed: true })); A.mail++; day.n++; }
               catch (e) { A.mailFail++; A.mailError = str(e.message, 160); console.log('[offers] email failed', e.message); }
               await new Promise(z => setTimeout(z, Number(process.env.OFFER_MAIL_GAP_MS) || 1200)); // gentle pace for the mail server
             }
@@ -542,7 +542,8 @@ async function payEmail(r, pay) {
   const html = `<div style="font-family:Arial,sans-serif;max-width:520px;color:#1f1a14"><h2 style="margin:0 0 6px">Payment received</h2><p>Hi ${escH(r.ownerName || r.name)},<br>Thank you for buying Veyra Dine In. Your plan is already active. There is no key to enter: just open your admin.</p>
 <table style="border-collapse:collapse;width:100%;font-size:14px"><tr><td style="padding:6px 0;color:#7a6f63">Restaurant</td><td style="padding:6px 0;font-weight:bold">${escH(r.name)}</td></tr>${lines.map(([a, b]) => `<tr><td style="padding:6px 0;color:#7a6f63;border-top:1px solid #eee">${escH(a)}</td><td style="padding:6px 0;font-weight:bold;border-top:1px solid #eee">${escH(b)}</td></tr>`).join('')}</table>
 <p><a href="https://dinein.veyracreatives.com/admin/${encodeURIComponent(r.slug)}" style="display:inline-block;background:#E4572E;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Open my admin</a></p><p style="color:#7a6f63;font-size:13px">No GST is charged. Need help? Just reply to this email, or write to ${CONTACT_EMAIL}.<br>Veyra Creative &amp; Digital Lab</p></div>`;
-  await mailer.send(cfg, { to: r.email, subject: `Payment received: Veyra Dine In ${PLAN_NAMES[pay.plan]} (${pay.receipt})`, text, html });
+  const pdf = BILLS.planPdf(r, pay);
+  await mailer.send(cfg, { to: r.email, subject: `Payment received: Veyra Dine In ${PLAN_NAMES[pay.plan]} (${pay.receipt})`, text: text.replace('\n\nNo GST', '\n\nThe PDF receipt is attached.\n\nNo GST'), html: html.replace('<p style="color:#7a6f63;font-size:13px">No GST', '<p style="color:#7a6f63;font-size:13px">The PDF receipt is attached. No GST'), attachments: pdf ? [{ filename: `Receipt-${pay.receipt}.pdf`, content: pdf, contentType: 'application/pdf' }] : [] });
   pay.emailed = now(); save();
 }
 async function payOrder(r, plan, req, dcode) {
@@ -935,6 +936,10 @@ function billView(r, table) {
   const discount = money(orders.reduce((a, o) => a + (o.discount || 0), 0));
   return { total: money(orders.reduce((a, o) => a + o.total, 0)), discount, coupons: [...new Set(orders.map(o => o.coupon).filter(Boolean))], lines, people, paid, orders: orders.map(o => ({ id: o.id, number: o.number, status: o.status })), upi: r.upiId ? { id: r.upiId, name: r.upiName || r.name } : null };
 }
+// bills + plan receipts as PDF, one email look (lib/bills.js)
+const BILLS = require('./lib/bills.js')({ db, escH, id, now, money, save, billView, payLines, fmtDate, PLAN_NAMES, mailer, UPLOAD_DIR, PUBLIC_DIR, SITE_URL, CONTACT_EMAIL });
+{ const raw = mailer.send; mailer.send = (cfg, msg) => raw(cfg, msg && msg.html && !msg.framed && !/^<!doctype/i.test(msg.html) ? Object.assign({}, msg, { html: BILLS.veyraFrame(msg.html, msg.subject) }) : msg); } // Veyra's own emails get the Veyra Dine In band
+const billLink = (base, b) => `${base}/bill.pdf?t=${encodeURIComponent(sign('bill|' + b.id))}`;
 function emitTable(tableId, type, data) {
   const set = tableStreams.get(tableId); if (!set) return;
   const msg = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -1490,6 +1495,19 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     try { await apOff(r, 'email link'); } catch (e) { return html('Could not turn off', `<h1>We could not turn it off</h1><p>${escH(e.message)}</p><p>Please try again in a minute, or email ${CONTACT_EMAIL} and we will do it for you.</p>`); }
     return html('Auto-debit is off', `<h1>Auto-debit is off</h1><p>Done. No more money will be taken for ${escH(r.name)}. Your plan stays active until ${escH(fmtDate(r.paidUntil || r.trialEnds))}. We sent you an email to confirm.</p><a class="btn" href="${escH(admin)}">Open my admin</a>`);
   }
+  if (m === 'GET' && p === '/bill.pdf') { // a guest's bill: signed link from the table page or the email
+    const v = unsign(url.searchParams.get('t') || ''), b = v && v.startsWith('bill|') && db.bills.find(x => x.id === v.slice(5)), r = b && db.restaurants.find(x => x.id === b.rid);
+    if (!b || !r) return send(res, 404, 'Bill not found');
+    const pdf = BILLS.billPdf(r, b); if (!pdf) return send(res, 500, 'Could not make the PDF');
+    return send(res, 200, pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="Bill-${b.no}.pdf"`, 'Cache-Control': 'private, no-store' });
+  }
+  if (m === 'GET' && /^\/receipt\/[A-Za-z0-9]+\.pdf$/.test(p)) { // plan payment receipt as PDF (same rules as the page below)
+    const pay = (db.payments || []).find(x => x.id === p.slice(9, -4) && x.status === 'paid');
+    const me = adminOf(req), r = pay && db.restaurants.find(x => x.id === pay.rid);
+    if (!pay || !r || !((me && me.id === pay.rid) || isPlatform(req) || unsign(url.searchParams.get('t') || '') === 'rcpt|' + pay.id)) return send(res, 404, 'Receipt not found. Log in to your Veyra Dine In admin first.');
+    const pdf = BILLS.planPdf(r, pay); if (!pdf) return send(res, 500, 'Could not make the PDF');
+    return send(res, 200, pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="Receipt-${pay.receipt}.pdf"`, 'Cache-Control': 'private, no-store' });
+  }
   if (m === 'GET' && /^\/receipt\/[A-Za-z0-9]+$/.test(p)) { // plan payment receipt: for the restaurant's admin, the platform, or the pay page (signed link)
     const pay = (db.payments || []).find(x => x.id === p.slice(9) && x.status === 'paid');
     const me = adminOf(req), r = pay && db.restaurants.find(x => x.id === pay.rid);
@@ -1575,6 +1593,16 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   }
   if (m === 'POST' && p === '/api/t') { trackView(req, body && typeof body === 'object' ? body : {}); saveSoon(); res.writeHead(204); return res.end(); }
   let mt;
+  if (m === 'POST' && (mt = /^\/api\/menu\/([a-z0-9-]+)\/bill-email$/.exec(p))) { // guest asks for the bill by email after the table is cleared
+    const r = db.restaurants.find(x => x.slug === mt[1]); const v = unsign(String(body.t || '')), b = r && v && v.startsWith('bill|') && db.bills.find(x => x.id === v.slice(5) && x.rid === r.id);
+    if (!b) return fail(res, 404, 'Bill not found');
+    const k = 'gbill|' + clientIp(req); if (tooMany(k)) return fail(res, 429, 'Too many tries. Please wait 10 minutes.'); failCount(k);
+    if ((b.sent || []).length >= 6) return fail(res, 429, 'This bill was already sent a few times.');
+    const to = normLogin(body.email); if (!to || to.type !== 'email') return fail(res, 400, 'Enter your email address');
+    const cfg = smtpCfg(); if (!cfg) return fail(res, 409, 'Email is not set up here. Download the PDF instead.');
+    try { await BILLS.emailBill(r, b, to.value, baseUrl(req), cfg); } catch (e) { return fail(res, 502, 'Could not send the email right now. Download the PDF instead.'); }
+    return send(res, 200, { ok: true });
+  }
 
   // ===== guest accounts (log in before ordering) =====
   if ((mt = /^\/api\/menu\/([a-z0-9-]+)\/guest\/(me|signup|login|logout|google|offers)$/.exec(p))) {
@@ -2247,6 +2275,16 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (m === 'POST' && p === '/api/admin/autopay/verify') { try { await apVerify(r, body); return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); } catch (e) { return fail(res, e.status || 400, e.message); } }
     if (m === 'POST' && p === '/api/admin/autopay/off') { try { await apOff(r, 'owner'); return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); } catch (e) { return fail(res, e.status || 400, e.message); } }
     if (m === 'POST' && p === '/api/admin/autopay/refresh') { try { await apSync(r); } catch {} return send(res, 200, { ok: true, restaurant: adminRestaurant(r) }); }
+    // ---- bills (PDF + email) ----
+    if (m === 'GET' && p === '/api/admin/bills') return send(res, 200, db.bills.filter(b => b.rid === r.id).slice(-200).reverse().map(BILLS.billView));
+    if (m === 'GET' && (mt = /^\/api\/admin\/bills\/([A-Za-z0-9]+)\.pdf$/.exec(p))) { const b = db.bills.find(x => x.id === mt[1] && x.rid === r.id); if (!b) return fail(res, 404, 'Bill not found');
+      const pdf = BILLS.billPdf(r, b); if (!pdf) return fail(res, 500, 'Could not make the PDF'); return send(res, 200, pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="Bill-${b.no}.pdf"`, 'Cache-Control': 'private, no-store' }); }
+    if (m === 'POST' && (mt = /^\/api\/admin\/bills\/([A-Za-z0-9]+)\/email$/.exec(p))) { const b = db.bills.find(x => x.id === mt[1] && x.rid === r.id); if (!b) return fail(res, 404, 'Bill not found');
+      const to = normLogin(body.to); if (!to || to.type !== 'email') return fail(res, 400, 'Enter the customer\'s email address');
+      const cfg = smtpCfg(); if (!cfg) return fail(res, 409, 'Email is not set up on this server yet');
+      const k = 'billmail|' + r.id; if (tooMany(k)) return fail(res, 429, 'Too many bill emails just now. Please wait a few minutes.'); failCount(k);
+      try { await BILLS.emailBill(r, b, to.value, baseUrl(req), cfg); } catch (e) { return fail(res, 502, 'Could not send the email: ' + e.message); }
+      return send(res, 200, { ok: true, bill: BILLS.billView(b) }); }
     if (m === 'GET' && p === '/api/admin/pay/history') return send(res, 200, (db.payments || []).filter(x => x.rid === r.id && x.status === 'paid').sort((a, b) => b.paidAt.localeCompare(a.paidAt)).map(payView));
     if (m === 'POST' && p === '/api/admin/ping') {
       if (r.geo && r.geo.on && r.geo.wifiAuto !== false && /Electron\//.test(req.headers['user-agent'] || '') && !isPrivateIp(clientIp(req))) { // the counter computer is on the restaurant WiFi
@@ -2437,13 +2475,14 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (m === 'POST' && (mt = /^\/api\/admin\/tables\/([A-Za-z0-9]+)\/settle$/.exec(p))) {
       const table = db.tables.find(t => t.id === mt[1] && t.restaurantId === r.id);
       if (!table) return fail(res, 404, 'Table not found');
+      const bill = BILLS.make(r, table); // the final bill (PDF + email) is made from what the table had, before it is cleared
       tableCarts.delete(table.id); // the table is cleared for the next guests: no leftover dishes in the shared order
       for (const o of db.orders) if (o.tableId === table.id && !o.settled) { o.settled = true; earnFor(r, o); }
       for (const q of db.requests) if (q.tableId === table.id && (q.type === 'bill' || q.type === 'paid') && !q.done) { q.done = true; q.settled = true; emit(r.id, 'request-done', { id: q.id }); }
       for (const q of db.requests) if (q.tableId === table.id && q.type === 'paid') q.settled = true;
       tableShares.delete(table.id); save(); pushBoard(r.id); pushKitchen(r.id);
-      emitTable(table.id, 'settled', { at: now() }); tableChanged(r, table, false);
-      return send(res, 200, { ok: true });
+      emitTable(table.id, 'settled', { at: now(), ...(bill ? { bill: { no: bill.no, total: bill.total, t: sign('bill|' + bill.id) } } : {}) }); tableChanged(r, table, false);
+      return send(res, 200, { ok: true, ...(bill ? { bill: BILLS.billView(bill) } : {}) });
     }
     if (m === 'PATCH' && (mt = /^\/api\/admin\/requests\/([A-Za-z0-9]+)$/.exec(p))) {
       const q = db.requests.find(x => x.id === mt[1] && x.restaurantId === r.id);

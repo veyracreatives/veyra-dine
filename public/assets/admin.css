@@ -612,3 +612,10 @@ button.buy small { margin-bottom: 14px; }
 @media (max-width: 760px) { .aud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 14px 0; } .aud-note { padding: 14px; } }
 .c-short { display: none; }
 @media (max-width: 760px) { .c-acts { flex-direction: column; align-items: stretch; } .c-long { display: none; } .c-short { display: inline; } }
+/* bills as PDF + email (1.0.19) */
+.bl-list{display:grid;gap:10px}
+.bl-row{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line,#eee3d3);border-radius:14px;background:#fff}
+.bl-main{min-width:0}.bl-main b{display:block}.bl-main small{display:block;color:var(--muted,#7a6f63);font-size:12.5px;margin-top:2px}
+.bl-act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.bl-mail{grid-column:1/-1;display:flex;gap:8px}.bl-mail[hidden]{display:none}.bl-mail .input{flex:1;min-width:0}
+@media (max-width:520px){.bl-row{grid-template-columns:1fr}.bl-act{justify-content:flex-start}}

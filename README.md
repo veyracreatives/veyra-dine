@@ -1,6 +1,6 @@
 # Veyra Academy
 
-Football academy management: landing page, sign-up/login (email + Google), admin, manager, coach and parent apps, and the private Veyra HQ. Every app reads one academy record on the server and updates live (server-sent events). Works in a browser and installs as an app (PWA).
+Sports academy management for any sport: landing page, sign-up/login (email + Google), admin, manager, coach and parent apps, and the private Veyra HQ. Every app reads one academy record on the server and updates live (server-sent events). Works in a browser and installs as an app (PWA).
 
 Prices: ₹1,450/month, ₹8,500/year, 10-day trial, no GST (changeable in HQ → Plans & prices).
 Razorpay is used only when an academy buys a plan. Parents pay fees to the academy's own UPI ID and paste the 12-digit transaction ID.
@@ -54,3 +54,14 @@ Ten add-ons that earn for the academy and for Veyra, all managed in the HQ app's
 - Money: Razorpay only for Veyra's own fees (`notes.product = 'market'`). Ground and ticket money goes to the academy's UPI ID; the buyer pastes the 12-digit UTR and the academy confirms. Veyra's per-booking and per-ticket fees build up in the app (Courses & cover) and are paid by Razorpay; after 30 days unpaid the academy's public grounds and events pause.
 - Storage: `lib/store.js` keeps each collection in its own file under `data/market/` (debounced atomic writes, backed up with the daily backup). The interface (get/put/find/save) is small so it can move to a real database later without touching `lib/market.js`.
 - Code: `lib/market.js` (rules, app/HQ/public API, hourly tick, digest items for sport emails), `lib/market-pages.js` (server-rendered public pages), `public/mk-pub.js` + `public/mk.css`, `public/hq-market.js` (HQ tab, copied into the Windows app), `src/p9.js` (app screens).
+
+## Safety fixes (1.20.1)
+- A strange web address (for example `//x:y`) could stop the whole server. It now gets "Bad address" and the server keeps running. Broken connections are closed quietly, and a slip in a background job is logged instead of stopping the server.
+- People never see internal error text; they get "Something went wrong. Please try again."
+- Changing your password logs out your other phones and computers. Resetting it from the email link logs out every device.
+- Coaches get medical details, forms and uploaded files only for players in their own batches (main or second coach), and log injuries only for them.
+- Licence keys use strong randomness.
+- Every day, uploaded player forms, fee screenshots and academy logos are also copied to `data/backups/uploads/` (new and changed files only; nothing is ever deleted there).
+- Try limits use the visitor's real address from Caddy, and old tries are forgotten so memory stays small.
+- Small phones (320 px): the website and marketplace headers fit without sideways scrolling.
+No data changes: data/ is read exactly as before.

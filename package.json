@@ -1,8 +1,8 @@
 {
   "name": "veyra-academy",
-  "version": "1.20.0",
+  "version": "1.20.1",
   "private": true,
-  "description": "Veyra Academy: football academy management (admin, manager, coach, parent apps + Veyra HQ)",
+  "description": "Veyra Academy: sports academy management for any sport (admin, manager, coach, parent apps + Veyra HQ)",
   "main": "server.js",
   "scripts": { "start": "node server.js", "build": "sh build.sh" },
   "engines": { "node": ">=18" },

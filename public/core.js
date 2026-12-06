@@ -739,7 +739,7 @@ def('progress.save', STAFF, (ac, ctx, p) => {
   return { msg: 'Progress shared with the parent' };
 });
 def('injury.add', STAFF, (ac, ctx, p) => {
-  const pl = playerOf(ac, p.pid) || err('Pick a player');
+  const pl = playerOf(ac, p.pid) || err('Pick a player'); if (!coachOwns(ac, ctx, pl.batch)) err('Only the coach of this batch can add this', 403);
   const i = { id: C.id('i'), pid: pl.id, what: need(str(p.what, 100), 'Say what happened'), status: ['out', 'light', 'fit'].includes(p.status) ? p.status : 'out', back: isDate(p.back) ? p.back : '', since: T.date(ctx.now), by: ctx.name };
   ac.injuries.unshift(i);
   const b = batch(ac, pl.batch);
@@ -843,12 +843,12 @@ def('wish', AM, (ac, ctx, p) => { const pl = playerOf(ac, p.pid) || err('Not fou
 def('parent.phone', ['parent'], (ac, ctx, p) => { active(ac).filter(x => x.parentUid === ctx.uid).forEach(x => { x.parentPhone = str(p.phone, 20); }); return { msg: 'Saved' }; });
 
 C.ACTIONS = Object.keys(A);
-C.canDo = (type, role) => !!A[type] && A[type].roles.includes(role);
+C.canDo = (type, role) => Object.prototype.hasOwnProperty.call(A, type) && A[type].roles.includes(role);
 /* ctx = { uid, role, sid, name, now }. env = { ensureUser, link, unlink, resetPw, mail, url } */
 C.logoSrc = (ac, base) => !ac || !ac.logo ? '' : ac.logo.data || `${base || ''}/logo/${ac.id}?v=${ac.logo.v}`;
 C.act = (ac, ctx, type, payload, env) => {
   if (env && env.mail) { const m = env.mail; env = Object.assign({}, env, { mail: (to, s, t, h, o) => m(to, s, t, h || null, Object.assign({}, o, { ac })) }); } // emails in the academy's name carry its logo
-  const a = A[type]; if (!a) err('Unknown action');
+  const a = Object.prototype.hasOwnProperty.call(A, type) ? A[type] : null; if (!a) err('Unknown action');
   if (!a.roles.includes(ctx.role)) err('Your login cannot do this', 403);
   if (!C.planActive(ac, ctx.now) && type !== 'feed.seen' && type !== 'offer.mute') err(ac.suspended ? 'This academy is paused. Contact marketing@veyracreatives.com' : 'Your plan has ended. Pick a plan in Settings & plan to keep going.', 402);
   const r = a.fn(ac, ctx, payload || {}, env) || {};
@@ -865,7 +865,8 @@ C.boot = (ac, me, now, extra) => {
   const seeAllPlayers = role !== 'parent';
   const players = active(ac).filter(p => seeAllPlayers || kids.includes(p.id)).map(p => {
     const mo = C.playerMonth(ac, p, month, today);
-    const o = { id: p.id, name: p.name, no: p.no, batch: p.batch, dob: p.dob, joined: p.joined, parentName: p.parentName, att: mo.pct, attN: mo.n, med: p.med || {}, docs: p.docs || {}, brk: C.breakIn(p, month), breaks: role === 'admin' ? (p.breaks || []) : undefined };
+    const mine = role !== 'coach' || ac.batches.some(b => b.id === p.batch && (b.coach === me.sid || (b.coach2 && b.coach2 === me.sid))); /* 1.20.1: a coach gets medical details and forms only for their own batches */
+    const o = { id: p.id, name: p.name, no: p.no, batch: p.batch, dob: p.dob, joined: p.joined, parentName: p.parentName, att: mo.pct, attN: mo.n, med: mine ? (p.med || {}) : {}, docs: mine ? (p.docs || {}) : {}, brk: C.breakIn(p, month), breaks: role === 'admin' ? (p.breaks || []) : undefined };
     if (role === 'admin' || role === 'manager' || role === 'parent') { o.parentEmail = p.parentEmail || ''; o.parentPhone = p.parentPhone || ''; o.hasApp = !!p.parentUid; }
     if (role === 'admin' || role === 'manager' || role === 'parent') { o.miss = C.missingOf(p); o.addr = p.addr || ''; } if (role === 'admin' || role === 'manager') { o.dreq = p.dreq || 0; o.dfill = p.dfill || 0; }
     if (role === 'coach' && myBatches.includes(p.batch)) o.parentPhone = p.parentPhone || '';
@@ -1484,7 +1485,7 @@ C.applyPlan = (ac, type, now, days) => {
   ac.feed.unshift({ id: C.id('f'), at: now, by: 'Veyra', ico: 'ok', title: `${type === 'yearly' ? 'Yearly' : 'Monthly'} plan is active`, sub: 'Paid until ' + T.full(T.date(ac.plan.until)), href: { admin: 'setup' }, aud: { roles: ['admin'] } });
   return ac.plan;
 };
-C.mkKey = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const g = () => Array.from({ length: 4 }, () => a[Math.floor(Math.random() * a.length)]).join(''); return `VFB-${g()}-${g()}-${g()}`; };
+C.mkKey = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const rnd = n => { const wc = typeof globalThis !== 'undefined' && globalThis.crypto && globalThis.crypto.getRandomValues ? globalThis.crypto : null; if (wc) return Array.from(wc.getRandomValues(new Uint8Array(n)), b => b % 32); if (typeof require === 'function') return Array.from(require('crypto').randomBytes(n), b => b % 32); return Array.from({ length: n }, () => Math.floor(Math.random() * 32)); }; const g = () => rnd(4).map(i => a[i]).join(''); /* 1.20.1: strong randomness (32 letters, so no bias) */ return `VFB-${g()}-${g()}-${g()}`; };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = C; else root.VFC = C;
 })(typeof window !== 'undefined' ? window : globalThis);

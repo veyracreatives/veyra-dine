@@ -561,6 +561,7 @@ img.av.ac-logo{object-fit:cover;background:#fff;border:1px solid var(--line);pad
 .lg-row{display:flex;gap:14px;align-items:flex-start}
 .lg-row small{display:block;color:var(--muted);font-size:12.5px;margin:2px 0 8px}
 .lg-prev{flex:none;width:64px;height:64px;border-radius:14px;object-fit:cover;background:#fff;border:1px solid var(--line)}
+.clr-in{flex:none;width:64px;height:64px;border-radius:14px;border:1px solid var(--line);padding:4px;background:#fff;cursor:pointer}.clr-in::-webkit-color-swatch-wrapper{padding:0}.clr-in::-webkit-color-swatch{border:0;border-radius:10px}
 .lg-none{display:grid;place-items:center;background:var(--brand);color:#fff;font-weight:800;font-size:20px;border:0}
 .lg-wrap{display:grid;place-items:center;padding:12px;border-radius:14px;background:repeating-conic-gradient(#e9edf3 0 25%,#fff 0 50%) 0 0/20px 20px}
 #lgc{width:min(280px,70vw);height:auto;aspect-ratio:1;border-radius:16px;touch-action:none;cursor:grab;box-shadow:0 0 0 2px var(--brand)}
@@ -599,3 +600,9 @@ img.av.ac-logo{object-fit:cover;background:#fff;border:1px solid var(--line);pad
 .mkp-act .btn{background:rgba(255,255,255,.94);min-height:32px;padding:0 10px;font-size:12.5px}
 .mkp-add{aspect-ratio:4/3;border-radius:14px;border:2px dashed var(--line);display:grid;place-content:center;justify-items:center;gap:4px;cursor:pointer;color:var(--brand);font-weight:600;font-size:14px}
 .mkp-add:hover{border-color:var(--brand)}
+/* add another sport (1.20.0) */
+.sp-add{display:grid;gap:10px;padding:14px;border:1px solid #f3d9a4;background:#fffaf0;border-radius:14px}
+.sp-add[hidden]{display:none}
+.sp-warn{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.5;color:#6b4a00}
+.sp-warn svg{flex:none;width:18px;height:18px;margin-top:2px;color:#b7791f}
+.sp-add .btn{justify-self:start}

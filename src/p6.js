@@ -53,6 +53,14 @@ document.addEventListener('click', async e => {
     waive: () => act('fee.waive', { pid: d.p, m: d.m }),
     receipt: () => openModal({ t: 'receipt', p: d.p, m: d.m }),
     print: () => window.print(),
+    spAddCancel: () => { const sel = $('#b-sp'); if (!sel) return; sel.selectedIndex = 0; sel.dispatchEvent(new Event('change', { bubbles: true })); },
+    saveColor: () => act('brand.color', { color: val('s-color') }),
+    colorAuto: async () => { const color = B.academy.logo ? await imgColor(B.academy.logo) : ''; act('brand.color', { auto: true, color }); },
+    rcptPdf: async () => { const id = d.id; if (!id) return;
+      if (LIVE) { const a = document.createElement('a'); a.href = '/api/receipt/' + encodeURIComponent(id) + '.pdf'; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); return; }
+      try { const r = await API.receiptData(id); if (!r || !window.RPDF) return toast('Could not make the PDF'); let img = null; const src = B.academy.logo;
+        if (src) img = await new Promise(ok => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 256); x.drawImage(im, 0, 0, 256, 256); const bin = atob(c.toDataURL('image/jpeg', .9).split(',')[1]); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); ok({ type: 'jpeg', w: 256, h: 256, bytes: u }); }; im.onerror = () => ok(null); im.src = src; });
+        const blob = new Blob([RPDF.build(r, img)], { type: 'application/pdf' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Receipt-' + r.no + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } catch (er) { fail(er); } },
     sendNow: async () => { const r = await act('fee.remind', {}); if (r && r.data && r.data.wa && r.data.wa.length) openModal({ t: 'wa', list: r.data.wa }); },
     remindOne: async () => { const r = await act('fee.remind', { pid: d.p }); if (r && r.data && r.data.wa && r.data.wa.length) openModal({ t: 'wa', list: r.data.wa }); },
     saveTpl: () => act('reminders.save', { tpl: val('tpl') }),
@@ -64,7 +72,7 @@ document.addEventListener('click', async e => {
     lgBg: () => { U.lg.bg = d.v; rerender(); setTimeout(lgDraw); },
     lgClear: async () => { if (!confirm('Remove your academy logo? Your initials show instead.')) return; try { const r = LIVE ? await API.logo({ clear: true }) : await API.act('logo.set', { clear: true }); if (r && r.boot) B = r.boot; else await refresh(true); rerender(); toast('Logo removed'); } catch (er) { fail(er); } },
     lgSave: async () => { const c = $('#lgc'); if (!c) return; let data = c.toDataURL('image/png'); if (data.length > 650000) { U.lg.bg = 'white'; lgDraw(); data = c.toDataURL('image/jpeg', .9); }
-      try { const r = LIVE ? await API.logo({ data }) : await API.act('logo.set', { data }); if (r && r.boot) B = r.boot; else await refresh(true); U.modal = null; U.lg = null; rerender(); toast((r && r.msg) || 'Logo saved'); } catch (er) { fail(er); } },
+      const color = canvasColor(c); try { const r = LIVE ? await API.logo({ data, color }) : await API.act('logo.set', { data, color }); if (r && r.boot) B = r.boot; else await refresh(true); U.modal = null; U.lg = null; rerender(); toast((r && r.msg) || 'Logo saved'); } catch (er) { fail(er); } },
     askAll: () => openModal({ t: 'askAll' }),
     dAsked: () => { const ids = [d.p]; act('details.asked', { pids: ids }, { keep: true, quiet: true }); },
     askNext: () => { const p = askQueue()[0]; if (!p) return toast('Everyone in this list was asked today'); window.open(waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p))), '_blank', 'noopener'); act('details.asked', { pids: [p.id] }, { keep: true, quiet: true }); },
@@ -93,7 +101,7 @@ document.addEventListener('click', async e => {
     staffReset: async () => showCreds(await act('staff.reset', { id: d.s })),
     addBatch: () => { if (role !== 'admin') return; openModal({ t: 'batch' }); },
     editBatch: () => openModal({ t: 'batch', b: d.b }),
-    saveBatch: () => act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp'), otherName: val('b-other') }),
+    saveBatch: () => (val('b-sp') === '__add' && !val('b-sp-new')) ? toast('Pick the new sport, or keep your sport') : act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp') === '__add' ? (val('b-sp-new') || '') : val('b-sp'), otherName: val('b-other') }),
     delBatch: () => { if (armed(a, 'Tap again: remove')) act('batch.delete', { id: d.b }); },
     cancelSession: () => openModal({ t: 'cancel', b: d.b }),
     saveCancel: () => act('batch.off', { id: M.b, date: val('cx-d'), why: val('cx-w') }),
@@ -221,7 +229,8 @@ document.addEventListener('change', async e => {
   if (t.id === 'sday') { U.sday = t.value; rerender(); }
   if (t.id === 'progP') { readProg(); U.progP = t.value; rerender(); }
   if (['f-sport', 's-sport', 'b-sp'].includes(t.id)) { const i = $('#' + t.id.replace(/-(sport|sp)$/, '-other')); const box = i && i.closest('[data-other-for]'); if (box) { box.hidden = t.value !== 'other'; if (t.value === 'other' && !i.value) i.focus(); } }
-  if (t.id === 'b-sp') { const n = $('#b-sp-note'); if (n) n.innerHTML = sportNote(t.value, U.modal && U.modal.b ? batch(U.modal.b) : null); }
+  if (t.id === 'b-sp') { const add = t.value === '__add', box = $('#b-sp-add'), n = $('#b-sp-note'); if (box) box.hidden = !add; if (n) { n.hidden = add; if (!add) n.innerHTML = sportNote(t.value, U.modal && U.modal.b ? batch(U.modal.b) : null); } if (add) { const nw = $('#b-sp-new'); if (nw) { nw.value = ''; nw.focus(); } } const ob = $('#b-other'), obx = ob && ob.closest('[data-other-for]'); if (obx) obx.hidden = true; }
+  if (t.id === 'b-sp-new') { const ob = $('#b-other'), obx = ob && ob.closest('[data-other-for]'); if (obx) { obx.hidden = t.value !== 'other'; if (t.value === 'other' && !ob.value) ob.focus(); } }
   if (t.id === 'c-p') { $('#c-months').innerHTML = cashMonths(t.value); }
   if (t.dataset.rule) act('reminders.save', { rules: { [t.dataset.rule]: t.checked } }, { quiet: true }).then(() => toast(t.checked ? 'Reminder on' : 'Reminder off'));
   if (t.dataset.chan) act('reminders.save', { chan: { [t.dataset.chan]: t.checked } }, { quiet: true });

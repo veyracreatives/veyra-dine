@@ -59,7 +59,19 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 // ---------- tiny JSON database ----------
 let db = { config: {}, restaurants: [], categories: [], items: [], tables: [], orders: [], requests: [], coupons: [] };
-if (fs.existsSync(DB_FILE)) db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8')));
+// 1.0.20: if db.json is ever half-written (power cut, crash), keep it aside untouched and start from the newest good copy instead of not starting at all
+function readDbFile() {
+  if (!fs.existsSync(DB_FILE)) return null;
+  try { return JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch (e) {
+    const keep = DB_FILE + '.broken-' + Date.now(); try { fs.copyFileSync(DB_FILE, keep); } catch (_) {}
+    console.error('[db] db.json could not be read (' + e.message + '). Kept it as ' + path.basename(keep) + '. Looking for the newest good copy.');
+    const bdir = path.join(DATA_DIR, 'backups');
+    const cands = [DB_FILE + '.tmp'].concat(fs.existsSync(bdir) ? fs.readdirSync(bdir).filter(n => /^db-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse().map(n => path.join(bdir, n)) : []);
+    for (const c of cands) { try { const d = JSON.parse(fs.readFileSync(c, 'utf8')); console.error('[db] Started from ' + c); return d; } catch (_) {} }
+    throw e; // nothing good found: stop rather than start empty and lose everyone's data
+  }
+}
+{ const d = readDbFile(); if (d) db = Object.assign(db, d); }
 if (db.siteContent && db.siteContent.prices) for (const k of PRICE_KEYS) if (Number(db.siteContent.prices[k]) > 0) PLANS[k] = Number(db.siteContent.prices[k]);
 if (!db.coupons) db.coupons = [];
 if (!db.planCodes) db.planCodes = []; // discount codes for buying Veyra plans, made in Veyra HQ (not the restaurants' own coupons for diners)
@@ -74,7 +86,21 @@ function save() {
     fs.renameSync(tmp, DB_FILE);
   }, 150);
 }
-function saveNow() { clearTimeout(saveTimer); fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 1)); }
+function saveNow() { clearTimeout(saveTimer); const tmp = DB_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db, null, 1)); fs.renameSync(tmp, DB_FILE); } // 1.0.20: write a copy, then swap, so the file is never half-written
+// 1.0.20: daily backups on the server: db.json (60 days kept) and every uploaded picture (only added, never deleted)
+function dailyBackup() {
+  try {
+    const bdir = path.join(DATA_DIR, 'backups'); fs.mkdirSync(bdir, { recursive: true });
+    const f = path.join(bdir, 'db-' + new Date(Date.now() + 19800000).toISOString().slice(0, 10) + '.json');
+    if (!fs.existsSync(f) && fs.existsSync(DB_FILE)) fs.copyFileSync(DB_FILE, f);
+    const all = fs.readdirSync(bdir).filter(n => /^db-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort(); while (all.length > 60) fs.unlinkSync(path.join(bdir, all.shift()));
+    const ud = path.join(bdir, 'uploads'); fs.mkdirSync(ud, { recursive: true });
+    for (const n of fs.readdirSync(UPLOAD_DIR)) { const a = path.join(UPLOAD_DIR, n), b = path.join(ud, n); let sa; try { sa = fs.statSync(a); } catch (_) { continue; } if (!sa.isFile()) continue; let sb = null; try { sb = fs.statSync(b); } catch (_) {} if (!sb || sb.size !== sa.size || sb.mtimeMs < sa.mtimeMs) fs.copyFileSync(a, b); }
+  } catch (e) { console.error('[backup]', e.message); }
+}
+if (!HUB && !process.versions.electron) { setTimeout(dailyBackup, 20000).unref(); setInterval(dailyBackup, 6 * 3600e3).unref(); }
+// 1.0.20: on a restart (every update) save what is still waiting, so the last moment of orders is never lost
+if (!process.versions.electron) for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { if (saveTimer) { clearTimeout(saveTimer); const tmp = DB_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db, null, 1)); fs.renameSync(tmp, DB_FILE); } } catch (e) { console.error('[db] save on exit failed', e.message); } process.exit(0); });
 
 const id = (n = 10) => crypto.randomBytes(16).toString('base64url').replace(/[-_]/g, '').slice(0, n);
 const now = () => new Date().toISOString();
@@ -1256,6 +1282,7 @@ function saveImage(dataUrl) {
   const ext = m[1] === 'svg+xml' ? 'svg' : (m[1] === 'jpeg' ? 'jpg' : m[1]);
   const buf = Buffer.from(m[2], 'base64');
   if (buf.length > 5 * 1024 * 1024) throw new Error('Image is larger than 5 MB');
+  if (ext === 'svg' && /<script|<foreignobject|<iframe|<embed|<object|\son[a-z]+\s*=|javascript:|data:text\/html/i.test(buf.toString('utf8'))) throw new Error('This SVG has code inside it, so it cannot be used. Please use a PNG or JPG, or a plain SVG logo.'); // 1.0.20
   const name = id(14) + '.' + ext;
   fs.writeFileSync(path.join(UPLOAD_DIR, name), buf);
   return '/uploads/' + name;
@@ -1313,7 +1340,7 @@ h1{font-family:Fraunces,Georgia,serif;font-size:clamp(34px,6vw,54px);line-height
 .cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:34px 0 0}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:999px;font-weight:700;text-decoration:none;background:var(--brand);color:#fff}
 .btn.l{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
-footer{border-top:1px solid var(--line);margin-top:50px;padding-block:24px 40px;color:var(--ink-2);font-size:14px}footer a{color:var(--ink-2);margin-right:16px}
+footer{border-top:1px solid var(--line);margin-top:50px;padding-block:24px 40px;color:var(--ink-2);font-size:14px}footer a{color:var(--ink-2);margin-right:16px;display:inline-block}
 @media (max-width:700px){.g{grid-template-columns:1fr}header nav a.h{display:none}.lead{font-size:16.5px}.btn{width:100%}}
 </style></head><body>
 <header><a class="logo" href="/"><img src="/icon-180.png" alt="">Veyra Dine In</a><nav><a class="h" href="/features">Features</a><a class="h" href="/#pricing">Pricing</a><a href="/signup">Start free</a></nav></header>
@@ -1351,6 +1378,11 @@ function isPlatform(req) { return unsign(cookies(req).vd_platform) === 'platform
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  // 1.0.20 safety headers: browsers never guess file types; the owner, waiter, platform and pay pages can't be hidden inside another website
+  res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (/^\/(admin|waiter|platform|pay)(\/|$)/.test(p)) { res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.setHeader('Content-Security-Policy', "frame-ancestors 'self'"); }
+  // uploaded pictures (logos, covers, dish photos) are shown as pictures only: an SVG opened on its own can never run code
+  if (p.startsWith('/uploads/')) res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
   const m = req.method === 'HEAD' && !req.url.startsWith('/api/') ? 'GET' : req.method; // HEAD (used by crawlers and SEO checkers) answers like GET; Node leaves out the body
 
   // ---- pages ----
@@ -1868,7 +1900,9 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       const cv = cartView(table);
       if (!cv.lines.length) return fail(res, 400, 'Your table order is empty. Someone may have just sent it.');
       for (const l of cv.lines) {
-        const item = db.items.find(i => i.id === l.itemId);
+        const item = db.items.find(i => i.id === l.itemId && i.restaurantId === r.id && !i.hidden);
+        if (!item) return fail(res, 409, 'A dish in your table order was just taken off the menu. Please remove it and send again.'); // 1.0.20
+        if (item.available === false) return fail(res, 409, `${item.name} just sold out. Please remove it and send again.`); // 1.0.20: same rule as a normal order
         const ol = optLine(item, l.opt); if (ol.error) return fail(res, 409, ol.error + ' Open your order and add it again.');
         lines.push({ itemId: item.id, ...ol, qty: l.qty, diet: item.diet, note: '', gid: l.gid, by: l.name });
       }
@@ -1962,9 +1996,11 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     return send(res, 201, { ok: true, slug: r.slug });
   }
   if (m === 'POST' && p === '/api/admin/login') {
+    const lk = 'adm|' + clientIp(req); if (tooMany(lk)) return fail(res, 429, 'Too many wrong tries. Please wait 10 minutes, or use Forgot password.'); // 1.0.20: 8 wrong tries, then a 10-minute wait
     const who = str(body.slug, 120).toLowerCase();
     const r = db.restaurants.find(x => (who.includes('@') ? x.email === who : x.slug === slugify(who)));
-    if (!r || !checkPassword(body.password || '', r.passwordHash)) return fail(res, 401, 'Wrong email / restaurant ID or password');
+    if (!r || !checkPassword(body.password || '', r.passwordHash)) { failCount(lk); return fail(res, 401, 'Wrong email / restaurant ID or password'); }
+    tries.delete(lk);
     setCookie(res, 'vd_admin', sign(r.id + '|' + (r.sessionVer || 0))); trackEvent('login'); r.lastLoginAt = now(); r.logins = (r.logins || 0) + 1; if (!r.vid && body.vid) r.vid = vidOf(body.vid); saveSoon();
     return send(res, 200, { ok: true, slug: r.slug });
   }
@@ -2827,7 +2863,9 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
 
   // ===== platform (Veyra) =====
   if (m === 'POST' && p === '/api/platform/login') {
-    if (!checkPassword(body.password || '', db.config.platformHash)) return fail(res, 401, 'Wrong password');
+    const lk = 'plat|' + clientIp(req); if (tooMany(lk)) return fail(res, 429, 'Too many wrong tries. Please wait 10 minutes.'); // 1.0.20
+    if (!checkPassword(body.password || '', db.config.platformHash)) { failCount(lk); return fail(res, 401, 'Wrong password'); }
+    tries.delete(lk);
     setCookie(res, 'vd_platform', sign('platform|' + (db.config.platformVer || 0)));
     return send(res, 200, { ok: true });
   }

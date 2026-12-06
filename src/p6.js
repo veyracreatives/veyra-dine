@@ -214,7 +214,7 @@ document.addEventListener('change', async e => {
   }
 });
 /* player import: CSV from Excel or Google Sheets */
-const IMPORT_COLS = [['Player name', 'name', /^(player\s*)?name$|^player$|^child/], ['Batch', 'batch', /^batch|^group|^team/], ['Jersey no', 'no', /jersey|^no\.?$|^number/], ['Date of birth', 'dob', /birth|dob/], ['Parent name', 'parentName', /parent.*name|father|mother|guardian/], ['Parent email', 'parentEmail', /e-?mail/], ['Parent phone', 'parentPhone', /phone|mobile|whatsapp/], ['Monthly fee', 'fee', /fee/], ['Joined on', 'joined', /join/]];
+const IMPORT_COLS = [['Player name', 'name', /^(player\s*)?name$|^player$|^child/], ['Batch', 'batch', /^batch|^group|^team/], ['Jersey no', 'no', /jersey|^no\.?$|^number/], ['Date of birth', 'dob', /birth|dob/], ['Parent name', 'parentName', /parent.*name|father|mother|guardian/], ['Parent email', 'parentEmail', /e-?mail/], ['Parent phone', 'parentPhone', /phone|mobile|whatsapp|contact/], ['Monthly fee', 'fee', /^(?!.*(regist|admission|pending|due)).*fee/], ['Joined on', 'joined', /join/]];
 function parseCSV(text) {
   text = text.replace(/^\ufeff/, ''); const rows = []; let row = [], f = '', q = false;
   const sep = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
@@ -227,9 +227,10 @@ function isoDate(s) { s = String(s || '').trim(); if (!s) return ''; let m = s.m
   m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { const y = m[3].length === 2 ? (+m[3] > 40 ? '19' : '20') + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; } return ''; }
 function readImport(text, name) {
   const rows = parseCSV(text); if (rows.length < 2) return { err: 'This file has no player rows. Use the template and save it as CSV.' };
+  while (rows.length > 1 && rows[0].filter(c => c.trim()).length < 2) rows.shift(); // a title line above the headings
   const head = rows[0].map(h => h.trim().toLowerCase()); const map = {}; IMPORT_COLS.forEach(([, k, re]) => { const i = head.findIndex((h, j) => re.test(h) && !Object.values(map).includes(j)); if (i >= 0) map[k] = i; });
   if (map.name == null) return { err: 'Could not find a "Player name" column. Use the template headings.' };
-  const out = rows.slice(1).map(r => { const o = {}; Object.entries(map).forEach(([k, i]) => { o[k] = String(r[i] || '').trim(); }); o.dob = isoDate(o.dob); o.joined = isoDate(o.joined); o.fee = o.fee.replace(/[^\d]/g, ''); o.no = o.no.replace(/[^\d]/g, ''); return o; }).filter(o => o.name);
+  const out = rows.slice(1).map(r => { const o = {}; Object.entries(map).forEach(([k, i]) => { o[k] = String(r[i] || '').trim(); }); o.dob = isoDate(o.dob); o.joined = isoDate(o.joined); o.fee = String(o.fee || '').replace(/[^\d]/g, ''); o.no = String(o.no || '').replace(/[^\d]/g, ''); o.parentPhone = String(o.parentPhone || '').replace(/[^\d+]/g, ''); return o; }).filter(o => o.name);
   if (!out.length) return { err: 'No player names found in the file.' };
   if (out.length > 500) return { err: 'Please import up to 500 players at a time.' };
   return { rows: out, file: name };

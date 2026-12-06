@@ -237,6 +237,12 @@ const A = {};
 const def = (name, roles, fn) => { A[name] = { roles, fn }; };
 
 /* academy & settings */
+/* academy logo (1.19.0): the app crops it to a 512 px square PNG/JPG. On the live site the server moves it to a file (/logo/<id>?v=) */
+def('logo.set', AD, (ac, ctx, p) => {
+  if (p.clear) { ac.logo = null; return { msg: 'Logo removed' }; }
+  const d = String(p.data || ''); if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(d)) err('Pick a PNG, JPG or SVG logo'); if (d.length > 700000) err('This logo is too big. Try a smaller picture.');
+  ac.logo = { v: ctx.now, data: d }; return { msg: 'Logo saved. It shows in every app, on receipts and in emails.' };
+});
 def('academy.save', AD, (ac, ctx, p) => {
   if (p.name != null) ac.name = need(str(p.name, 80), 'Add the academy name');
   if (p.place != null) ac.place = str(p.place, 80);
@@ -824,7 +830,9 @@ def('parent.phone', ['parent'], (ac, ctx, p) => { active(ac).filter(x => x.paren
 C.ACTIONS = Object.keys(A);
 C.canDo = (type, role) => !!A[type] && A[type].roles.includes(role);
 /* ctx = { uid, role, sid, name, now }. env = { ensureUser, link, unlink, resetPw, mail, url } */
+C.logoSrc = (ac, base) => !ac || !ac.logo ? '' : ac.logo.data || `${base || ''}/logo/${ac.id}?v=${ac.logo.v}`;
 C.act = (ac, ctx, type, payload, env) => {
+  if (env && env.mail) { const m = env.mail; env = Object.assign({}, env, { mail: (to, s, t) => m(to, s, t, null, { ac }) }); } // emails in the academy's name carry its logo
   const a = A[type]; if (!a) err('Unknown action');
   if (!a.roles.includes(ctx.role)) err('Your login cannot do this', 403);
   if (!C.planActive(ac, ctx.now) && type !== 'feed.seen' && type !== 'offer.mute') err(ac.suspended ? 'This academy is paused. Contact marketing@veyracreatives.com' : 'Your plan has ended. Pick a plan in Settings & plan to keep going.', 402);
@@ -864,7 +872,7 @@ C.boot = (ac, me, now, extra) => {
   const att = {}; [today].forEach(d => { att[d] = {}; Object.entries(ac.att[d] || {}).forEach(([bid, r]) => { if (role === 'parent') { const m = {}; kids.forEach(k => { if (r.marks[k]) m[k] = r.marks[k]; }); att[d][bid] = { marks: m, at: r.at, by: r.by }; } else att[d][bid] = r; }); });
   const B = {
     v: ac.v, now, today, month, me: { uid: me.uid, role, sid: me.sid || '', name: me.name, email: me.email || '' },
-    academy: { id: ac.id, name: ac.name, place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
+    academy: { id: ac.id, name: ac.name, logo: C.logoSrc(ac), place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
     plan: { type: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, daysLeft: Math.max(0, Math.ceil((ac.plan.until - now) / DAY)), sportsPaid: ac.plan.type === 'trial' ? 0 : ac.plan.sports || 1 },
     batches: ac.batches.map(b => ({ ...b, off: (b.off || []).filter(d => d >= T.add(today, -7)) })), grounds: ac.grounds, staff, players, kids, myBatches,
     att, sessionsToday: C.sessionsOn(ac, today).map(b => b.id),

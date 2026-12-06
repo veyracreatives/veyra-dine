@@ -134,9 +134,23 @@ const env = {
   link(uid, aid, role, sid) { if (!db.mem.some(m => m.uid === uid && m.aid === aid && m.role === role)) db.mem.push({ uid, aid, role, sid: sid || '' }); },
   unlink(uid, aid, role) { db.mem = db.mem.filter(m => !(m.uid === uid && m.aid === aid && m.role === role)); Object.entries(db.sessions).forEach(([t, s]) => { if (s.uid === uid && s.aid === aid && s.role === role) delete db.sessions[t]; }); },
   resetPw(uid) { const t = tempPw(); db.users[uid].pw = hashPw(t); Object.entries(db.sessions).forEach(([k, s]) => { if (s.uid === uid) delete db.sessions[k]; }); return t; },
-  mail,
+  mail: (to, subject, text, html, opt) => mail(to, subject, text, html || (opt && opt.ac ? acMailHtml(opt.ac, subject, text) : undefined), opt && opt.ac ? undefined : opt),
   push: (uids, data) => { push(uids, data).catch(() => {}); }
 };
+/* academy logo (1.19.0): files in DATA/logos, served at /logo/<id>?v= */
+const LOGOS = path.join(DATA, 'logos'); try { fs.mkdirSync(LOGOS, { recursive: true }); } catch (_) {}
+const logoUrl = ac => ac && ac.logo && !ac.logo.data ? `${BASE}/logo/${ac.id}?v=${ac.logo.v}` : '';
+const acBadge = (ac, size) => { const u = logoUrl(ac), n = escH(ac.name), z = size || 48; return u ? `<img src="${u}" width="${z}" height="${z}" alt="${n}" style="width:${z}px;height:${z}px;border-radius:12px;object-fit:cover;display:block">` : `<span style="display:inline-block;width:${z}px;height:${z}px;line-height:${z}px;border-radius:12px;background:#0B5EAA;color:#fff;font-weight:bold;text-align:center;font-size:${Math.round(z * .36)}px">${escH(String(ac.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span>`; };
+function acMailHtml(ac, subject, text) { // emails sent in an academy's name (parents, coaches): its logo on top
+  const body = escH(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#0B5EAA">$1</a>').replace(/\n/g, '<br>');
+  return `<div style="font-family:Arial,sans-serif;max-width:560px;color:#14202e;font-size:15px;line-height:1.55"><table style="border-collapse:collapse;margin:0 0 18px"><tr><td style="padding:0 12px 0 0">${acBadge(ac, 48)}</td><td><b style="font-size:17px">${escH(ac.name)}</b>${ac.place ? `<div style="color:#5b6b7c;font-size:13px">${escH(ac.place)}</div>` : ''}</td></tr></table><div>${body}</div><p style="color:#8a97a6;font-size:12px;margin-top:24px;border-top:1px solid #eee;padding-top:12px">Sent for ${escH(ac.name)} by Veyra Academy. Questions? Reply to this email or write to marketing@veyracreatives.com</p></div>`;
+}
+function saveLogo(ac) { // move the data URL the action stored into a file
+  const m = ac.logo && ac.logo.data && /^data:image\/(png|jpeg);base64,(.+)$/.exec(ac.logo.data); if (!m) return;
+  const buf = Buffer.from(m[2], 'base64'); const ok = m[1] === 'png' ? buf.slice(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) : buf[0] === 0xff && buf[1] === 0xd8;
+  if (!ok || buf.length > 500 * 1024) { ac.logo = null; throw Object.assign(new Error('This file is not a picture we can use. Try a PNG or JPG.'), { code: 400 }); }
+  fs.writeFileSync(path.join(LOGOS, ac.id), buf); ac.logo = { v: ac.logo.v, type: m[1] === 'png' ? 'image/png' : 'image/jpeg' };
+}
 function session(req) { const t = cookies(req).vfs; const s = own(db.sessions, t); if (!s || s.exp < Date.now()) return null; const ok = db.mem.some(m => m.uid === s.uid && m.aid === s.aid && m.role === s.role); if (!ok || !db.users[s.uid] || !db.academies[s.aid]) return null; s.t = t; return s; }
 function startSession(res, uid, pick) {
   const ms = db.mem.filter(m => m.uid === uid); if (!ms.length) return null;
@@ -228,9 +242,9 @@ function rzp(method, p, payload) {
 }
 
 /* ---------------- brand ads + tournament listings (lib/promo.js): owners and managers only, never parents ---------------- */
-const DET = require('./lib/details.js')({ db, C, BASE, env, save, ping, escH, own, DATA }); // missing player details: WhatsApp link + form (1.18.0)
+const DET = require('./lib/details.js')({ db, C, BASE, env, save, ping, escH, own, DATA, logoUrl }); // missing player details: WhatsApp link + form (1.18.0)
 const VER = require('./lib/verify.js')({ db, DATA, BASE, mail, save, hqLog, escH, acsOf: email => Object.values(db.academies).filter(ac => !ac.demo && (ac.admins || []).some(uid => db.users[uid] && String(db.users[uid].email || '').toLowerCase() === email)).map(ac => ac.name).slice(0, 5) }); // optional Verified badge (1.17.0)
-const PROMO = require('./lib/promo.js')({ db, C, BASE, mail, save, hqLog, escH, push, rzp, VER });
+const PROMO = require('./lib/promo.js')({ db, C, BASE, mail, save, hqLog, escH, push, rzp, VER, acMailHtml });
 MKE.setPromo(ac => PROMO.digestItems(ac));
 setInterval(() => { try { const h = +new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(11, 13); if (h >= 10 && h < 20) PROMO.pushTick(); } catch (e) { console.error('promo push', e.message); } }, Number(process.env.PROMO_TICK_MS) || 30 * 60e3);
 
@@ -463,7 +477,7 @@ function hqToken(req) { return String(req.headers['x-hq-token'] || '') || cookie
 function hqSession(req) { const t = hqToken(req); const s = own(db.hq.hqSessions, t); if (!s || s.exp < Date.now()) return null; s.exp = Date.now() + 30 * 60 * 1000; return s; }
 function hqState() {
   const now = Date.now();
-  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), refCode: ac.refCode || '', details: DET.counts(ac), price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
+  const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), refCode: ac.refCode || '', details: DET.counts(ac), logo: logoUrl(ac), price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
   const s = db.hq.settings;
   return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, codes: db.hq.codes.map(codeView), plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
     settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo', 'codes', 'emails', 'promo'], emails: MKE.summary(7), promo: (() => { const x = PROMO.state(); return { income: x.income, counts: x.counts }; })() };
@@ -554,7 +568,7 @@ async function seoRun(b) {
 /* SEO page per sport: /sports and /sports/<sport> (1.14.0). Built from the same sport rules the app uses. */
 function sportsPage(k) {
   const P = db.hq.plans, keys = C.SPORT_ORDER.filter(x => x !== 'other');
-  const head = (title, desc, canon) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escH(title)}</title><meta name="description" content="${escH(desc)}"><link rel="canonical" href="${BASE}${canon}"><link rel="icon" href="/icon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;600;700&display=swap"><link rel="stylesheet" href="/style.css?v=${VERSION}"><style>.doc{max-width:980px;margin:0 auto;padding:32px 16px 80px;display:grid;gap:22px;line-height:1.6}.doc h1{font:900 clamp(34px,6vw,56px)/1 var(--f-display);text-transform:uppercase;font-stretch:75%;margin:6px 0 0}.doc h2{font:800 22px/1.25 var(--f-body);margin:8px 0 0}.lead{font-size:18px;color:var(--ink-2);max-width:680px}.fx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.fx div,.tile{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px}.fx b{display:block;font-size:16px;margin-bottom:4px;color:var(--brand)}.fx p{margin:0;color:var(--ink-2);font-size:14.5px}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.tile{display:grid;gap:4px;text-decoration:none;color:inherit}.tile b{font-size:17px}.tile small{color:var(--ink-3);font-size:13px;line-height:1.4}.tile:hover{border-color:var(--brand)}.cta{display:flex;flex-wrap:wrap;gap:10px}.cta a{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:12px;font-weight:700;text-decoration:none}.cta .p{background:var(--brand);color:#fff}.cta .g{border:1px solid var(--line);color:var(--ink);background:#fff}.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}.chips li{background:var(--wash);border-radius:999px;padding:6px 12px;font-size:14px}.back{font-weight:600;color:var(--brand);text-decoration:none}@media (max-width:700px){.fx{grid-template-columns:1fr}}</style><script src="/va.js?v=${VERSION}" defer></script></head><body><main class="doc"><a class="back" href="/">← Veyra Academy</a>`;
+  const head = (title, desc, canon) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escH(title)}</title><meta name="description" content="${escH(desc)}"><link rel="canonical" href="${BASE}${canon}">${(() => { const im = `${BASE}/og/${canon === '/sports' ? 'sports' : 'sport-' + canon.slice(8)}.png`; return `<meta property="og:type" content="website"><meta property="og:site_name" content="Veyra Academy"><meta property="og:locale" content="en_IN"><meta property="og:title" content="${escH(title)}"><meta property="og:description" content="${escH(desc)}"><meta property="og:url" content="${BASE}${canon}"><meta property="og:image" content="${im}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${escH(title)}"><meta name="twitter:description" content="${escH(desc)}"><meta name="twitter:image" content="${im}">`; })()}<link rel="icon" href="/icon.svg?v=2" type="image/svg+xml"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;600;700&display=swap"><link rel="stylesheet" href="/style.css?v=${VERSION}"><style>.doc{max-width:980px;margin:0 auto;padding:32px 16px 80px;display:grid;gap:22px;line-height:1.6}.doc h1{font:900 clamp(34px,6vw,56px)/1 var(--f-display);text-transform:uppercase;font-stretch:75%;margin:6px 0 0}.doc h2{font:800 22px/1.25 var(--f-body);margin:8px 0 0}.lead{font-size:18px;color:var(--ink-2);max-width:680px}.fx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.fx div,.tile{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px}.fx b{display:block;font-size:16px;margin-bottom:4px;color:var(--brand)}.fx p{margin:0;color:var(--ink-2);font-size:14.5px}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.tile{display:grid;gap:4px;text-decoration:none;color:inherit}.tile b{font-size:17px}.tile small{color:var(--ink-3);font-size:13px;line-height:1.4}.tile:hover{border-color:var(--brand)}.cta{display:flex;flex-wrap:wrap;gap:10px}.cta a{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:12px;font-weight:700;text-decoration:none}.cta .p{background:var(--brand);color:#fff}.cta .g{border:1px solid var(--line);color:var(--ink);background:#fff}.chips{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0;list-style:none}.chips li{background:var(--wash);border-radius:999px;padding:6px 12px;font-size:14px}.back{font-weight:600;color:var(--brand);text-decoration:none}@media (max-width:700px){.fx{grid-template-columns:1fr}}</style><script src="/va.js?v=${VERSION}" defer></script></head><body><main class="doc"><a class="back" href="/">← Veyra Academy</a>`;
   const price = `₹${P.monthly.toLocaleString('en-IN')} a month or ₹${P.yearly.toLocaleString('en-IN')} a year, ${P.trial}-day free trial. No GST.`;
   if (!k) return head('Sports academy app for every sport | Veyra Academy', `Academy management for ${keys.length} sports in India: ${keys.slice(0, 8).map(x => C.SPORTS[x].name.toLowerCase()).join(', ')} and more. Attendance, UPI fees, levels, records and parent app.`, '/sports') +
     `<span class="eyebrow">Every sport</span><h1>One academy app, ${keys.length} sports</h1><p class="lead">Pick your sport and Veyra Academy uses its words, levels, records, drills and stats. Run more than one? Each batch picks its own sport. ${price}</p>
@@ -607,7 +621,7 @@ function privacyPage() {
 
 /* ---------------- routes ---------------- */
 /* ---------------- marketplace (lib/market.js, own storage in data/market/) ---------------- */
-const MK = require('./lib/market.js').init({ DATA, BASE, C, VERSION, db: () => db, save, ping, mail, push, rzp, hqLog, session, hqSession, body, send, bad, limited, own, escH, safeEq, VER });
+const MK = require('./lib/market.js').init({ DATA, BASE, C, VERSION, db: () => db, save, ping, mail, push, rzp, hqLog, session, hqSession, body, send, bad, limited, own, escH, safeEq, VER, logoUrl });
 PROMO.setShell(MK.shell); // /advertise, /tournaments/list and their reports use the same site header and footer as the marketplace
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, BASE); const p = u.pathname; const M = req.method;
@@ -629,6 +643,7 @@ const server = http.createServer(async (req, res) => {
       try { await apOff(ac, 'email link'); } catch (e) { return html('Could not turn off', `<h1>We could not turn it off</h1><p>${escH(e.message)}</p><p>Please try again in a minute, or email marketing@veyracreatives.com and we will do it for you.</p>`); }
       return html('Auto-debit is off', `<h1>Auto-debit is off</h1><p>Done. No more money will be taken for ${escH(ac.name)}. Your plan stays active until ${escH(fullD(ac.plan.until))}. We sent you an email to confirm.</p><a class="btn" href="${BASE}/#admin-setup">Open my admin</a>`);
     }
+    if (p.startsWith('/logo/') && M === 'GET') { const ac = own(db.academies, p.slice(6)); if (!ac || !ac.logo || ac.logo.data) return send(res, 404, 'No logo', MIME['.txt']); let buf; try { buf = fs.readFileSync(path.join(LOGOS, ac.id)); } catch (_) { return send(res, 404, 'No logo', MIME['.txt']); } return send(res, 200, buf, ac.logo.type, { 'cache-control': u.searchParams.get('v') ? 'public, max-age=31536000, immutable' : 'public, max-age=300', 'content-security-policy': "default-src 'none'", 'cross-origin-resource-policy': 'cross-origin' }); }
     if (p.startsWith('/d/') && M === 'GET') { if (limited(req, 'dpg', 120, 3600e3)) return send(res, 429, 'Too many tries. Wait a bit.', MIME['.txt']); return send(res, 200, DET.page(p.slice(3).replace(/\/$/, '')), MIME['.html'], { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' }); }
     if (p.startsWith('/e/o/')) { MKE.track('o', p.slice(5).replace(/\.gif$/, '')); res.writeHead(200, { 'content-type': 'image/gif', 'cache-control': 'no-store' }); return res.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')); }
     if (p.startsWith('/e/c/')) { const to = MKE.track('c', p.slice(5), u.searchParams.get('u'), u.searchParams.get('s')); res.writeHead(302, { location: to || BASE + '/', 'cache-control': 'no-store' }); return res.end(); }
@@ -674,7 +689,7 @@ const server = http.createServer(async (req, res) => {
       }
       const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo|emails|promo|verify-file)$/.test(p);
       if (M !== 'POST' && !hqGet) return bad(res, 'Not found', 404);
-      const b = hqGet ? {} : await body(req, p === '/api/upload' || p === '/api/verify/proof' ? 7e6 : p === '/api/d/save' ? 9e6 : 2e5);
+      const b = hqGet ? {} : await body(req, p === '/api/upload' || p === '/api/verify/proof' ? 7e6 : p === '/api/d/save' ? 9e6 : p === '/api/logo' ? 1e6 : 2e5);
 
       if (p === '/api/d/save') { // family fills missing details from the WhatsApp link (no login; the link is signed)
         if (limited(req, 'dsv', 20, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);
@@ -781,8 +796,15 @@ const server = http.createServer(async (req, res) => {
 
       const s = session(req); if (!s) return bad(res, 'Please log in again', 401);
       const ac = db.academies[s.aid];
+      if (p === '/api/logo') { // academy logo upload / remove (admin)
+        if (limited(req, 'logo', 30, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);
+        const prev = ac.logo; const ctx = Object.assign(me(s), { now: Date.now() });
+        try { const r = C.act(ac, ctx, 'logo.set', b.clear ? { clear: true } : { data: b.data }, env); if (b.clear) { try { fs.unlinkSync(path.join(LOGOS, ac.id)); } catch (_) {} } else saveLogo(ac); save(); ping(ac.id); return send(res, 200, { msg: r.msg, boot: bootFor(s) }); }
+        catch (e) { ac.logo = prev; return bad(res, e.message, e.code && e.code >= 400 && e.code < 600 ? e.code : 400); }
+      }
       if (p === '/api/act') {
         if (limited(req, 'act', 240, 60e3)) return bad(res, 'Slow down a little', 429);
+        if (String(b.type) === 'logo.set') return bad(res, 'Use the logo upload in Settings');
         const ctx = Object.assign(me(s), { now: Date.now() });
         try { const r = C.act(ac, ctx, String(b.type), b.p || {}, env); save(); ping(ac.id); return send(res, 200, { msg: r.msg, data: r.data, boot: bootFor(s) }); }
         catch (e) { return bad(res, e.message, e.code && e.code >= 400 && e.code < 600 ? e.code : 400); }

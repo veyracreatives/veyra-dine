@@ -81,3 +81,8 @@ a.mk-card:hover{border-color:var(--brand);transform:translateY(-2px)}
 /* coach certificate (required on job applications, 1.17.0) */
 .mk-cert{display:grid;gap:12px;padding:12px;border:1px dashed var(--brand);border-radius:14px;background:var(--wash,#E8F1FB)}.mk-cert input[type=file]{padding:9px;background:#fff}.mk-req{font:700 11px/1 var(--f-body);text-transform:uppercase;letter-spacing:.05em;color:#fff;background:var(--brand);border-radius:99px;padding:3px 7px;margin-left:6px;vertical-align:middle}
 .mk-cert{text-align:left;justify-items:stretch}.mk-cert>.field{width:100%;justify-self:stretch}.mk-cert .field>span{justify-content:flex-start}
+/* academy logo (1.19.0) */
+.mk-ac{display:flex;align-items:center;gap:12px;min-width:0}.mk-ac h3{min-width:0}
+.mk-av{flex:none;border-radius:12px;object-fit:cover;background:#fff;border:1px solid var(--line)}
+.mk-av-i{display:grid;place-items:center;background:var(--brand);color:#fff;font-weight:800;font-size:15px;border:0}
+.mk-aclogo{width:72px;height:72px;border-radius:16px;object-fit:cover;background:#fff;border:1px solid var(--line);margin-bottom:12px}

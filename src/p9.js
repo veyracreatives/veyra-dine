@@ -268,3 +268,5 @@ function mkLanding() {
 }
 window.addEventListener('hashchange', () => setTimeout(mkLanding, 120));
 setTimeout(mkLanding, 400);
+/* landing menu below 1180px: close after a tap or a tap outside */
+document.addEventListener('click', e => { const d = document.querySelector('details.lp-more[open]'); if (d && (!d.contains(e.target) || e.target.closest('.lp-more-p a'))) d.open = false; });

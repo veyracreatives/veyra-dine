@@ -38,7 +38,8 @@ C.DOCS = [['birth', 'Birth certificate'], ['photo', 'Photo'], ['medical', 'Medic
 /* details a family still has to give the academy (1.18.0). Imports and quick adds often leave these empty. */
 C.MISS = [['parent', 'Parent name'], ['email', 'Parent email'], ['phone', 'Parent WhatsApp number'], ['dob', 'Date of birth'], ['emerg', 'Emergency contact']];
 C.missingOf = p => { const m = [], n = String(p.parentName || '').trim(), md = p.med || {};
-  if (!n || /^(parent|guardian|-|na|n\/a)$/i.test(n)) m.push('parent'); if (!p.parentEmail) m.push('email'); if (!String(p.parentPhone || '').replace(/\D/g, '')) m.push('phone');
+  const adult = p.dob && (Date.now() - Date.parse(p.dob)) / (365.25 * 864e5) >= 18; /* 1.20.2: adult players don't need a parent name */
+  if (!adult && (!n || /^(parent|guardian|-|na|n\/a)$/i.test(n))) m.push('parent'); if (!p.parentEmail) m.push('email'); if (!String(p.parentPhone || '').replace(/\D/g, '')) m.push('phone');
   if (!p.dob) m.push('dob'); if (!md.ename || !md.ephone) m.push('emerg'); return m; };
 C.MISS_SHORT = { parent: 'parent name', email: 'parent email', phone: 'WhatsApp number', dob: 'date of birth', emerg: 'emergency contact' };
 C.missText = keys => { const l = keys.map(k => C.MISS_SHORT[k] || k); return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || ''; };
@@ -134,7 +135,7 @@ C.newAcademy = ({ name, place, now, trialDays, sport, otherName }) => {
     settings: { google: true, rules: { before: true, due: true, after: true, weekly: true }, chan: { app: true, email: true, wa: true },
       tpl: 'Hi {parent}, {player}\'s {month} fee of {amount} is due on {due}. Pay by UPI in the Veyra Academy app and paste the transaction ID. Thank you, {academy}' },
     plan: { type: 'trial', until: now + (trialDays || 10) * DAY }, suspended: false,
-    admins: [], batches: [], staff: [], players: [], grounds: [{ id: 'g1', name: 'Main ground' }], bookings: [],
+    admins: [], batches: [], staff: [], players: [], grounds: [{ id: 'g1', name: C.firstVenue(sport) }], bookings: [], /* 1.20.2: 'Court 1', 'Main pool'... not 'Main ground' for every sport */
     att: {}, staffAtt: {}, queue: [], payments: [], receiptSeq: 0, notices: [], adm: [], tournaments: [],
     drills: C.drillsFor(sport), plans: {}, progress: {}, injuries: [],
     kit: [], kitGiven: {}, expenses: [], salaries: {}, feed: [], seen: {}, reminded: {}, offers: [], offerMute: {}
@@ -421,12 +422,13 @@ def('salary.paid', AD, (ac, ctx, p) => {
 
 /* players */
 /* parent login for a player's parent email: makes the account, links it and emails the parent */
+const whoName = pl => pl.parentName && !/^(parent|guardian)$/i.test(pl.parentName) ? pl.parentName : pl.name; /* 1.20.2: adult players log in as themselves */
 function giveParentLogin(ac, pl, pe, env) {
-  const u = env.ensureUser({ email: pe, name: pl.parentName });
+  const u = env.ensureUser({ email: pe, name: whoName(pl) });
   if (pl.parentUid && pl.parentUid !== u.uid && !active(ac).some(x => x !== pl && x.parentUid === pl.parentUid)) env.unlink(pl.parentUid, ac.id, 'parent');
   pl.parentUid = u.uid; pl.parentEmail = pe; env.link(u.uid, ac.id, 'parent');
   const b = batch(ac, pl.batch) || { name: 'your batch' };
-  env.mail(pe, `${ac.name}: your parent app`, `Hi ${pl.parentName},\n\n${pl.name} is now in ${b.name} at ${ac.name}.\nSee attendance, pay fees by UPI and get notices in the Veyra Academy app.\nOpen: ${env.url}/#login\nEmail: ${pe}\n${u.temp ? 'Password: ' + u.temp : 'Use your existing password or Google.'}\nOn your phone, tap Add to Home Screen to install it.\n`);
+  env.mail(pe, `${ac.name}: your parent app`, `Hi ${whoName(pl)},\n\n${pl.name} is now in ${b.name} at ${ac.name}.\nSee attendance, pay fees by UPI and get notices in the Veyra Academy app.\nOpen: ${env.url}/#login\nEmail: ${pe}\n${u.temp ? 'Password: ' + u.temp : 'Use your existing password or Google.'}\nOn your phone, tap Add to Home Screen to install it.\n`);
   return { email: pe, temp: u.temp };
 }
 function savePlayer(ac, ctx, p, env, existing) {
@@ -450,7 +452,7 @@ def('player.add', AM, (ac, ctx, p, env) => {
   if (p.admId) { const a = ac.adm.find(x => x.id === p.admId); if (a) { a.s = 'enrolled'; a.pid = pl.id; a.at = ctx.now; } }
   const b = batch(ac, pl.batch);
   post(ac, ctx, { ico: 'players', title: `${pl.name} joined ${b.name}`, sub: 'Added by ' + ctx.name, aud: { roles: ['admin', 'manager'], sids: [b.coach] }, href: { admin: 'players', coach: 'home' } });
-  return { msg: `${pl.name} added`, data: { login, name: pl.parentName, pid: pl.id } };
+  return { msg: `${pl.name} added`, data: { login, name: whoName(pl), pid: pl.id } };
 });
 def('player.import', AD, (ac, ctx, p, env) => {
   const rows = Array.isArray(p.rows) ? p.rows.slice(0, 500) : []; if (!rows.length) err('No players found in the file');
@@ -511,7 +513,7 @@ def('att.save', STAFF, (ac, ctx, p) => {
     else if (v === 'L') post(ac, ctx, { ico: 'clock', title: `${x.name} came late`, sub: `${b.name}, ${T.dayShort(d)}`, aud: { pids: [x.id] }, href: { parent: 'attendance' } });
     else if (prev[x.id]) post(ac, ctx, { ico: 'check', title: `${x.name} is now marked present`, sub: `${b.name}, ${T.dayShort(d)}`, aud: { pids: [x.id] }, href: { parent: 'attendance' } });
   });
-  return { msg: `Saved. ${A_.length} parent${A_.length === 1 ? '' : 's'} told about an absence.` };
+  return { msg: A_.length ? `Saved. ${A_.length} parent${A_.length === 1 ? '' : 's'} told about an absence.` : 'Saved. Nobody was absent, so no parent was messaged.' };
 });
 
 /* fees */
@@ -856,6 +858,9 @@ C.act = (ac, ctx, type, payload, env) => {
   return r;
 };
 C.err = err;
+/* 1.20.2: the first venue a new academy gets is named for its sport (existing academies keep their names) */
+C.firstVenue = sport => { const S = (C.SPORTS && C.SPORTS[sport]) || {}, w = S.sub || 'venue'; return w === 'court' || w === 'net' || w === 'lane' || w === 'range' ? w[0].toUpperCase() + w.slice(1) + ' 1' : w === 'venue' || w === 'board' ? 'Main venue' : 'Main ' + w; };
+C.plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 
 /* ---------- boot: what each person is allowed to see ---------- */
 C.boot = (ac, me, now, extra) => {

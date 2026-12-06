@@ -60,7 +60,7 @@
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   var OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
   var st = document.createElement('style');
-  st.textContent = '.pw-wrap{position:relative;display:block;min-width:0}.pw-wrap>input{width:100%;padding-right:48px!important;box-sizing:border-box}.pw-wrap>input::-ms-reveal{display:none}'
+  st.textContent = '.field>.pw-wrap{font-size:inherit;font-weight:inherit;color:inherit}.pw-wrap{position:relative;display:block;min-width:0}.pw-wrap>input{width:100%;padding-right:48px!important;box-sizing:border-box}.pw-wrap>input::-ms-reveal{display:none}'
     + '.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;max-height:calc(100% - 4px);display:flex;align-items:center;justify-content:center;border:0;margin:0;padding:0;background:transparent;color:inherit;opacity:.6;cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent}'
     + '.pw-eye:hover,.pw-eye[aria-pressed=true]{opacity:1}.pw-eye:focus-visible{outline:2px solid currentColor;outline-offset:-2px;opacity:1}.pw-eye svg{width:20px;height:20px;pointer-events:none}';
   (document.head || document.documentElement).appendChild(st);

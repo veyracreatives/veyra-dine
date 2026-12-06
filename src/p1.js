@@ -178,7 +178,7 @@ const LiveAPI = (() => {
     upload: (file, pid, key) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => req('/api/upload', { pid, key, name: file.name, type: file.type, data: String(fr.result).split(',')[1] }).then(res, rej); fr.onerror = () => rej(new Error('Could not read the file')); fr.readAsDataURL(file); }),
     subscribe(cb) {
       let es, wait = 1000;
-      const open = () => { try { es = new EventSource('/api/events'); es.onmessage = () => { wait = 1000; cb(); }; es.onerror = () => { es.close(); setTimeout(open, wait = Math.min(wait * 2, 30000)); }; } catch (_) {} };
+      const open = () => { if (!B) { setTimeout(open, 3000); return; } /* 1.20.2: live updates start once someone is logged in (no 401 loop on the website) */ try { es = new EventSource('/api/events'); es.onmessage = () => { wait = 1000; cb(); }; es.onerror = () => { es.close(); setTimeout(open, wait = Math.min(wait * 2, 30000)); }; } catch (_) {} };
       open();
       document.addEventListener('visibilitychange', () => { if (!document.hidden) cb(); });
     }

@@ -218,14 +218,14 @@ function sxModal2(m) {
 const PR = () => (B && B.promo) || null;
 const PR_KM = [['', 'Any distance'], ['25', 'Within 25 km'], ['50', 'Within 50 km'], ['100', 'Within 100 km'], ['300', 'Within 300 km']];
 function promoAd(a) {
-  return `<div class="card pr-ad"><div class="card-b"><div class="between"><span class="pr-tag">Sponsored · ${esc(a.brand)}</span><a class="faint pr-why" href="#${B.me.role}-tournaments" title="Owners and managers see these. Parents and coaches never do.">Why this?</a></div>
+  return `<div class="card pr-ad"><div class="card-b"><div class="between"><span class="pr-tag">Sponsored · ${esc(a.brand)}${a.verified ? ' <span class="vf-badge">✓ Verified</span>' : ''}</span><a class="faint pr-why" href="#${B.me.role}-tournaments" title="Owners and managers see these. Parents and coaches never do.">Why this?</a></div>
     <div class="pr-body">${a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div><b class="pr-t">${esc(a.title)}</b>${a.text ? `<p>${esc(a.text)}</p>` : ''}<a class="btn btn-ghost btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener sponsored">${esc(a.cta || 'Open')}${ic('arrow')}</a></div></div></div></div>`;
 }
 const prDate = t => t.start === t.end ? T.full(t.start) : T.short(t.start) + ' to ' + T.full(t.end);
 function promoTourn(t, small) {
   const sent = t.sent, closed = t.lastReg < B.today;
   return `<div class="card pr-tn ${t.featured ? 'pr-feat' : ''}"><div class="card-b"><div class="between"><span class="label">${C.SPORTS[t.sport] ? (C.SPORTS[t.sport].em || '') + ' ' + esc(C.spName(ACX(), t.sport)) : ''}${t.featured ? ' · <span class="pr-f">Featured</span>' : ''}</span>${t.km != null ? `<span class="pill p-mute plain">${t.km < 3 ? "Your city" : t.km + " km"}</span>` : ''}</div>
-    <b class="pr-t">${esc(t.name)}</b><small class="faint">${prDate(t)} · ${esc(t.venue ? t.venue + ', ' : '')}${esc(t.city)}<br>By ${esc(t.org)} · ${esc(t.ages.join(', '))} · entry ${t.fee ? '₹' + t.fee.toLocaleString('en-IN') : 'free'}</small>
+    <b class="pr-t">${esc(t.name)}</b><small class="faint">${prDate(t)} · ${esc(t.venue ? t.venue + ', ' : '')}${esc(t.city)}<br>By ${esc(t.org)}${t.verified ? ' <span class="vf-badge">✓ Verified</span>' : ''} · ${esc(t.ages.join(', '))} · entry ${t.fee ? '₹' + t.fee.toLocaleString('en-IN') : 'free'}</small>
     ${!small && t.desc ? `<p class="pr-d">${esc(t.desc)}</p>` : ''}
     <div class="hstack pr-btns">${sent ? `<span class="pill p-ok">${ic('ok')}Sent · ${sent.players} player${sent.players > 1 ? 's' : ''}</span>` : closed ? '<span class="pill p-mute plain">Registration closed</span>' : `<button class="btn btn-primary btn-sm" type="button" data-act="prInt" data-id="${t.id}">I'm interested</button>`}
     ${!small && t.map ? `<a class="btn btn-quiet btn-sm" href="${esc(t.map)}" target="_blank" rel="noopener">${ic('pin')}Map</a>` : ''}${!small && t.link ? `<a class="btn btn-quiet btn-sm" href="${esc(t.link)}" target="_blank" rel="noopener">Website</a>` : ''}
@@ -284,9 +284,9 @@ function demoPromo(role) {
   if (role !== 'admin' && role !== 'manager') return null;
   let st = {}; try { st = JSON.parse(localStorage.getItem('vf-demo-promo') || '{}'); } catch (_) {}
   const d = n => T.add(T.date(), n);
-  const tn = (id, sport, name, org, city, state, km, s, len, ages, fee, featured, desc, venue) => ({ id, sport, name, org, city, state, km, venue, map: '', link: '', ages, start: d(s), end: d(s + len), lastReg: d(s - 3), fee, desc, featured, sent: st[id] || null });
+  const tn = (id, sport, name, org, city, state, km, s, len, ages, fee, featured, desc, venue) => ({ id, sport, name, org, city, state, km, venue, map: '', link: '', ages, start: d(s), end: d(s + len), lastReg: d(s - 3), fee, desc, featured, verified: featured, sent: st[id] || null });
   return { place: 'Kharghar, Navi Mumbai, Maharashtra', pushOff: !!st.pushOff,
-    ads: [{ id: 'adD1', brand: 'Sportsline Kharghar', title: '20% off team kits for academies', text: 'Jerseys with numbers and your academy logo in 7 days. Football, cricket, basketball and more.', image: '', cta: 'See the offer', url: 'https://example.com', sports: [] },
+    ads: [{ id: 'adD1', verified: true, brand: 'Sportsline Kharghar', title: '20% off team kits for academies', text: 'Jerseys with numbers and your academy logo in 7 days. Football, cricket, basketball and more.', image: '', cta: 'See the offer', url: 'https://example.com', sports: [] },
       { id: 'adD2', brand: 'Turf Nation Belapur', title: 'Weekday turf slots from ₹900 an hour', text: 'Book morning batches at 5-a-side and 7-a-side turfs in Belapur and Kharghar.', image: '', cta: 'Book a slot', url: 'https://example.com', sports: ['football', 'futsal', 'cricket'] }],
     tourns: [tn('tnD1', 'football', 'Navi Mumbai Junior Cup', 'NM Football Association', 'Navi Mumbai', 'Maharashtra', 4, 12, 1, ['U-10', 'U-12', 'U-14'], 2500, true, '7-a-side, 3 age groups, medals for every player.', 'Yashwantrao Chavan Ground, Nerul'),
       tn('tnD2', 'badminton', 'Thane Open Badminton (Juniors)', 'Smash Point Thane', 'Thane', 'Maharashtra', 22, 18, 2, ['U-12', 'U-14', 'U-17'], 600, false, 'Singles and doubles. Feathers provided.', 'Dadoji Konddev Stadium'),

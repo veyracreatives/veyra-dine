@@ -16,16 +16,21 @@
   document.addEventListener('submit', async ev => {
     const f = ev.target.closest('form[data-mk]'); if (!f) return; ev.preventDefault();
     const out = f.querySelector('.mk-out'); const btns = [...f.querySelectorAll('button[type=submit]')]; const sub = ev.submitter;
-    const body = {}; new FormData(f).forEach((v, k) => { body[k] = typeof v === 'string' ? v.trim() : v; }); if (sub && sub.name) body[sub.name] = sub.value;
+    const body = {}; const files = []; new FormData(f).forEach((v, k) => { if (typeof v === 'string') body[k] = v.trim(); else if (v && v.size) files.push([k, v]); }); if (sub && sub.name) body[sub.name] = sub.value;
     f.querySelectorAll('input[type=checkbox]').forEach(c => { body[c.name] = c.checked; });
     if (f.dataset.mk === 'quiz') { const a = {}; Object.keys(body).forEach(k => { if (/^a\d+$/.test(k)) a[k.slice(1)] = body[k]; }); body.answers = a; }
     out.className = 'mk-out'; out.textContent = ''; btns.forEach(b => { b.disabled = true; }); f.classList.add('busy');
     try {
+      for (const [k, file] of files) { // file inputs (coach certificate) go as base64 in the JSON body
+        if (file.size > 4 * 1024 * 1024) throw new Error('Please pick a file under 4 MB');
+        body[k + 'Data'] = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('Could not read that file. Try another one.')); r.readAsDataURL(file); });
+        body[k + 'Type'] = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : ''); body[k + 'Name'] = file.name;
+      }
       let r = await post(f.dataset.mk, body);
       if (r.pay) r = await pay(r.pay, out);
       out.className = 'mk-out ok'; out.textContent = r.msg || 'Done';
       if (r.go) { setTimeout(() => { location.href = r.go; }, 700); return; }
-      if (f.dataset.mk !== 'quiz' && f.dataset.mk !== 'partner') f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),textarea').forEach(i => { i.value = ''; });
+      if (f.dataset.mk !== 'quiz' && f.dataset.mk !== 'partner') f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),textarea').forEach(i => { i.value = ''; }); f.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = false; });
     } catch (e) { out.className = 'mk-out bad'; out.textContent = e.message; }
     finally { btns.forEach(b => { b.disabled = false; }); f.classList.remove('busy'); }
   });

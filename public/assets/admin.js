@@ -945,7 +945,7 @@
     const isLocal = /localhost|127\.0\.0\.1/.test(S.me.baseUrl);
     c.innerHTML = `
       ${setupCard()}${phoneBanner()}${hubBanner()}
-      <div class="o-tools"><button class="btn btn-primary" id="newOrder">${icon('plus', 18)} Take order</button>${KDS() ? `<button class="btn" id="openKds">${icon('chef', 18)} Kitchen display</button>` : ''}${DISP() ? `<button class="btn" id="openDisp">${icon('monitor', 18)} Customer display</button>` : ''}<span class="muted">Take an order for a table, the counter or a phone call. ${S.me.restaurant.service && S.me.restaurant.service.autoAccept ? 'QR orders go straight to the kitchen.' : ''}</span></div>
+      <div class="o-tools"><button class="btn btn-primary" id="newOrder">${icon('plus', 18)} Take order</button><button class="btn" id="openBills">${icon('receipt', 18)} Bills</button>${KDS() ? `<button class="btn" id="openKds">${icon('chef', 18)} Kitchen display</button>` : ''}${DISP() ? `<button class="btn" id="openDisp">${icon('monitor', 18)} Customer display</button>` : ''}<span class="muted">Take an order for a table, the counter or a phone call. ${S.me.restaurant.service && S.me.restaurant.service.autoAccept ? 'QR orders go straight to the kitchen.' : ''}</span></div>
       ${!S.audioOk && !window.vdDesktop ? `<div class="banner">${icon('bell', 22)}<span>Turn on alerts so you hear a sound and get a pop-up for every new order.</span><button class="btn btn-primary" id="enableAlerts">Turn on alerts</button></div>` : ''}
       <div class="stats">
         <button class="stat link" data-gosales>  <small>Orders today</small><b>${st.ordersToday}</b><span class="sub">Other days ›</span></button>
@@ -963,6 +963,7 @@
     const no = document.getElementById('newOrder'); if (no) no.onclick = () => newOrder();
     bindSetup(c);
     const od = document.getElementById('openDisp'); if (od) od.onclick = openDisplay;
+    const obl = document.getElementById('openBills'); if (obl) obl.onclick = openBills;
     const ok = document.getElementById('openKds'); if (ok) ok.onclick = openKitchen;
     const ai = document.getElementById('appInstall'); if (ai) ai.onclick = installApp;
     const ax = document.getElementById('appHintX'); if (ax) ax.onclick = () => { lsSet('vd_app_hint', 'x'); renderOrders(c); };
@@ -1625,7 +1626,7 @@
     const gameF = document.getElementById('gameF');
     gameF.onsubmit = async e => { e.preventDefault(); const f = new FormData(gameF); try { S.me.restaurant = await api('/api/admin/settings', { method: 'PUT', body: { games: { on: !!f.get('on'), reward: f.get('reward'), ...(f.get('points') != null ? { points: f.get('points') } : {}) } } }); saveCache(); toast('Games saved', 'ok'); renderTab(); } catch (err) { toast(esc(err.message), 'error'); } };
     api('/api/admin/pay/history').then(list => { const el = document.getElementById('payHist'); if (!el || !list.length) return;
-      el.innerHTML = `<h3 class="pay-h">Payments</h3><div class="pay-list">${list.map(x => `<div class="pay-row"><div><b>${esc(x.planName)}</b><small>${fmtD(x.paidAt)} · ${esc(x.receipt)}${x.mode === 'test' ? ' · test' : ''}</small></div><span class="amt">${inr(x.amount)}</span><a class="btn btn-sm" href="/receipt/${esc(x.id)}" target="_blank">Receipt</a></div>`).join('')}</div>`;
+      el.innerHTML = `<h3 class="pay-h">Payments</h3><div class="pay-list">${list.map(x => `<div class="pay-row"><div><b>${esc(x.planName)}</b><small>${fmtD(x.paidAt)} · ${esc(x.receipt)}${x.mode === 'test' ? ' · test' : ''}</small></div><span class="amt">${inr(x.amount)}</span><a class="btn btn-sm" href="/receipt/${esc(x.id)}" target="_blank">Receipt</a><a class="btn btn-sm" href="/receipt/${esc(x.id)}.pdf" download>PDF</a></div>`).join('')}</div>`;
     }).catch(() => {});
     const ck = document.getElementById('cpyKey'); if (ck) ck.onclick = async () => { const k = lic.code || lic.key; try { await navigator.clipboard.writeText(k); toast('License key copied'); } catch { prompt('Your license key', k); } };
     c.querySelectorAll('[data-license]').forEach(b => b.onclick = licenseModal);
@@ -1725,6 +1726,29 @@
     document.body.append(f);
     const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
     setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch {} setTimeout(() => f.remove(), 60000); }, 350);
+  }
+  // ---------- bills as PDF + email (1.0.19): made when a table is cleared ----------
+  const billRow = b => `<div class="bl-row" data-bid="${esc(b.id)}"><div class="bl-main"><b>${esc(b.table)} · ${cur(b.total)}</b><small>${esc(b.no)} · ${stamp(b.at)}${b.left ? ' · ' + cur(b.left) + ' not paid' : ''}${b.sent ? ` · emailed${b.sent > 1 ? ' ×' + b.sent : ''}` : ''}</small></div>
+    <div class="bl-act"><a class="btn btn-sm" href="/api/admin/bills/${esc(b.id)}.pdf" download>${icon('download', 16)} PDF</a><button class="btn btn-sm" data-mail="${esc(b.id)}">${icon('mail', 16)} Email</button></div>
+    <div class="bl-mail" hidden><input class="input" type="email" inputmode="email" autocomplete="off" placeholder="Customer's email address"><button class="btn btn-sm btn-primary" data-send="${esc(b.id)}">Send</button></div></div>`;
+  function bindBills(o) {
+    o.querySelectorAll('[data-mail]').forEach(b => b.onclick = () => { const row = b.closest('.bl-row'), box = row.querySelector('.bl-mail'); box.hidden = !box.hidden; if (!box.hidden) box.querySelector('input').focus(); });
+    o.querySelectorAll('.bl-mail input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') i.nextElementSibling.click(); });
+    o.querySelectorAll('[data-send]').forEach(b => b.onclick = async () => { const row = b.closest('.bl-row'), inp = row.querySelector('.bl-mail input'); b.disabled = true;
+      try { const x = await api(`/api/admin/bills/${b.dataset.send}/email`, { method: 'POST', body: { to: inp.value } }); toast(`${icon('check', 18)} Bill sent to ${esc(inp.value)}`, 'ok'); row.outerHTML = billRow(x.bill); bindBills(o); }
+      catch (err) { b.disabled = false; toast(esc(err.message), 'error'); } });
+  }
+  function billDone(b) {
+    const o = modal(`<div class="sheet-head"><h3>${icon('check', 20)} Table cleared</h3><button class="icon-btn" data-close aria-label="Close">${icon('x', 20)}</button></div>
+      <div class="sheet-body"><p class="muted" style="margin:0 0 12px">The bill is saved. Give the customer a PDF copy or email it to them. Guests at the table can also download it from their phone.</p><div class="bl-list">${billRow(b)}</div></div>
+      <div class="sheet-foot" style="display:flex;justify-content:flex-end"><button class="btn btn-primary" data-close>Done</button></div>`);
+    bindBills(o); const mb = o.querySelector('[data-mail]'); if (mb) mb.click();
+  }
+  async function openBills() {
+    const o = modal(`<div class="sheet-head"><h3>Bills</h3><button class="icon-btn" data-close aria-label="Close">${icon('x', 20)}</button></div><div class="sheet-body"><div class="muted">Loading…</div></div>`, { wide: true });
+    try { const list = await api('/api/admin/bills');
+      o.querySelector('.sheet-body').innerHTML = list.length ? `<p class="muted" style="margin:0 0 12px">A bill is saved every time you clear a table. Download it as a PDF or email it to the customer.</p><div class="bl-list">${list.map(billRow).join('')}</div>` : `<div class="empty">${icon('receipt', 40)}<div>No bills yet. A bill is saved when you clear a table after the meal.</div></div>`;
+      bindBills(o); } catch (err) { o.close(); toast(esc(err.message), 'error'); }
   }
   async function printBill(B) {
     const c = BILLCFG(), r = S.me.restaurant;
@@ -1828,8 +1852,8 @@
       const st = o.querySelector('#settle'); if (st) st.onclick = async () => {
         if (left && !(await confirmBox('Clear table with money still due?', `${cur(left)} is not marked as paid yet.`, 'Clear table'))) return;
         if (off) { queue({ kind: 'settle', tableId }); delete S.offPaid[tableId]; S.orders = S.orders.filter(x => x.tableId !== tableId || x.status === 'new' || x.status === 'preparing'); saveCache(); }
-        else await api(`/api/admin/tables/${tableId}/settle`, { method: 'POST' });
-        if (!left) lastLeft = 0; o.close();
+        let done = null; if (!off) done = await api(`/api/admin/tables/${tableId}/settle`, { method: 'POST' });
+        if (!left) lastLeft = 0; o.close(); if (done && done.bill) billDone(done.bill);
         S.requests = S.requests.filter(q => !(q.tableId === tableId && (q.type === 'bill' || q.type === 'paid'))); if (S.tab === 'orders') renderOrders(document.getElementById('content')); refreshBadges();
         toast(`${icon('check', 18)} ${esc(B.table.name)} is cleared for the next guests`, 'ok');
       };

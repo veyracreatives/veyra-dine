@@ -479,7 +479,7 @@ function googleCheck(credential) {
 }
 
 /* ---------------- pages ---------------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
 const VERSION = require('./package.json').version;
 function cfg(mode) { const p = db.hq.plans; return { mode, plans: p, googleClientId: mode === 'live' ? db.hq.settings.googleClientId : '', razorpayKeyId: db.hq.settings.razorpay.keyId, mail: mailOn(), demoBase: mode === 'live' ? '/demo' : '', hosted: true, version: VERSION, promo: (() => { const m = PROMO.P(); return Object.assign({ basicFree: m.basicFree }, m.prices); })() }; }
 function page(mode) {
@@ -497,7 +497,7 @@ function page(mode) {
 function staticFile(res, rel) {
   if (/^(hq\.html|hq\.js|hq-market\.js|index\.html)$/.test(rel)) return false;
   const f = path.normalize(path.join(PUB, rel)); if (!f.startsWith(PUB + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return false;
-  const ext = path.extname(f); const long = /\.(png|svg|css|js)$/.test(ext) && rel !== 'sw.js';
+  const ext = path.extname(f); const long = /\.(png|svg|css|js|webp)$/.test(ext) && rel !== 'sw.js';
   send(res, 200, fs.readFileSync(f), MIME[ext] || 'application/octet-stream', { 'cache-control': long ? 'public, max-age=86400' : 'no-cache' }); return true;
 }
 
@@ -681,6 +681,8 @@ function privacyPage() {
 <p class="muted">City data: IP Geolocation by <a href="https://db-ip.com">DB-IP</a>.</p></main></body></html>`;
 }
 
+/* help guide (1.23.0): /guide, /guide/<slug>, /guide/search.json (lib/guide.js + lib/guide-content.js) */
+const GUIDE = require('./lib/guide.js')({ BASE, VERSION, plans: () => db.hq.plans, extraFee: (P, k) => C.extraFee(P, k) });
 /* ---------------- routes ---------------- */
 /* ---------------- marketplace (lib/market.js, own storage in data/market/) ---------------- */
 const MK = require('./lib/market.js').init({ DATA, BASE, C, VERSION, db: () => db, save, ping, mail, push, rzp, hqLog, session, hqSession, body, send, bad, limited, own, escH, safeEq, VER, logoUrl });
@@ -695,7 +697,7 @@ const server = http.createServer(async (req, res) => {
     /* Veyra HQ is a Windows app only (user, 2026-11-25). The website never serves it. */
     if (p === '/sw.js') return send(res, 200, fs.readFileSync(path.join(PUB, 'sw.js'), 'utf8').replace('__VERSION__', VERSION), MIME['.js'], { 'cache-control': 'no-cache' });
     if (p === '/robots.txt') return send(res, 200, `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /demo\nDisallow: /d/\nSitemap: ${BASE}/sitemap.xml\n`, MIME['.txt']);
-    if (p === '/sitemap.xml') { const lm = new Date(BUILT).toISOString().slice(0, 10); return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${BASE}/</loc><lastmod>${lm}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url><url><loc>${BASE}/sports</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>${C.SPORT_ORDER.filter(k => k !== 'other').map(k => `<url><loc>${BASE}/sports/${k}</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`).join('')}<url><loc>${BASE}/advertise</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url><url><loc>${BASE}/tournaments/list</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url><url><loc>${BASE}/verify</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url><url><loc>${BASE}/privacy</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url><url><loc>${BASE}/terms</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>${MK.sitemap().map(x => `<url><loc>${BASE}${x}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>`).join('')}</urlset>`, 'application/xml', { 'cache-control': 'public, max-age=3600' }); }
+    if (p === '/sitemap.xml') { const lm = new Date(BUILT).toISOString().slice(0, 10); return send(res, 200, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${BASE}/</loc><lastmod>${lm}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url><url><loc>${BASE}/sports</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>${C.SPORT_ORDER.filter(k => k !== 'other').map(k => `<url><loc>${BASE}/sports/${k}</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.7</priority></url>`).join('')}${GUIDE.sitemap().map(x => `<url><loc>${BASE}${x}</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>${x === '/guide' ? '0.8' : '0.6'}</priority></url>`).join('')}<url><loc>${BASE}/advertise</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url><url><loc>${BASE}/tournaments/list</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.6</priority></url><url><loc>${BASE}/verify</loc><lastmod>${lm}</lastmod><changefreq>monthly</changefreq><priority>0.4</priority></url><url><loc>${BASE}/privacy</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url><url><loc>${BASE}/terms</loc><lastmod>${lm}</lastmod><changefreq>yearly</changefreq><priority>0.3</priority></url>${MK.sitemap().map(x => `<url><loc>${BASE}${x}</loc><changefreq>daily</changefreq><priority>0.6</priority></url>`).join('')}</urlset>`, 'application/xml', { 'cache-control': 'public, max-age=3600' }); }
     if (p === '/autopay/off' && (M === 'GET' || M === 'POST')) { // "If you want to turn this off, click here" in auto-debit emails. GET only asks, the button POSTs.
       const html = (t, bd) => send(res, 200, apPage(t, bd), MIME['.html'], { 'cache-control': 'no-store' });
       const tk = u.searchParams.get('t') || '', T = apToken(tk);
@@ -717,6 +719,9 @@ const server = http.createServer(async (req, res) => {
     if (p === '/tournaments/list' || p === '/tournaments/list/') return send(res, 200, PROMO.tournPage(), MIME['.html'], { 'cache-control': 'no-cache' });
     if ((p === '/advertise/report' || p === '/tournaments/report') && M === 'GET') { const h = PROMO.reportPage(p.startsWith('/advertise') ? 'ad' : 'tourn', u.searchParams.get('t')); return h ? send(res, 200, h, MIME['.html'], { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }) : send(res, 404, apPage('Link not valid', '<h1>This report link is not valid</h1><p>Use the link in your email, or write to marketing@veyracreatives.com.</p>'), MIME['.html']); }
     if (p.startsWith('/p/c/')) { const to = PROMO.click(p.slice(5), u.searchParams.get('a') || '', u.searchParams.get('s') || ''); res.writeHead(302, { location: to || BASE + '/', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }); return res.end(); }
+    if (p === '/guide' || p === '/guide/') return send(res, 200, GUIDE.hub(), MIME['.html'], { 'cache-control': 'public, max-age=600' });
+    if (p === '/guide/search.json') return send(res, 200, GUIDE.json(), 'application/json', { 'cache-control': 'public, max-age=600' });
+    if (p.startsWith('/guide/') && GUIDE.has(p.slice(7).replace(/\/$/, ''))) return send(res, 200, GUIDE.page(p.slice(7).replace(/\/$/, '')), MIME['.html'], { 'cache-control': 'public, max-age=600' });
     if (p === '/sports' || p === '/sports/') return send(res, 200, sportsPage(''), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p.startsWith('/sports/')) { const k = p.slice(8).replace(/\/$/, ''); if (k !== 'other' && Object.prototype.hasOwnProperty.call(C.SPORTS, k)) return send(res, 200, sportsPage(k), MIME['.html'], { 'cache-control': 'public, max-age=3600' }); }
     if (p === '/terms' || p === '/terms/') return send(res, 200, termsPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });

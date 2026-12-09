@@ -99,3 +99,12 @@ No data changes: existing data is read exactly as before; all new fields are opt
 - **Import payments** (Fees & billing): CSV with Player name, Batch (only for same names), Month (Nov 2026, 2026-11, 11/2026…), Amount (empty = normal fee), Paid by, Paid on. A check runs first and lists rows that can't be added and why. Each payment gets a receipt; parents are not emailed or notified.
 - **Bulk mark paid / waive**: tick players with a due or overdue bill for the shown month (or tick all), pick how they paid, then Mark paid or Waive. "Email receipts" is off by default.
 - Actions: `fee.import` (`check: true` previews), `fee.bulk`; `academy.save` takes `feesFrom` ('' = when the academy joined).
+
+## Help guide and PDF guide (1.23.0)
+- **/guide**: help centre with instant search (works offline from an index in the page; `/` focuses the box, arrows + Enter pick), role filter (Owner, Manager, Coach, Parent) and every topic by section. `?q=fees` opens with a search.
+- **/guide/<slug>**: one server-rendered page per topic (55 topics) with its own title, description, canonical, screenshot, steps, related topics and prev/next. JSON-LD: TechArticle, BreadcrumbList, HowTo (topics with steps) and FAQPage (questions page). The hub adds a WebSite SearchAction. All topics are in `/sitemap.xml`. `/guide/search.json` is the search index.
+- Content lives in `lib/guide-content.js` (one source for the website and the PDF). Prices use {TRIAL} {MONTHLY} {YEARLY} {XM} {XY} and come from HQ › Plans & prices when the page is served. Only describe what the app does.
+- Screenshots: `public/guide/img/*.webp`, taken from the demo academy.
+- PDF: `public/guide/veyra-academy-guide.pdf`. Rebuild after changing the text: `FONT_DIR=<folder with @fontsource packages> python3 tools/guide-pdf.py [chrome path]` (needs node, Python playwright, pypdf, Pillow). Without FONT_DIR it uses Google Fonts.
+- Links: "Guide" in the website menu and footer, "Help guide" in every app menu.
+- Website header: between 1181 and 1400 px wide, "Get the app" shows as an icon only, so the menu, Log in and Free trial always fit (Free trial was cut off at 1200–1340 px).

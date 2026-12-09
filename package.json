@@ -1,6 +1,6 @@
 {
   "name": "veyra-academy",
-  "version": "1.22.1",
+  "version": "1.23.0",
   "private": true,
   "description": "Veyra Academy: sports academy management for any sport (admin, manager, coach, parent apps + Veyra HQ)",
   "main": "server.js",

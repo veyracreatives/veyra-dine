@@ -93,3 +93,9 @@ Asked for by a multi-branch academy, built for every academy.
 - **Owner sets passwords.** When adding a coach or manager, and with "New password" for staff and parents, the owner can type a password (at least 8 characters; very easy ones like 12345678 or password are refused) or let the app make one.
 - **Manager: Leads.** The manager's Admissions tab is now "Leads & admissions" (bottom bar: Leads), and their home shows new leads from the last 7 days. Website trial requests already land there.
 No data changes: existing data is read exactly as before; all new fields are optional.
+
+## Older fees, import and bulk mark paid (1.22.0)
+- **Fees start from** (Settings & plan › Fee collection): bills normally start the month the academy joined Veyra. The owner can pick up to 24 months earlier. A player gets bills from this month or their joining month, whichever is later (set real joining dates in Players). Months before joining Veyra never get a late fee and never trigger automatic 9 AM reminders. Moving the start later is blocked if it would hide a paid or pending month.
+- **Import payments** (Fees & billing): CSV with Player name, Batch (only for same names), Month (Nov 2026, 2026-11, 11/2026…), Amount (empty = normal fee), Paid by, Paid on. A check runs first and lists rows that can't be added and why. Each payment gets a receipt; parents are not emailed or notified.
+- **Bulk mark paid / waive**: tick players with a due or overdue bill for the shown month (or tick all), pick how they paid, then Mark paid or Waive. "Email receipts" is off by default.
+- Actions: `fee.import` (`check: true` previews), `fee.bulk`; `academy.save` takes `feesFrom` ('' = when the academy joined).

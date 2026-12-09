@@ -170,6 +170,7 @@ C.billFor = (ac, p, m, today) => {
 };
 C.billMonths = (ac, p, today) => {
   const cur = today.slice(0, 7); let first = (p.joined || today).slice(0, 7); const start = ac.createdAt ? T.date(ac.createdAt).slice(0, 7) : first; if (start > first) first = start;
+  if (p.billFrom && p.billFrom.slice(0, 7) > first) first = p.billFrom.slice(0, 7); /* 1.21.0: moving a joining date earlier never adds fees for older months */
   const out = []; let m = first; let guard = 0;
   while (m <= cur && guard++ < 60) { out.push(m); m = T.addMonth(m, 1); }
   if (+today.slice(8) >= 25) out.push(T.addMonth(cur, 1));
@@ -231,6 +232,15 @@ const num = (v, min, max) => { const n = Math.round(+String(v).replace(/[^\d.-]/
 const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 const myKids = (ac, ctx) => active(ac).filter(p => p.parentUid === ctx.uid).map(p => p.id);
 const coachOwns = (ac, ctx, bid) => ctx.role !== 'coach' || ac.batches.some(b => b.id === bid && (b.coach === ctx.sid || (b.coach2 && b.coach2 === ctx.sid)));
+/* 1.21.0: branches (a name on each batch) and "send to" targets: 'all', a batch id, or 'br:<branch name>' */
+C.branchOf = (ac, bid) => ((ac.batches.find(b => b.id === bid) || {}).branch || '');
+C.branches = ac => [...new Set(ac.batches.map(b => b.branch || '').filter(Boolean))].sort((a, b) => a.localeCompare(b));
+C.inTarget = (ac, pl, to) => !to || to === 'all' ? true : String(to).startsWith('br:') ? C.branchOf(ac, pl.batch) === String(to).slice(3) : pl.batch === to;
+C.targetName = (ac, to) => !to || to === 'all' ? 'all parents' : String(to).startsWith('br:') ? String(to).slice(3) + ' branch' : ((ac.batches.find(b => b.id === to) || {}).name || 'that batch');
+const targetOk = (ac, to) => !to || to === 'all' || (String(to).startsWith('br:') ? C.branches(ac).includes(String(to).slice(3)) : !!ac.batches.find(b => b.id === to));
+/* 1.21.0: passwords the owner types for staff and parents */
+const WEAK = ['12345678', '123456789', '1234567890', 'password', 'password1', 'qwerty123', '11111111', '00000000', 'abcd1234', '87654321'];
+const ownPw = v => { const pw = String(v == null ? '' : v).trim(); if (!pw) return ''; if (pw.length < 8) err('Use at least 8 characters for the password'); if (pw.length > 64) err('That password is too long'); if (WEAK.includes(pw.toLowerCase()) || /^(.)\1+$/.test(pw)) err('That password is too easy to guess. Add a name or a few numbers.'); return pw; };
 C.planActive = (ac, now) => !ac.suspended && ac.plan && ac.plan.until > now;
 
 /* ---------- actions ---------- */
@@ -260,6 +270,7 @@ def('academy.save', AD, (ac, ctx, p) => {
   if (ac.lateAfter < ac.dueDay) ac.lateAfter = ac.dueDay;
   if (p.google != null) ac.settings.google = !!p.google;
   if (p.selfCheckin != null) ac.selfCheckin = !!p.selfCheckin;
+  if (p.coachFees != null) ac.coachFees = !!p.coachFees; /* 1.21.0: coaches see fees of their own batches (read only) */
   const onm = p.otherName != null ? C.cleanSportName(p.otherName) : null;
   if (onm && (p.sport === 'other' || C.sportsUsed(ac).includes('other') || C.mainSport(ac) === 'other')) ac.otherName = onm;
   if (p.sport != null && C.SPORTS[p.sport] && p.sport !== C.mainSport(ac)) {
@@ -318,7 +329,8 @@ def('batch.save', AD, (ac, ctx, p) => {
   if (!/^\d\d:\d\d$/.test(p.time || '')) err('Pick the start time');
   const fee = num(p.fee, 0, 1000000); if (fee == null) err('Add the monthly fee');
   const g = ac.grounds.find(x => x.id === p.ground) || ac.grounds[0];
-  const data = { name, age: str(p.age, 40), days: [...new Set(days)], time: p.time, mins: num(p.mins, 30, 240) || 60, ground: g ? g.id : '', coach: p.coach || '', fee, tint: C.TINTS.includes(p.tint) ? p.tint : C.TINTS[ac.batches.length % 5] };
+  const data = { name, age: str(p.age, 40), days: [...new Set(days)], time: p.time, mins: num(p.mins, 30, 240) || 60, ground: g ? g.id : '', coach: p.coach || '', branch: str(p.branch, 40).replace(/\s+/g, ' '), fee, tint: C.TINTS.includes(p.tint) ? p.tint : C.TINTS[ac.batches.length % 5] };
+  if (data.branch) { const same = C.branches(ac).find(x => x.toLowerCase() === data.branch.toLowerCase()); if (same) data.branch = same; } /* 'ryan' joins the existing 'Ryan' branch */
   const before = C.sportsUsed(ac), was = p.id ? batch(ac, p.id) : null, sp = C.SPORTS[p.sport] ? p.sport : was ? C.batchSport(ac, was.id) : C.mainSport(ac);
   data.sport = sp === C.mainSport(ac) ? undefined : sp;
   if (sp === 'other') { const onm = C.cleanSportName(p.otherName); if (onm) ac.otherName = onm; else if (!ac.otherName) err('Type the name of the sport'); }
@@ -352,7 +364,9 @@ def('staff.add', AD, (ac, ctx, p, env) => {
   if (!/^\S+@\S+\.\S+$/.test(email)) err('Add a real email. They log in with it.');
   if (ac.staff.some(s => s.email === email)) err('This email is already on your staff');
   const role = p.role === 'manager' ? 'manager' : 'coach';
-  const u = env.ensureUser({ email, name });
+  const pw = ownPw(p.pw);
+  const u = env.ensureUser({ email, name, pw: pw || undefined });
+  if (pw && u.created) u.temp = pw;
   const s = { id: C.id('s'), uid: u.uid, name, email, phone: str(p.phone, 20), role, title: str(p.title, 40) || (role === 'manager' ? 'Manager' : 'Coach'), pay: { type: p.payType === 'session' ? 'session' : 'month', amt: num(p.payAmt, 0) || 0 }, joined: T.date(ctx.now) };
   ac.staff.push(s); env.link(u.uid, ac.id, role, s.id);
   const login = { email, temp: u.temp };
@@ -374,7 +388,7 @@ def('staff.remove', AD, (ac, ctx, p, env) => {
   return { msg: `${s.name} removed. They can no longer log in to your academy.` };
 });
 def('staff.reset', AD, (ac, ctx, p, env) => {
-  const s = staffOf(ac, p.id) || err('Not found'); const temp = env.resetPw(s.uid);
+  const s = staffOf(ac, p.id) || err('Not found'); const temp = env.resetPw(s.uid, ownPw(p.pw));
   env.mail(s.email, 'Your new Veyra Academy password', `Hi ${s.name},\n\nYour new password is ${temp}\nLog in: ${env.url}/#login\n`);
   return { msg: 'New password made', data: { login: { email: s.email, temp }, name: s.name } };
 });
@@ -431,6 +445,14 @@ function giveParentLogin(ac, pl, pe, env) {
   env.mail(pe, `${ac.name}: your parent app`, `Hi ${whoName(pl)},\n\n${pl.name} is now in ${b.name} at ${ac.name}.\nSee attendance, pay fees by UPI and get notices in the Veyra Academy app.\nOpen: ${env.url}/#login\nEmail: ${pe}\n${u.temp ? 'Password: ' + u.temp : 'Use your existing password or Google.'}\nOn your phone, tap Add to Home Screen to install it.\n`);
   return { email: pe, temp: u.temp };
 }
+/* 1.21.0: change a joining date. Earlier dates never add old fees (billFrom keeps the first billed month); a later date cannot hide a month that is already paid */
+function setJoined(ac, pl, d, ctx) {
+  const today = T.date(ctx.now); if (!isDate(d)) err('Pick the joining date'); if (d > today) err('The joining date cannot be in the future');
+  const was = pl.joined || today;
+  if (d.slice(0, 7) > was.slice(0, 7)) { const paid = Object.entries(pl.fees || {}).filter(([m, f]) => f.st === 'paid' && m < d.slice(0, 7)).map(([m]) => m).sort(); if (paid.length) err(`${pl.name}'s fee for ${T.monthName(paid[0])} is already paid. Pick a date in or before that month.`); }
+  if (d < was && !pl.billFrom) pl.billFrom = C.billMonths(ac, pl, today)[0] || was.slice(0, 7);
+  pl.joined = d;
+}
 function savePlayer(ac, ctx, p, env, existing) {
   const name = need(str(p.name, 60), 'Add the player name');
   const b = batch(ac, p.batch) || err('Pick a batch');
@@ -438,7 +460,7 @@ function savePlayer(ac, ctx, p, env, existing) {
   let login = null;
   const pe = str(p.parentEmail, 120).toLowerCase();
   if (pe && !/^\S+@\S+\.\S+$/.test(pe)) err('Parent email does not look right');
-  if (existing) Object.assign(existing, data);
+  if (existing) { Object.assign(existing, data); if (isDate(p.joined) && p.joined !== existing.joined) setJoined(ac, existing, p.joined, ctx); }
   const pl = existing || { id: C.id('p'), ...data, joined: isDate(p.joined) ? p.joined : T.date(ctx.now), fees: {}, med: {}, docs: {} };
   pl.parentName = str(p.parentName, 60) || pl.parentName || 'Parent';
   pl.parentPhone = str(p.parentPhone, 20);
@@ -467,6 +489,14 @@ def('player.import', AD, (ac, ctx, p, env) => {
   return { msg: added ? `${added} player${added === 1 ? '' : 's'} added${bad.length ? `, ${bad.length} skipped` : ''}` : 'No players added', data: { added, bad, parents: logins.length } };
 });
 def('player.update', AD, (ac, ctx, p, env) => { const ex = playerOf(ac, p.id) || err('Player not found'); const { login } = savePlayer(ac, ctx, p, env, ex); return { msg: 'Player saved', data: login && login.temp ? { login, name: ex.parentName } : null }; });
+def('player.joined', AD, (ac, ctx, p) => {
+  const ids = Array.isArray(p.pids) ? p.pids.slice(0, 1000) : []; if (!ids.length) err('Pick at least one player');
+  if (!isDate(p.date)) err('Pick the joining date'); if (p.date > T.date(ctx.now)) err('The joining date cannot be in the future');
+  let n = 0; const skip = [];
+  ids.forEach(id => { const pl = playerOf(ac, id); if (!pl) return; try { setJoined(ac, pl, p.date, ctx); n++; } catch (e) { skip.push(pl.name); } });
+  if (!n && skip.length) err(`Could not change it: ${skip.slice(0, 3).join(', ')}${skip.length > 3 ? ' and others' : ''} already paid a month before that date`);
+  return { msg: `Joining date set for ${n} player${n === 1 ? '' : 's'}${skip.length ? `. Skipped ${skip.length} (already paid a later month)` : ''}. No old fees were added.` };
+});
 def('player.break', AD, (ac, ctx, p) => {
   const pl = playerOf(ac, p.id) || err('Player not found'); pl.breaks = pl.breaks || [];
   if (p.remove != null) { pl.breaks.splice(+p.remove, 1); return { msg: `Break removed. ${pl.name} is back on fees and attendance.` }; }
@@ -487,7 +517,7 @@ def('player.leave', AD, (ac, ctx, p, env) => {
 });
 def('parent.reset', AD, (ac, ctx, p, env) => {
   const pl = playerOf(ac, p.id) || err('Player not found'); if (!pl.parentUid) err('This player has no parent email yet');
-  const temp = env.resetPw(pl.parentUid);
+  const temp = env.resetPw(pl.parentUid, ownPw(p.pw));
   env.mail(pl.parentEmail, 'Your new Veyra Academy password', `Hi ${pl.parentName},\n\nYour new password is ${temp}\nLog in: ${env.url}/#login\n`);
   return { msg: 'New password made', data: { login: { email: pl.parentEmail, temp }, name: pl.parentName } };
 });
@@ -498,21 +528,25 @@ def('att.save', STAFF, (ac, ctx, p) => {
   if (!coachOwns(ac, ctx, b.id)) err('Only the coach of this batch can mark it', 403);
   const d = isDate(p.date) && ctx.role !== 'coach' ? p.date : T.date(ctx.now);
   if (d > T.date(ctx.now)) err('You cannot mark a future session');
+  if (d < T.add(T.date(ctx.now), ctx.role === 'manager' ? -30 : -62)) err(ctx.role === 'manager' ? 'Managers can change attendance up to 30 days back. Ask the owner for older days.' : 'You can change attendance up to 2 months back');
+  const tell = p.notify !== false; /* 1.21.0: "Message parents" switch; off = save quietly */
   const list = active(ac).filter(x => x.batch === b.id); const marks = {};
   list.forEach(x => { const v = (p.marks || {})[x.id]; if (['P', 'L', 'A'].includes(v)) marks[x.id] = v; });
   const left = list.length - Object.keys(marks).length; if (left > 0) err(`Mark all ${list.length} players first (${left} left)`);
   const day = ac.att[d] = ac.att[d] || {}; const first = !day[b.id];
   const prev = (day[b.id] || {}).marks || {};
-  day[b.id] = { marks, at: ctx.now, by: ctx.name };
+  const log = ((day[b.id] || {}).log || (day[b.id] ? [{ by: day[b.id].by, at: day[b.id].at }] : [])).concat([{ by: ctx.name, at: ctx.now, q: tell ? undefined : 1 }]).slice(-8);
+  day[b.id] = { marks, at: ctx.now, by: ctx.name, log };
   const A_ = list.filter(x => marks[x.id] === 'A'), L_ = list.filter(x => marks[x.id] === 'L');
   const pres = list.length - A_.length;
   post(ac, ctx, { ico: 'check', title: `${b.name} ${first ? 'marked' : 'updated'}: ${pres} of ${list.length} present`, sub: `${T.dayShort(d)} · by ${ctx.name}`, aud: { roles: ['admin', 'manager'], sids: [b.coach] }, href: { admin: 'attendance', manager: 'attendance' } });
-  list.forEach(x => {
+  if (tell) list.forEach(x => {
     const v = marks[x.id]; if (prev[x.id] === v) return;
     if (v === 'A') post(ac, ctx, { ico: 'bell', title: `${x.name} was marked absent`, sub: `${b.name}, ${T.dayShort(d)} at ${T.t12(b.time)}`, aud: { pids: [x.id] }, href: { parent: 'attendance' } });
     else if (v === 'L') post(ac, ctx, { ico: 'clock', title: `${x.name} came late`, sub: `${b.name}, ${T.dayShort(d)}`, aud: { pids: [x.id] }, href: { parent: 'attendance' } });
     else if (prev[x.id]) post(ac, ctx, { ico: 'check', title: `${x.name} is now marked present`, sub: `${b.name}, ${T.dayShort(d)}`, aud: { pids: [x.id] }, href: { parent: 'attendance' } });
   });
+  if (!tell) return { msg: 'Saved quietly. No parent was messaged.' };
   return { msg: A_.length ? `Saved. ${A_.length} parent${A_.length === 1 ? '' : 's'} told about an absence.` : 'Saved. Nobody was absent, so no parent was messaged.' };
 });
 
@@ -581,8 +615,9 @@ def('fee.waive', AD, (ac, ctx, p) => {
 });
 def('fee.remind', AD, (ac, ctx, p, env) => {
   const today = T.date(ctx.now);
-  const targets = active(ac).filter(pl => (!p.pid || pl.id === p.pid)).map(pl => ({ pl, open: C.openBills(ac, pl, today).filter(b => b.st !== 'verify') })).filter(x => x.open.length);
-  if (!targets.length) err('Nobody owes anything right now');
+  if (!p.pid && !targetOk(ac, p.to)) err('Pick who gets the reminder');
+  const targets = active(ac).filter(pl => (p.pid ? pl.id === p.pid : C.inTarget(ac, pl, p.to))).map(pl => ({ pl, open: C.openBills(ac, pl, today).filter(b => b.st !== 'verify') })).filter(x => x.open.length);
+  if (!targets.length) err(p.to && p.to !== 'all' && !p.pid ? `Nobody in ${C.targetName(ac, p.to)} owes anything right now` : 'Nobody owes anything right now');
   const out = [];
   targets.forEach(({ pl, open }) => {
     const b = open[0], amt = open.reduce((t, x) => t + x.amt, 0);
@@ -592,23 +627,23 @@ def('fee.remind', AD, (ac, ctx, p, env) => {
     out.push({ pid: pl.id, name: pl.parentName, phone: pl.parentPhone || '', text });
   });
   ac.reminded[today] = (ac.reminded[today] || 0) + targets.length;
-  return { msg: `Reminder sent to ${targets.length} parent${targets.length === 1 ? '' : 's'}`, data: { wa: ac.settings.chan.wa ? out : [] } };
+  return { msg: `Reminder sent to ${targets.length} parent${targets.length === 1 ? '' : 's'}${p.to && p.to !== 'all' && !p.pid ? ' in ' + C.targetName(ac, p.to) : ''}`, data: { wa: ac.settings.chan.wa ? out : [] } };
 });
 C.fillTpl = (ac, pl, b, amt) => ac.settings.tpl.replace(/{parent}/g, (pl.parentName || 'Parent').split(' ')[0]).replace(/{player}/g, pl.name.split(' ')[0]).replace(/{month}/g, T.monthOnly(b.m)).replace(/{amount}/g, '₹' + (amt || b.amt).toLocaleString('en-IN')).replace(/{due}/g, T.short(b.due || b.m + '-05')).replace(/{academy}/g, ac.name);
 
 /* notices */
 def('notice.post', STAFF, (ac, ctx, p, env) => {
   const title = need(str(p.title, 100), 'Add a title'); const body = str(p.body, 1500);
-  let to = p.to || 'all';
-  if (ctx.role === 'coach' && !(to !== 'all' && to !== 'coaches' && coachOwns(ac, ctx, to))) err('Coaches can post to their own batches');
-  const b = batch(ac, to);
-  if (to !== 'all' && to !== 'coaches' && !b) err('Pick who gets it');
+  let to = p.to || 'all'; const br = String(to).startsWith('br:');
+  if (ctx.role === 'coach' && !(to !== 'all' && to !== 'coaches' && !br && coachOwns(ac, ctx, to))) err('Coaches can post to their own batches');
+  const b = br ? { name: C.targetName(ac, to) } : batch(ac, to);
+  if (to !== 'all' && to !== 'coaches' && (br ? !targetOk(ac, to) : !b)) err('Pick who gets it');
   const n = { id: C.id('n'), title, body, to, tag: str(p.tag, 20) || 'Notice', at: ctx.now, by: ctx.name };
   ac.notices.unshift(n); if (ac.notices.length > 200) ac.notices.length = 200;
-  const pids = to === 'coaches' ? [] : active(ac).filter(x => to === 'all' || x.batch === to).map(x => x.id);
+  const pids = to === 'coaches' ? [] : active(ac).filter(x => C.inTarget(ac, x, to)).map(x => x.id);
   post(ac, ctx, { ico: 'megaphone', title, sub: (body || '').slice(0, 90), aud: { roles: to === 'coaches' ? ['admin', 'manager', 'coach'] : ['admin', 'manager', 'coach'], pids }, href: { admin: 'notices', manager: 'notices', coach: 'notices', parent: 'notices' } });
   if (ac.settings.chan.email && to !== 'coaches') { const seen = new Set(); active(ac).filter(x => pids.includes(x.id) && x.parentEmail).forEach(x => { if (seen.has(x.parentEmail)) return; seen.add(x.parentEmail); env.mail(x.parentEmail, `${ac.name}: ${title}`, `${body}\n\n${ac.name}`); }); }
-  return { msg: `Notice posted to ${to === 'all' ? 'all parents' : to === 'coaches' ? 'coaches' : b.name}` };
+  return { msg: `Notice posted to ${to === 'all' ? 'all parents' : to === 'coaches' ? 'coaches' : b.name + (br ? '' : '')}` };
 });
 def('notice.delete', AM, (ac, ctx, p) => { ac.notices = ac.notices.filter(n => n.id !== p.id); return { msg: 'Notice removed' }; });
 
@@ -866,7 +901,8 @@ C.plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 C.boot = (ac, me, now, extra) => {
   const today = T.date(now), month = today.slice(0, 7), role = me.role;
   const kids = role === 'parent' ? active(ac).filter(p => p.parentUid === me.uid).map(p => p.id) : [];
-  const myBatches = role === 'coach' ? ac.batches.filter(b => b.coach === me.sid).map(b => b.id) : ac.batches.map(b => b.id);
+  const myBatches = role === 'coach' ? ac.batches.filter(b => b.coach === me.sid || (b.coach2 && b.coach2 === me.sid)).map(b => b.id) : ac.batches.map(b => b.id);
+  const coachFees = role === 'coach' && !!ac.coachFees;
   const seeAllPlayers = role !== 'parent';
   const players = active(ac).filter(p => seeAllPlayers || kids.includes(p.id)).map(p => {
     const mo = C.playerMonth(ac, p, month, today);
@@ -875,7 +911,9 @@ C.boot = (ac, me, now, extra) => {
     if (role === 'admin' || role === 'manager' || role === 'parent') { o.parentEmail = p.parentEmail || ''; o.parentPhone = p.parentPhone || ''; o.hasApp = !!p.parentUid; }
     if (role === 'admin' || role === 'manager' || role === 'parent') { o.miss = C.missingOf(p); o.addr = p.addr || ''; } if (role === 'admin' || role === 'manager') { o.dreq = p.dreq || 0; o.dfill = p.dfill || 0; }
     if (role === 'coach' && myBatches.includes(p.batch)) o.parentPhone = p.parentPhone || '';
-    if (role === 'admin' || role === 'parent') { o.bills = C.bills(ac, p, today); o.fee = feeOf(ac, p); o.feeCustom = p.fee != null; }
+    if (role === 'admin' || role === 'parent' || (coachFees && mine)) { o.bills = C.bills(ac, p, today); o.fee = feeOf(ac, p); o.feeCustom = p.fee != null; }
+    if (coachFees && mine) o.owes = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && (!b.due || b.due <= today)).reduce((t, b) => t + b.amt, 0);
+    if (role === 'admin') o.billFrom = p.billFrom || '';
     if (role === 'admin') { const cur = o.bills.find(b => b.m === month) || { st: 'none' }; o.cur = cur; o.owes = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && (!b.due || b.due <= today)).reduce((t, b) => t + b.amt, 0); }
     if (role === 'parent') { o.cal = {}; for (let i = 0; i < 3; i++) { const m = T.addMonth(month, -i); o.cal[m] = C.playerMonth(ac, p, m, today).cal; } }
     return o;
@@ -887,13 +925,14 @@ C.boot = (ac, me, now, extra) => {
       o.cal = {}; Object.keys(ac.staffAtt).forEach(d => { if (d.slice(0, 7) === month && ac.staffAtt[d][s.id]) o.cal[d] = ac.staffAtt[d][s.id]; }); }
     return o;
   });
-  const visibleTo = n => role !== 'parent' ? (role !== 'coach' || n.to === 'all' || n.to === 'coaches' || myBatches.includes(n.to)) : (n.to === 'all' || players.some(p => p.batch === n.to));
+  const brOk = n => String(n.to).startsWith('br:') && (role === 'parent' ? players.some(p => C.inTarget(ac, p, n.to)) : myBatches.some(id => C.branchOf(ac, id) === String(n.to).slice(3)));
+  const visibleTo = n => role !== 'parent' ? (role !== 'coach' || n.to === 'all' || n.to === 'coaches' || myBatches.includes(n.to) || brOk(n)) : (n.to === 'all' || players.some(p => p.batch === n.to) || brOk(n));
   const feed = ac.feed.filter(f => seesFeed(ac, me, kids, f)).slice(0, 60);
   const seen = ac.seen[me.uid] || 0;
   const att = {}; [today].forEach(d => { att[d] = {}; Object.entries(ac.att[d] || {}).forEach(([bid, r]) => { if (role === 'parent') { const m = {}; kids.forEach(k => { if (r.marks[k]) m[k] = r.marks[k]; }); att[d][bid] = { marks: m, at: r.at, by: r.by }; } else att[d][bid] = r; }); });
   const B = {
     v: ac.v, now, today, month, me: { uid: me.uid, role, sid: me.sid || '', name: me.name, email: me.email || '' },
-    academy: { id: ac.id, name: ac.name, logo: C.logoSrc(ac), color: ac.color || '', colorSet: !!ac.colorSet, place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, settings: role === 'admin' ? ac.settings : { google: ac.settings.google } },
+    academy: { id: ac.id, name: ac.name, logo: C.logoSrc(ac), color: ac.color || '', colorSet: !!ac.colorSet, place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, coachFees: !!ac.coachFees, settings: role === 'admin' ? ac.settings : coachFees ? { google: ac.settings.google, tpl: ac.settings.tpl } : { google: ac.settings.google } },
     plan: { type: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, daysLeft: Math.max(0, Math.ceil((ac.plan.until - now) / DAY)), sportsPaid: ac.plan.type === 'trial' ? 0 : ac.plan.sports || 1 },
     batches: ac.batches.map(b => ({ ...b, off: (b.off || []).filter(d => d >= T.add(today, -7)) })), grounds: ac.grounds, staff, players, kids, myBatches,
     att, sessionsToday: C.sessionsOn(ac, today).map(b => b.id),
@@ -913,6 +952,8 @@ C.boot = (ac, me, now, extra) => {
     B.adm = ac.adm; B.kit = ac.kit; B.kitGiven = ac.kitGiven;
     B.trend = []; for (let i = 13; i >= 0; i--) { const d = T.add(today, -i); let P = 0, n = 0; Object.values(ac.att[d] || {}).forEach(r => Object.values(r.marks).forEach(v => { n++; if (v !== 'A') P++; })); B.trend.push([d, n ? Math.round(P / n * 100) : null]); }
     const yd = T.add(today, -1); B.attYesterday = ac.att[yd] || {}; B.yesterday = yd;
+    B.attBack = role === 'manager' ? 30 : 62; /* 1.21.0: past days the owner / manager can mark */
+    if (role === 'manager') B.attHistory = Object.fromEntries(Object.entries(ac.att).filter(([d]) => d >= T.add(today, -30) && d <= today));
   }
   if (role === 'coach') { B.kit = ac.kit; const me_ = staffOf(ac, me.sid); if (me_) { const st = C.staffMonth(ac, me_, month, today); B.myMonth = st; } }
   if (role === 'manager') { const me_ = staffOf(ac, me.sid); if (me_) B.myMonth = C.staffMonth(ac, me_, month, today); }

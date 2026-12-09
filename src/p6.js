@@ -32,7 +32,13 @@ document.addEventListener('click', async e => {
     attDay: () => { U.attDay = d.v; rerender(); }, attMode: () => { U.attMode = d.v; rerender(); },
     mark: () => { (U.draft[d.k] = U.draft[d.k] || {})[d.p] = d.v; rerender(); },
     allP: () => { const m = U.draft[d.k] = U.draft[d.k] || {}; B.players.filter(p => p.batch === d.b).forEach(p => m[p.id] = 'P'); rerender(); },
-    saveAtt: async () => { const r = await act('att.save', { bid: d.b, marks: U.draft[d.k] || {}, date: d.d }, { offline: true, link: role === 'coach' ? null : null }); if (r) delete U.draft[d.k]; rerender(); },
+    saveAtt: async () => { const r = await act('att.save', { bid: d.b, marks: U.draft[d.k] || {}, date: d.d, notify: d.n !== '0' }, { offline: true, link: role === 'coach' ? null : null }); if (r) delete U.draft[d.k]; rerender(); },
+    attNotify: () => { U.notify = U.notify || {}; const cur = a.getAttribute('aria-checked') === 'true'; U.notify[d.k] = !cur; rerender(); toast(!cur ? 'Parents will get a message' : 'Saves quietly. No parent gets a message'); },
+    joinBulk: () => openModal({ t: 'joinBulk', to: 'all' }),
+    saveJoinBulk: () => { const pk = M.pick || {}; const ids = B.players.filter(p => inTo(p, M.to || 'all')).filter(p => pk[p.id] !== false).map(p => p.id); act('player.joined', { pids: ids, date: val('jb-d') }); },
+    pwModal: () => openModal({ t: 'pw', s: d.s, p: d.p }),
+    setOtherPw: async () => { const pw = val('pw-v'); if (pw && pw !== val('pw-v2')) return toast('The two passwords are not the same'); showCreds(await act(M.s ? 'staff.reset' : 'parent.reset', { id: M.s || M.p, pw })); },
+    autoPw: async () => showCreds(await act(M.s ? 'staff.reset' : 'parent.reset', { id: M.s || M.p })),
     smark: () => act('staff.mark', { sid: d.s, s: d.v, d: d.d }, { quiet: true }),
     breakModal: () => openModal({ t: 'break', p: d.p }),
     saveBreak: () => act('player.break', { id: U.modal.p, from: val('br-f'), to: val('br-t'), why: val('br-w') }),
@@ -61,10 +67,10 @@ document.addEventListener('click', async e => {
       try { const r = await API.receiptData(id); if (!r || !window.RPDF) return toast('Could not make the PDF'); let img = null; const src = B.academy.logo;
         if (src) img = await new Promise(ok => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 256); x.drawImage(im, 0, 0, 256, 256); const bin = atob(c.toDataURL('image/jpeg', .9).split(',')[1]); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); ok({ type: 'jpeg', w: 256, h: 256, bytes: u }); }; im.onerror = () => ok(null); im.src = src; });
         const blob = new Blob([RPDF.build(r, img)], { type: 'application/pdf' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Receipt-' + r.no + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } catch (er) { fail(er); } },
-    sendNow: async () => { const r = await act('fee.remind', {}); if (r && r.data && r.data.wa && r.data.wa.length) openModal({ t: 'wa', list: r.data.wa }); },
+    sendNow: async () => { const r = await act('fee.remind', { to: U.remTo || 'all' }); if (r && r.data && r.data.wa && r.data.wa.length) openModal({ t: 'wa', list: r.data.wa }); },
     remindOne: async () => { const r = await act('fee.remind', { pid: d.p }); if (r && r.data && r.data.wa && r.data.wa.length) openModal({ t: 'wa', list: r.data.wa }); },
     saveTpl: () => act('reminders.save', { tpl: val('tpl') }),
-    parentReset: async () => showCreds(await act('parent.reset', { id: d.p })),
+    parentReset: () => openModal({ t: 'pw', p: d.p }),
     addPlayer: () => openModal({ t: 'addPlayer', b: d.b }),
     editPlayer: () => openModal({ t: 'addPlayer', p: d.p }),
     viewPlayer: () => openModal({ t: 'player', p: d.p }),
@@ -96,13 +102,13 @@ document.addEventListener('click', async e => {
     exportAll: async () => { if (LIVE) { location.href = '/api/export'; return; } download('veyra-academy-data.json', JSON.stringify(B, null, 2), 'application/json'); },
     addStaff: () => openModal({ t: 'staff' }),
     editStaff: () => openModal({ t: 'staff', s: d.s }),
-    saveStaff: async () => { const f = { name: val('st-n'), title: val('st-t'), phone: val('st-ph'), payType: val('st-pt'), payAmt: val('st-pa') }; if (d.s) { f.id = d.s; act('staff.update', f); } else { f.email = val('st-e'); f.role = val('st-r'); showCreds(await act('staff.add', f)); } },
+    saveStaff: async () => { const f = { name: val('st-n'), title: val('st-t'), phone: val('st-ph'), payType: val('st-pt'), payAmt: val('st-pa') }; if (d.s) { f.id = d.s; act('staff.update', f); } else { f.email = val('st-e'); f.role = val('st-r'); f.pw = val('st-pw'); showCreds(await act('staff.add', f)); } },
     removeStaff: () => { if (armed(a, 'Tap again: remove')) act('staff.remove', { id: d.s }); },
-    staffReset: async () => showCreds(await act('staff.reset', { id: d.s })),
+    staffReset: () => openModal({ t: 'pw', s: d.s }),
     addBatch: () => { if (role !== 'admin') return; openModal({ t: 'batch' }); },
     goUpi: () => { go('admin-setup'); const t0 = Date.now(), find = () => { const i = $('#s-upi'); if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => i.focus({ preventScroll: true }), 350); } else if (Date.now() - t0 < 2000) setTimeout(find, 100); }; setTimeout(find, 120); }, // 1.20.2: checklist 'Add your UPI ID' goes straight to the UPI box
     editBatch: () => openModal({ t: 'batch', b: d.b }),
-    saveBatch: () => (val('b-sp') === '__add' && !val('b-sp-new')) ? toast('Pick the new sport, or keep your sport') : act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), tint: val('b-tint'), sport: val('b-sp') === '__add' ? (val('b-sp-new') || '') : val('b-sp'), otherName: val('b-other') }),
+    saveBatch: () => (val('b-sp') === '__add' && !val('b-sp-new')) ? toast('Pick the new sport, or keep your sport') : act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), branch: val('b-br'), tint: val('b-tint'), sport: val('b-sp') === '__add' ? (val('b-sp-new') || '') : val('b-sp'), otherName: val('b-other') }),
     delBatch: () => { if (armed(a, 'Tap again: remove')) act('batch.delete', { id: d.b }); },
     cancelSession: () => openModal({ t: 'cancel', b: d.b }),
     saveCancel: () => act('batch.off', { id: M.b, date: val('cx-d'), why: val('cx-w') }),
@@ -192,7 +198,7 @@ document.addEventListener('click', async e => {
     buyTest: async () => { const r = await DemoAPI.buyPlan(M.plan); await refresh(); U.modal = null; rerender(); toast(r.msg, CFG.hosted ? undefined : { href: 'hq.html', label: 'See it in HQ' }); },
     lic: async () => { const code = val('lic'); if (!/^VFB-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code)) return toast('Keys look like VFB-XXXX-XXXX-XXXX'); try { const r = await API.activateKey(code); await refresh(); rerender(); toast(r.msg || 'Key activated'); } catch (er) { fail(er); } },
     saveFees: () => act('academy.save', { upi: val('s-upi'), payee: val('s-payee'), dueDay: val('s-due'), lateAfter: val('s-lateafter'), lateFee: val('s-late') }),
-    saveAcademy: () => act('academy.save', { name: val('s-name'), place: val('s-place'), sport: val('s-sport'), otherName: val('s-other'), selfCheckin: !!($('#s-self') || {}).checked }),
+    saveAcademy: () => act('academy.save', { name: val('s-name'), place: val('s-place'), sport: val('s-sport'), otherName: val('s-other'), selfCheckin: !!($('#s-self') || {}).checked, coachFees: !!($('#s-cfees') || {}).checked }),
     savePw: async () => { try { const r = await API.changePw(val('ac-old'), val('ac-new')); closeModal(); toast(r.msg || 'Password changed'); } catch (er) { fail(er); } },
     savePhone: () => act('parent.phone', { phone: val('ac-ph') })
   };
@@ -228,6 +234,12 @@ document.addEventListener('change', async e => {
   if (t.id === 'groundSel') { U.ground = t.value; rerender(); }
   if (t.id === 'feeMonth') { U.feeMonth = t.value; rerender(); }
   if (t.id === 'sday') { U.sday = t.value; rerender(); }
+  if (t.id === 'attPick') { U.attDay = t.value === B.today ? 'today' : t.value === B.yesterday ? 'yesterday' : t.value; rerender(); }
+  if (t.id === 'attBr') { U.attBr = t.value; U.attBatch = ''; rerender(); }
+  if (t.id === 'remTo') { U.remTo = t.value; rerender(); }
+  if (t.id === 'cfMonth') { U.cfMonth = t.value; rerender(); }
+  if (t.id === 'jb-to') { U.modal.to = t.value; U.modal.pick = null; rerender(); }
+  if (t.dataset.jb) { const pk = U.modal.pick = U.modal.pick || {}; pk[t.dataset.jb] = t.checked; }
   if (t.id === 'progP') { readProg(); U.progP = t.value; rerender(); }
   if (['f-sport', 's-sport', 'b-sp'].includes(t.id)) { const i = $('#' + t.id.replace(/-(sport|sp)$/, '-other')); const box = i && i.closest('[data-other-for]'); if (box) { box.hidden = t.value !== 'other'; if (t.value === 'other' && !i.value) i.focus(); } }
   if (t.id === 'b-sp') { const add = t.value === '__add', box = $('#b-sp-add'), n = $('#b-sp-note'); if (box) box.hidden = !add; if (n) { n.hidden = add; if (!add) n.innerHTML = sportNote(t.value, U.modal && U.modal.b ? batch(U.modal.b) : null); } if (add) { const nw = $('#b-sp-new'); if (nw) { nw.value = ''; nw.focus(); } } const ob = $('#b-other'), obx = ob && ob.closest('[data-other-for]'); if (obx) obx.hidden = true; }

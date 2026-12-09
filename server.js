@@ -145,10 +145,10 @@ setInterval(() => MKE.tick(mailOn), Number(process.env.MK_TICK_MS) || 6000);
 /* ---------------- people & academies ---------------- */
 const env = {
   url: BASE,
-  ensureUser({ email, name, pw }) { const e = lc(email); const ex = userByEmail(e); if (ex) return { uid: ex.id }; const temp = pw || tempPw(); const id = C.id('u'); db.users[id] = { id, email: e, name: String(name || '').slice(0, 60), pw: hashPw(temp), createdAt: Date.now() }; return { uid: id, temp: pw ? undefined : temp }; },
+  ensureUser({ email, name, pw }) { const e = lc(email); const ex = userByEmail(e); if (ex) return { uid: ex.id }; const temp = pw || tempPw(); const id = C.id('u'); db.users[id] = { id, email: e, name: String(name || '').slice(0, 60), pw: hashPw(temp), createdAt: Date.now() }; return { uid: id, temp: pw ? undefined : temp, created: true }; },
   link(uid, aid, role, sid) { if (!db.mem.some(m => m.uid === uid && m.aid === aid && m.role === role)) db.mem.push({ uid, aid, role, sid: sid || '' }); },
   unlink(uid, aid, role) { db.mem = db.mem.filter(m => !(m.uid === uid && m.aid === aid && m.role === role)); Object.entries(db.sessions).forEach(([t, s]) => { if (s.uid === uid && s.aid === aid && s.role === role) delete db.sessions[t]; }); },
-  resetPw(uid) { const t = tempPw(); db.users[uid].pw = hashPw(t); Object.entries(db.sessions).forEach(([k, s]) => { if (s.uid === uid) delete db.sessions[k]; }); return t; },
+  resetPw(uid, pw) { const t = pw || tempPw(); db.users[uid].pw = hashPw(t); Object.entries(db.sessions).forEach(([k, s]) => { if (s.uid === uid) delete db.sessions[k]; }); return t; },
   mail: (to, subject, text, html, opt) => { const ac = opt && opt.ac;
     if (ac && opt.receipt) { const r = C.receiptData(ac, opt.receipt); if (r) { const pdf = receiptPdf(ac, r); return mail(to, subject, text, receiptHtml(ac, r), pdf ? { attach: [{ filename: `Receipt-${r.no}.pdf`, content: pdf, contentType: 'application/pdf' }] } : undefined); } }
     return mail(to, subject, text, html || (ac ? acMailHtml(ac, subject, text) : undefined), ac ? undefined : opt); },

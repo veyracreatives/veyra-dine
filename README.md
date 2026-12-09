@@ -79,3 +79,17 @@ Tested as a new owner (sign-up to first fee), a coach, a manager and a parent on
 - Manager home: "Staff in today" (it counts the manager too).
 - The UPI QR code library is served from this server (public/vendor), not cdnjs, and works offline in the app.
 - Live updates start only after login (no repeated "not logged in" calls on the website).
+
+## Branches, staff and fee updates (1.21.0)
+Asked for by a multi-branch academy, built for every academy.
+- **Branches.** A batch can have a branch / centre name (for example "Ryan"). Same name = same branch, capitals ignored. Batches are grouped by branch.
+- **Fee reminders to one branch or batch.** Fee reminders page: pick Everyone, a branch, or a batch, then "Remind now". The automatic 9 AM reminders still go to everyone who owes.
+- **Notices to a branch.** Owner and manager can post to one branch's parents.
+- **Attendance on earlier days.** Owner (up to 2 months back) and manager (up to 30 days back) pick any day with the date box, and can filter by branch. Coaches still mark today only.
+- **"Message parents" switch** on attendance (owner and manager). On by default for today, off by default for earlier days. Off = saved quietly, no parent gets a message.
+- **Who marked it.** Each saved batch shows who first marked it and who last changed it, and if parents were not messaged.
+- **Joining dates.** The owner can change a player's joining date, or set it for a whole branch or batch at once (Players page shows a tip when many players share one date). Moving a date earlier never adds fees for earlier months; moving it after a month that is already paid is blocked.
+- **Coaches see their batches' fees** (Settings, off by default). Read only: who paid and who owes in their own batches, with a WhatsApp reminder button. Coaches still cannot mark fees paid or see other batches, totals or money pages.
+- **Owner sets passwords.** When adding a coach or manager, and with "New password" for staff and parents, the owner can type a password (at least 8 characters; very easy ones like 12345678 or password are refused) or let the app make one.
+- **Manager: Leads.** The manager's Admissions tab is now "Leads & admissions" (bottom bar: Leads), and their home shows new leads from the last 7 days. Website trial requests already land there.
+No data changes: existing data is read exactly as before; all new fields are optional.

@@ -91,6 +91,16 @@ document.addEventListener('click', async e => {
       const r = await act(M.p ? 'player.update' : 'player.add', f); showCreds(r); },
     leave: () => { if (armed(a, 'Tap again: move to past players')) act('player.leave', { id: d.p }); },
     importPlayers: () => openModal({ t: 'import' }),
+    /* 1.22.0: payments import and bulk mark paid */
+    payImport: () => openModal({ t: 'payImp' }),
+    payImpReset: () => { U.modal = { t: 'payImp' }; rerender(); },
+    payImpTpl: () => { const ps = B.players.slice(0, 2), m0 = T.addMonth(B.month, -1); download('veyra-academy-past-payments.csv', '\ufeff' + csv([PAY_COLS.map(c => c[0]), ...(ps.length ? ps : [{ name: 'Aarav Patil', fee: 1500 }]).map((p, i) => [p.name, (batch(p.batch) || {}).name || '', T.monthName(i ? B.month : m0).replace(/(\w{3})\w* /, '$1 '), p.fee || '', i ? 'UPI' : 'Cash', ''])])); },
+    payImpGo: async () => { const r = await act('fee.import', { rows: M.rows }, { quiet: true, keep: true }); if (r && r.data) { U.modal = { t: 'payImp', done: r.data }; U.feeSel = {}; rerender(); } },
+    feeSelAll: () => { const ids = feeOpenIds(); const all = ids.length && ids.every(id => (U.feeSel || {})[id]); U.feeSel = {}; if (!all) ids.forEach(id => { U.feeSel[id] = true; }); rerender(); },
+    feeSelClear: () => { U.feeSel = {}; rerender(); },
+    feeBulk: async () => { const ids = Object.keys(U.feeSel || {}).filter(k => U.feeSel[k]); if (!ids.length) return toast('Tick some players first'); const w = d.mode === 'waive';
+      if (!armed(a, w ? `Tap again: waive ${ids.length}` : `Tap again: mark ${ids.length} paid`)) return;
+      const r = await act('fee.bulk', { m: U.feeMonth || B.month, pids: ids, mode: w ? 'waive' : 'paid', via: val('fb-via') || 'Cash', notify: !!(document.getElementById('fb-mail') || {}).checked }); if (r && r.data) U.feeSel = {}; rerender(); },
     importReset: () => { U.modal = { t: 'import' }; rerender(); },
     importTpl: () => download('veyra-academy-players.csv', '\ufeff' + csv([IMPORT_COLS.map(c => c[0]), ['Aarav Patil', (B.batches[0] || { name: 'U-10' }).name, '7', '14/03/2016', 'Sneha Patil', 'sneha@example.com', '9876543210', '', '', '']])),
     importGo: async () => { const M = U.modal; const map = {}; let gap = false; document.querySelectorAll('.imp-map').forEach(x => { if (!x.value) gap = true; map[x.dataset.from] = x.value; }); if (gap) return toast('Pick a batch for every name first');
@@ -197,7 +207,7 @@ document.addEventListener('click', async e => {
     apOff: async () => { a.disabled = true; try { const r = await API.autopayOff(); U.modal = null; await refresh(); rerender(); toast(r.msg || 'Auto-debit is off'); } catch (er) { fail(er); } a.disabled = false; },
     buyTest: async () => { const r = await DemoAPI.buyPlan(M.plan); await refresh(); U.modal = null; rerender(); toast(r.msg, CFG.hosted ? undefined : { href: 'hq.html', label: 'See it in HQ' }); },
     lic: async () => { const code = val('lic'); if (!/^VFB-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(code)) return toast('Keys look like VFB-XXXX-XXXX-XXXX'); try { const r = await API.activateKey(code); await refresh(); rerender(); toast(r.msg || 'Key activated'); } catch (er) { fail(er); } },
-    saveFees: () => act('academy.save', { upi: val('s-upi'), payee: val('s-payee'), dueDay: val('s-due'), lateAfter: val('s-lateafter'), lateFee: val('s-late') }),
+    saveFees: () => act('academy.save', Object.assign({ upi: val('s-upi'), payee: val('s-payee'), dueDay: val('s-due'), lateAfter: val('s-lateafter'), lateFee: val('s-late') }, document.getElementById('s-from') ? { feesFrom: val('s-from') } : {})),
     saveAcademy: () => act('academy.save', { name: val('s-name'), place: val('s-place'), sport: val('s-sport'), otherName: val('s-other'), selfCheckin: !!($('#s-self') || {}).checked, coachFees: !!($('#s-cfees') || {}).checked }),
     savePw: async () => { try { const r = await API.changePw(val('ac-old'), val('ac-new')); closeModal(); toast(r.msg || 'Password changed'); } catch (er) { fail(er); } },
     savePhone: () => act('parent.phone', { phone: val('ac-ph') })
@@ -232,7 +242,8 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'pb') { U.pb = t.value; rerender(); }
   if (t.id === 'groundSel') { U.ground = t.value; rerender(); }
-  if (t.id === 'feeMonth') { U.feeMonth = t.value; rerender(); }
+  if (t.id === 'feeMonth') { U.feeMonth = t.value; U.feeSel = {}; rerender(); }
+  if (t.dataset.fsel) { U.feeSel = U.feeSel || {}; U.feeSel[t.dataset.fsel] = t.checked; rerender(); }
   if (t.id === 'sday') { U.sday = t.value; rerender(); }
   if (t.id === 'attPick') { U.attDay = t.value === B.today ? 'today' : t.value === B.yesterday ? 'yesterday' : t.value; rerender(); }
   if (t.id === 'attBr') { U.attBr = t.value; U.attBatch = ''; rerender(); }
@@ -252,6 +263,11 @@ document.addEventListener('change', async e => {
   if (t.dataset.import && t.files && t.files[0]) { const f = t.files[0];
     if (/\.xlsx?$/i.test(f.name)) { U.modal = { t: 'import', err: 'This is an Excel file. In Excel, use File › Save as › CSV, then pick that file.' }; return rerender(); }
     const r = readImport(await f.text(), f.name); U.modal = Object.assign({ t: 'import' }, r); rerender(); }
+  if (t.dataset.payimp && t.files && t.files[0]) { const f = t.files[0];
+    if (/\.xlsx?$/i.test(f.name)) { U.modal = { t: 'payImp', err: 'This is an Excel file. In Excel, use File › Save as › CSV, then pick that file.' }; return rerender(); }
+    const r = readPayImport(await f.text(), f.name); if (r.err) { U.modal = { t: 'payImp', err: r.err }; return rerender(); }
+    U.modal = { t: 'payImp', busy: true, file: r.file }; rerender();
+    const c = await act('fee.import', { rows: r.rows, check: true }, { quiet: true, keep: true }); U.modal = c && c.data ? { t: 'payImp', rows: r.rows, file: r.file, check: c.data } : { t: 'payImp' }; rerender(); }
   if (t.dataset.shot && t.files && t.files[0] && U.modal) {
     const M = U.modal; try { const f = await shrinkImg(t.files[0]); const r = await API.upload(f, M.p, 'payshot'); M.shot = { id: r.id || 'demo', name: t.files[0].name }; rerender(); } catch (er) { fail(er); }
   }
@@ -282,6 +298,19 @@ function readImport(text, name) {
   const out = rows.slice(1).map(r => { const o = {}; Object.entries(map).forEach(([k, i]) => { o[k] = String(r[i] || '').trim(); }); o.dob = isoDate(o.dob); o.joined = isoDate(o.joined); o.fee = String(o.fee || '').replace(/[^\d]/g, ''); o.no = String(o.no || '').replace(/[^\d]/g, ''); o.parentPhone = String(o.parentPhone || '').replace(/[^\d+]/g, ''); return o; }).filter(o => o.name);
   if (!out.length) return { err: 'No player names found in the file.' };
   if (out.length > 500) return { err: 'Please import up to 500 players at a time.' };
+  return { rows: out, file: name };
+}
+/* 1.22.0: past payments from Excel or Google Sheets: one row per player per month */
+const PAY_COLS = [['Player name', 'name', /^(player\s*)?name$|^player$|^child|^student/], ['Batch', 'batch', /^batch|^group|^team/], ['Month', 'month', /month|^for$|period/], ['Amount', 'amt', /amount|^amt|^fee|paid ?\(?₹|^rs|^inr/], ['Paid by', 'via', /paid ?by|mode|method|via|^how/], ['Paid on', 'date', /paid ?on|^date|^on$|when/]];
+function readPayImport(text, name) {
+  const rows = parseCSV(text); if (rows.length < 2) return { err: 'This file has no payment rows. Use the template and save it as CSV.' };
+  while (rows.length > 1 && rows[0].filter(c => c.trim()).length < 2) rows.shift();
+  const head = rows[0].map(h => h.trim().toLowerCase()); const map = {}; PAY_COLS.forEach(([, k, re]) => { const i = head.findIndex((h, j) => re.test(h) && !Object.values(map).includes(j)); if (i >= 0) map[k] = i; });
+  if (map.name == null) return { err: 'Could not find a "Player name" column. Use the template headings.' };
+  if (map.month == null) return { err: 'Could not find a "Month" column. Add one, like Nov 2026.' };
+  const out = rows.slice(1).map(r => { const o = {}; Object.entries(map).forEach(([k, i]) => { o[k] = String(r[i] || '').trim(); }); o.amt = String(o.amt || '').replace(/[^\d.]/g, ''); o.date = isoDate(o.date); return o; }).filter(o => o.name);
+  if (!out.length) return { err: 'No player names found in the file.' };
+  if (out.length > 3000) return { err: 'Please import up to 3,000 payments at a time.' };
   return { rows: out, file: name };
 }
 /* phone screenshots can be big: shrink to a 1600px JPEG before sending */

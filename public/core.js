@@ -163,14 +163,32 @@ C.billFor = (ac, p, m, today) => {
   let due = `${m}-${pad(Math.min(ac.dueDay, T.days(m)))}`, late = `${m}-${pad(Math.min(ac.lateAfter, T.days(m)))}`;
   // a player who joins after the due date: their first bill is due the day they join, and the late fee only starts after the same grace period
   if (p.joined && p.joined.slice(0, 7) === m && p.joined > due) { late = T.add(p.joined, Math.max(0, late < due ? 0 : (Date.parse(late) - Date.parse(due)) / 864e5)); due = p.joined; }
-  const over = today > late;
-  const amt = base + (over ? +ac.lateFee || 0 : 0);
+  const over = today > late; const lf = C.backMonth(ac, m) ? 0 : +ac.lateFee || 0; /* 1.22.0: no late fee on months before the academy joined Veyra */
+  const amt = base + (over ? lf : 0);
   if (f.st === 'verify') return { m, st: 'verify', amt: f.amt || amt, utr: f.utr, shot: f.shot, due };
-  return { m, st: over ? 'overdue' : 'due', amt, due, late: over ? +ac.lateFee || 0 : 0 };
+  return { m, st: over ? 'overdue' : 'due', amt, due, late: over ? lf : 0 };
+};
+/* 1.22.0: "Fees start from". Bills normally start the month the academy joined Veyra. The owner can start them earlier (up to 24 months)
+   to bring in fees from before. Those older months never get a late fee and are left out of automatic reminders. */
+C.startMonth = ac => (ac.createdAt ? T.date(ac.createdAt) : T.date(Date.now())).slice(0, 7);
+C.feesFrom = ac => ac.feesFrom && ac.feesFrom < C.startMonth(ac) ? ac.feesFrom : C.startMonth(ac);
+C.backMonth = (ac, m) => m < C.startMonth(ac);
+C.feesFromOptions = ac => { const s = C.startMonth(ac); const out = []; for (let i = 0; i <= 24; i++) out.push(T.addMonth(s, -i)); return out; };
+const MONTHS_ = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/* "2026-11", "Nov 2026", "November-26", "11/2026", "2026-11-05", "05/11/2026" -> "2026-11" */
+C.parseMonth = v => {
+  const s = String(v == null ? '' : v).trim().toLowerCase(); if (!s) return '';
+  let m = s.match(/^(\d{4})[-\/.](\d{1,2})(?:[-\/.]\d{1,2})?$/); if (m && +m[2] >= 1 && +m[2] <= 12) return `${m[1]}-${pad(m[2])}`;
+  m = s.match(/^\d{1,2}[-\/.](\d{1,2})[-\/.](\d{2,4})$/); if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2].length === 2 ? '20' + m[2] : m[2]}-${pad(m[1])}`;
+  m = s.match(/^(\d{1,2})[-\/.](\d{4})$/); if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2]}-${pad(m[1])}`;
+  m = s.match(/^([a-z]{3,9})[\s,'\-\/.]*(\d{2}|\d{4})$/) || s.match(/^(\d{2}|\d{4})[\s,'\-\/.]*([a-z]{3,9})$/);
+  if (m) { const [w, y] = /^\d/.test(m[1]) ? [m[2], m[1]] : [m[1], m[2]]; const i = MONTHS_.indexOf(w.slice(0, 3)); if (i >= 0 && (w.length === 3 || 'january february march april may june july august september october november december sept'.split(' ').some(x => x.startsWith(w)))) return `${y.length === 2 ? '20' + y : y}-${pad(i + 1)}`; }
+  return '';
 };
 C.billMonths = (ac, p, today) => {
-  const cur = today.slice(0, 7); let first = (p.joined || today).slice(0, 7); const start = ac.createdAt ? T.date(ac.createdAt).slice(0, 7) : first; if (start > first) first = start;
-  if (p.billFrom && p.billFrom.slice(0, 7) > first) first = p.billFrom.slice(0, 7); /* 1.21.0: moving a joining date earlier never adds fees for older months */
+  const cur = today.slice(0, 7); let first = (p.joined || today).slice(0, 7); const start = ac.createdAt ? C.feesFrom(ac) : first; if (start > first) first = start;
+  /* 1.21.0: moving a joining date earlier never adds fees for older months. 1.22.0: unless the owner set "Fees start from" earlier */
+  if (p.billFrom && p.billFrom.slice(0, 7) > first && !(ac.feesFrom && ac.feesFrom < C.startMonth(ac))) first = p.billFrom.slice(0, 7);
   const out = []; let m = first; let guard = 0;
   while (m <= cur && guard++ < 60) { out.push(m); m = T.addMonth(m, 1); }
   if (+today.slice(8) >= 25) out.push(T.addMonth(cur, 1));
@@ -268,6 +286,16 @@ def('academy.save', AD, (ac, ctx, p) => {
   if (p.lateAfter != null) ac.lateAfter = num(p.lateAfter, 1, 28);
   if (p.lateFee != null) ac.lateFee = num(p.lateFee, 0, 100000);
   if (ac.lateAfter < ac.dueDay) ac.lateAfter = ac.dueDay;
+  if (p.feesFrom != null) {
+    const v = String(p.feesFrom || ''), s = C.startMonth(ac), nv = !v || v >= s ? '' : v;
+    if (nv && !C.feesFromOptions(ac).includes(nv)) err('Fees can start up to 24 months before you joined Veyra');
+    const was = C.feesFrom(ac), now = nv || s;
+    if (now > was) { // moving the start later would hide older months: never hide a paid or pending one
+      const hit = active(ac).find(pl => Object.entries(pl.fees || {}).some(([m, f]) => m < now && (f.st === 'paid' || f.st === 'verify')));
+      if (hit) { const m = Object.entries(hit.fees).filter(([m, f]) => m < now && (f.st === 'paid' || f.st === 'verify')).map(([m]) => m).sort()[0]; err(`${hit.name}'s ${T.monthName(m)} fee is already paid or being checked. Pick ${T.monthName(m)} or earlier.`); }
+    }
+    if (nv) ac.feesFrom = nv; else delete ac.feesFrom;
+  }
   if (p.google != null) ac.settings.google = !!p.google;
   if (p.selfCheckin != null) ac.selfCheckin = !!p.selfCheckin;
   if (p.coachFees != null) ac.coachFees = !!p.coachFees; /* 1.21.0: coaches see fees of their own batches (read only) */
@@ -495,7 +523,7 @@ def('player.joined', AD, (ac, ctx, p) => {
   let n = 0; const skip = [];
   ids.forEach(id => { const pl = playerOf(ac, id); if (!pl) return; try { setJoined(ac, pl, p.date, ctx); n++; } catch (e) { skip.push(pl.name); } });
   if (!n && skip.length) err(`Could not change it: ${skip.slice(0, 3).join(', ')}${skip.length > 3 ? ' and others' : ''} already paid a month before that date`);
-  return { msg: `Joining date set for ${n} player${n === 1 ? '' : 's'}${skip.length ? `. Skipped ${skip.length} (already paid a later month)` : ''}. No old fees were added.` };
+  return { msg: `Joining date set for ${n} player${n === 1 ? '' : 's'}${skip.length ? `. Skipped ${skip.length} (already paid a later month)` : ''}. ${C.feesFrom(ac) < C.startMonth(ac) ? `Fees start from ${T.monthName(C.feesFrom(ac))}, so bills from then are added.` : 'No old fees were added.'}` };
 });
 def('player.break', AD, (ac, ctx, p) => {
   const pl = playerOf(ac, p.id) || err('Player not found'); pl.breaks = pl.breaks || [];
@@ -564,11 +592,13 @@ def('fee.pay', ['parent'], (ac, ctx, p) => {
   post(ac, ctx, { ico: 'upi', title: `UPI payment from ${pl.parentName}`, sub: `₹${bill.amt.toLocaleString('en-IN')} for ${pl.name} · ${T.monthOnly(p.m)} · ${utr ? 'ID ' + utr : 'screenshot sent'}`, aud: { roles: ['admin'] }, href: { admin: 'fees' } });
   return { msg: 'Sent. The academy will confirm soon.' };
 });
-function receipt(ac, ctx, pl, m, amt, via, utr, env) {
+function receipt(ac, ctx, pl, m, amt, via, utr, env, o) {
+  o = o || {}; const at = o.at || ctx.now; /* 1.22.0: o.at = the day it was really paid (imports), o.quiet = no bell entry and no email */
   ac.receiptSeq = (ac.receiptSeq || 0) + 1;
   const no = `R-${T.date(ctx.now).slice(0, 4)}-${pad(ac.receiptSeq).padStart(4, '0')}`;
-  pl.fees[m] = { st: 'paid', amt, at: ctx.now, via, receipt: no };
-  ac.payments.unshift({ id: C.id('r'), pid: pl.id, m, amt, via, utr: utr || '', at: ctx.now, receipt: no, by: ctx.name });
+  pl.fees[m] = { st: 'paid', amt, at, via, receipt: no };
+  ac.payments.unshift({ id: C.id('r'), pid: pl.id, m, amt, via, utr: utr || '', at, receipt: no, by: ctx.name });
+  if (o.quiet) return no;
   post(ac, ctx, { ico: 'receipt', title: `${T.monthOnly(m)} fee received for ${pl.name}`, sub: `₹${amt.toLocaleString('en-IN')} · ${via} · receipt ${no}`, aud: { pids: [pl.id] }, href: { parent: 'fees' } });
   if (pl.parentEmail && ac.settings.chan.email) env.mail(pl.parentEmail, `Receipt ${no} from ${ac.name}: ₹${amt.toLocaleString('en-IN')} for ${pl.name}`, `Hi ${pl.parentName},\n\nWe received ₹${amt.toLocaleString('en-IN')} for ${pl.name}'s ${T.monthName(m)} fee (${via}).\nReceipt: ${no}\nThe PDF receipt is attached.\nNo GST charged.\n\n${ac.name}\n`, null, { receipt: ac.payments[0].id });
   return no;
@@ -612,6 +642,50 @@ def('fee.waive', AD, (ac, ctx, p) => {
   if (f.st === 'waived') { delete pl.fees[p.m]; return { msg: 'Fee is due again' }; }
   pl.fees[p.m] = { st: 'waived' }; ac.queue = ac.queue.filter(x => !(x.pid === pl.id && x.m === p.m));
   return { msg: `${T.monthOnly(p.m)} fee waived for ${pl.name}` };
+});
+/* 1.22.0: mark many players paid (or waived) for one month at once */
+def('fee.bulk', AD, (ac, ctx, p, env) => {
+  const m = String(p.m || ''); if (!/^\d{4}-\d\d$/.test(m)) err('Pick a month');
+  const ids = Array.isArray(p.pids) ? p.pids.slice(0, 1000) : []; if (!ids.length) err('Pick at least one player');
+  const waive = p.mode === 'waive', via = str(p.via, 30) || 'Cash', today = T.date(ctx.now); let n = 0, sum = 0; const skip = [];
+  ids.forEach(id => { const pl = playerOf(ac, id); if (!pl) return;
+    if (!C.billMonths(ac, pl, today).includes(m)) { skip.push(pl.name); return; }
+    const b = C.billFor(ac, pl, m, today); if (!['due', 'overdue', 'verify'].includes(b.st)) { skip.push(pl.name); return; }
+    ac.queue = ac.queue.filter(x => !(x.pid === pl.id && x.m === m));
+    if (waive) pl.fees[m] = { st: 'waived' }; else { receipt(ac, ctx, pl, m, b.amt, via, '', env, { quiet: !p.notify }); sum += b.amt; }
+    n++; });
+  if (!n) err('Nothing to change. These players have no open bill for ' + T.monthName(m) + '.');
+  return { msg: waive ? `${T.monthOnly(m)} fee waived for ${n} player${n === 1 ? '' : 's'}` : `${n} marked paid · ₹${sum.toLocaleString('en-IN')}${p.notify ? '. Receipts sent.' : ''}`, data: { n, skip } };
+});
+/* 1.22.0: payments from a sheet (Player, Month, Amount, Paid by, Paid on). check:true only previews */
+def('fee.import', AD, (ac, ctx, p, env) => {
+  const rows = Array.isArray(p.rows) ? p.rows.slice(0, 3000) : []; if (!rows.length) err('No payments found in the file');
+  const today = T.date(ctx.now), key = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const act = active(ac);
+  const ok = [], bad = [], seen = {}; let sum = 0;
+  rows.forEach((r, i) => {
+    const row = i + 2, name = str(r.name, 60);
+    try {
+      if (!name) err('Player name is empty');
+      let hits = act.filter(x => key(x.name) === key(name));
+      if (hits.length > 1 && r.batch) hits = hits.filter(x => key((batch(ac, x.batch) || {}).name) === key(r.batch));
+      if (!hits.length) err('No player with this name');
+      if (hits.length > 1) err(`${hits.length} players have this name. Add a Batch column.`);
+      const pl = hits[0], m = C.parseMonth(r.month); if (!m) err(r.month ? `Could not read the month "${str(r.month, 20)}". Use Nov 2026 or 2026-11.` : 'Month is empty');
+      if (!C.billMonths(ac, pl, today).includes(m)) err(m < C.feesFrom(ac) ? `${T.monthName(m)} is before fees start (${T.monthName(C.feesFrom(ac))}). Change "Fees start from" in Settings.` : m > today.slice(0, 7) ? 'This month has not come yet' : `${pl.name} joined in ${T.monthName((pl.joined || today).slice(0, 7))}. Set the real joining date first.`);
+      if (seen[pl.id + m]) err(`Same player and month as row ${seen[pl.id + m]}`); seen[pl.id + m] = row;
+      const b = C.billFor(ac, pl, m, today); if (b.st === 'paid') err(`${T.monthName(m)} is already paid`); if (b.st === 'break') err(`On a break in ${T.monthName(m)}`);
+      const amt = r.amt === '' || r.amt == null ? b.amt - (b.late || 0) : num(r.amt, 0, 1000000); if (amt == null || amt <= 0) err('Amount is not a number');
+      const d = isDate(r.date) ? r.date : ''; if (d && d > today) err('Paid on date is in the future');
+      const via = /upi|gpay|phonepe|paytm/i.test(r.via || '') ? 'UPI' : /bank|neft|imps|rtgs|transfer/i.test(r.via || '') ? 'Bank transfer' : /cheque|check/i.test(r.via || '') ? 'Cheque' : 'Cash';
+      ok.push({ pl, m, amt, via, at: d ? Date.parse(d + 'T06:30:00Z') : 0, row }); sum += amt;
+    } catch (e) { bad.push({ row, name, why: e.message }); }
+  });
+  const prev = ok.slice(0, 8).map(x => ({ name: x.pl.name, m: x.m, amt: x.amt, via: x.via, at: x.at ? T.date(x.at) : '' }));
+  if (p.check) return { data: { n: ok.length, sum, bad, prev } };
+  if (!ok.length) err('No payments could be added. See the reasons in the list.');
+  ok.forEach(x => { ac.queue = ac.queue.filter(q => !(q.pid === x.pl.id && q.m === x.m)); receipt(ac, ctx, x.pl, x.m, x.amt, x.via, '', env, { quiet: true, at: x.at || ctx.now }); });
+  post(ac, ctx, { ico: 'receipt', title: `${ok.length} past payments imported`, sub: `₹${sum.toLocaleString('en-IN')} · by ${ctx.name}`, aud: { roles: ['admin'] }, href: { admin: 'fees' } });
+  return { msg: `${ok.length} payment${ok.length === 1 ? '' : 's'} added · ₹${sum.toLocaleString('en-IN')}${bad.length ? `, ${bad.length} skipped` : ''}`, data: { added: ok.length, sum, bad } };
 });
 def('fee.remind', AD, (ac, ctx, p, env) => {
   const today = T.date(ctx.now);
@@ -932,7 +1006,7 @@ C.boot = (ac, me, now, extra) => {
   const att = {}; [today].forEach(d => { att[d] = {}; Object.entries(ac.att[d] || {}).forEach(([bid, r]) => { if (role === 'parent') { const m = {}; kids.forEach(k => { if (r.marks[k]) m[k] = r.marks[k]; }); att[d][bid] = { marks: m, at: r.at, by: r.by }; } else att[d][bid] = r; }); });
   const B = {
     v: ac.v, now, today, month, me: { uid: me.uid, role, sid: me.sid || '', name: me.name, email: me.email || '' },
-    academy: { id: ac.id, name: ac.name, logo: C.logoSrc(ac), color: ac.color || '', colorSet: !!ac.colorSet, place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, selfCheckin: !!ac.selfCheckin, coachFees: !!ac.coachFees, settings: role === 'admin' ? ac.settings : coachFees ? { google: ac.settings.google, tpl: ac.settings.tpl } : { google: ac.settings.google } },
+    academy: { id: ac.id, name: ac.name, logo: C.logoSrc(ac), color: ac.color || '', colorSet: !!ac.colorSet, place: ac.place, sport: ac.sport || 'football', otherName: ac.otherName || '', upi: ac.upi, payee: ac.payee || ac.name, dueDay: ac.dueDay, lateAfter: ac.lateAfter, lateFee: ac.lateFee, feesFrom: C.feesFrom(ac), startMonth: C.startMonth(ac), feesFromOpts: C.feesFromOptions(ac), selfCheckin: !!ac.selfCheckin, coachFees: !!ac.coachFees, settings: role === 'admin' ? ac.settings : coachFees ? { google: ac.settings.google, tpl: ac.settings.tpl } : { google: ac.settings.google } },
     plan: { type: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, daysLeft: Math.max(0, Math.ceil((ac.plan.until - now) / DAY)), sportsPaid: ac.plan.type === 'trial' ? 0 : ac.plan.sports || 1 },
     batches: ac.batches.map(b => ({ ...b, off: (b.off || []).filter(d => d >= T.add(today, -7)) })), grounds: ac.grounds, staff, players, kids, myBatches,
     att, sessionsToday: C.sessionsOn(ac, today).map(b => b.id),

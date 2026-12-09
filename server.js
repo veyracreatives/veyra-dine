@@ -758,7 +758,7 @@ const server = http.createServer(async (req, res) => {
       }
       const hqGet = M === 'GET' && /^\/api\/hq\/(state|needs-setup|backup|analytics|users|seo|emails|promo|verify-file|insights)$/.test(p);
       if (M !== 'POST' && !hqGet) return bad(res, 'Not found', 404);
-      const b = hqGet ? {} : await body(req, p === '/api/upload' || p === '/api/verify/proof' ? 7e6 : p === '/api/d/save' ? 9e6 : p === '/api/logo' ? 1e6 : 2e5);
+      const b = hqGet ? {} : await body(req, p === '/api/upload' || p === '/api/verify/proof' ? 7e6 : p === '/api/d/save' ? 9e6 : p === '/api/logo' ? 1e6 : p === '/api/act' ? 1e6 : 2e5); /* 1.22.0: payment imports send up to 3,000 rows */
 
       if (p === '/api/d/save') { // family fills missing details from the WhatsApp link (no login; the link is signed)
         if (limited(req, 'dsv', 20, 3600e3)) return bad(res, 'Too many tries. Wait a bit.', 429);

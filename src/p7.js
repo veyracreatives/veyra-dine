@@ -10,6 +10,15 @@ function langPicker() { return i18nRole() ? `<label class="lang-pick" title="Lan
 
 // English | Hindi | Marathi
 const I18 = `Today|आज|आज
+Batch fees|बैच की फ़ीस|बॅचची फी
+Your batches only. Only the owner can mark a fee paid.|सिर्फ़ आपके बैच। फ़ीस भरी हुई सिर्फ़ मालिक मार्क कर सकते हैं।|फक्त तुमच्या बॅच. फी भरली असे फक्त मालक नोंदवू शकतात.
+Due|देना है|भरायची
+Checking|जाँच में|तपासणीत
+To pay|बाकी|बाकी
+players|खिलाड़ी|खेळाडू
+Remind|याद दिलाएँ|आठवण करा
+No bills for this month yet.|इस महीने का कोई बिल अभी नहीं।|या महिन्याचे बिल अजून नाही.
+The academy owner has not shared fees with coaches.|अकादमी मालिक ने कोच के साथ फ़ीस शेयर नहीं की है।|अकादमी मालकाने कोचसोबत फी शेअर केलेली नाही.
 Take attendance|हाज़िरी लें|हजेरी घ्या
 Training plan|ट्रेनिंग प्लान|ट्रेनिंग प्लॅन
 Matches|मैच|सामने

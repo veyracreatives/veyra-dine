@@ -95,10 +95,10 @@ const DemoAPI = (() => {
   const store = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } }, set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (_) {} } };
   const env = () => ({
     url: location.href.split('#')[0],
-    ensureUser({ email, name, pw }) { const ex = Object.values(db.users).find(u => u.email === email); if (ex) return { uid: ex.id }; const temp = pw || ('vf' + Math.random().toString(36).slice(2, 8)); const id = C.id('u'); db.users[id] = { id, email, name, pw: temp }; return { uid: id, temp: pw ? undefined : temp }; },
+    ensureUser({ email, name, pw }) { const ex = Object.values(db.users).find(u => u.email === email); if (ex) return { uid: ex.id }; const temp = pw || ('vf' + Math.random().toString(36).slice(2, 8)); const id = C.id('u'); db.users[id] = { id, email, name, pw: temp }; return { uid: id, temp: pw ? undefined : temp, created: true }; },
     link(uid, aid, role, sid) { if (!db.mem.some(m => m.uid === uid && m.aid === aid && m.role === role)) db.mem.push({ uid, aid, role, sid: sid || '' }); },
     unlink(uid, aid, role) { db.mem = db.mem.filter(m => !(m.uid === uid && m.aid === aid && m.role === role)); },
-    resetPw(uid) { const t = 'vf' + Math.random().toString(36).slice(2, 8); db.users[uid].pw = t; return t; },
+    resetPw(uid, pw) { const t = pw || ('vf' + Math.random().toString(36).slice(2, 8)); db.users[uid].pw = t; return t; },
     mail() { return false; }
   });
   function reset() {

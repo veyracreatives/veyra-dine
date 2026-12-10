@@ -169,6 +169,7 @@ function modal() {
     if (ONWIN) h = `<a class="btn btn-primary btn-lg btn-block" href="/download/Veyra-Academy-Setup.exe" download data-act="winDl">${ic('laptop')}Download for Windows</a><div class="steps">${st(1, 'Open the downloaded file', 'Veyra-Academy-Setup.exe, in your Downloads folder.')}${st(2, 'If Windows shows a blue warning', 'Click More info, then Run anyway. Windows shows this for new apps.')}${st(3, 'Open Veyra Academy and log in', 'Same email and password as the website. Your data is already there.')}</div>`;
     h += `<p class="faint" style="font-size:13px">The app always opens the latest version. There is nothing to update by hand.</p>`;
     foot = `<button class="btn btn-primary" type="button" data-act="close">Got it</button>`; }
+  if (m.t === 'winapp') ({ title, h, foot } = wuModal());
   { const sx = B && sxModal(m); if (sx) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, sx)); }
   { const mk = B && mkModal(m); if (mk) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, mk)); }
   return `<div class="scrim" data-act="scrim"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="card-h"><h3>${esc(title)}</h3><button class="icon-btn" type="button" data-act="close" aria-label="Close" style="width:34px;height:34px">${ic('x')}</button></div><div class="card-b">${h}</div>${foot ? `<div class="card-f">${foot}</div>` : ''}</div></div>`;

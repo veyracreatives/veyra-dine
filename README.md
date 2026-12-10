@@ -122,3 +122,7 @@ No data changes: existing data is read exactly as before; all new fields are opt
 ### Windows app: login and counts
 - Google login goes through the normal browser: see `APPLINK` in `server.js` and `winGoogle`, `winClaim`, `openWinApp` in `src/p2.js`.
 - Downloads and people using the app are kept in `data/winapp.json`. Bots, app updates and repeat clicks are not counted. HQ shows them as the first line of Recent activity, and as a card on Overview from the next HQ build.
+
+### Updates people can see (1.26.0)
+- `src/p10.js`: the download bar, the "Update ready" card with Restart now, and the App & updates window (menu under the person's name, Windows app only). Details in `desktop/README.md`.
+- The website reloads itself after a server update, but never while a window is open, someone is typing, or attendance is marked and not saved (`unsavedAtt`).

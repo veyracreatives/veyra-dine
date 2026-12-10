@@ -639,3 +639,20 @@ html.is-win .hero-win{display:flex !important}
 .who small.wrap-ok{white-space:normal;overflow:visible}
 .old-row{flex-wrap:wrap}
 .auth.auth-one{grid-template-columns:minmax(0,1fr)}
+
+/* Windows app updates (1.26.0) */
+#winup{position:fixed;right:20px;bottom:20px;z-index:190;width:min(400px,calc(100vw - 32px));padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--brand);box-shadow:var(--shadow-lg);display:grid;gap:12px}
+#winup[hidden]{display:none}
+.wu-in{display:flex;align-items:flex-start;gap:12px}
+.wu-in b{font-size:16px}
+.wu-in p{margin:2px 0 0;font-size:14px;line-height:1.45;color:var(--ink-2)}
+.wu-in .btn{flex:none;align-self:center}
+.wu-ic{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--surface-2);color:var(--brand)}
+.wu-ic svg{width:20px;height:20px}
+.wu-btns{display:flex;justify-content:flex-end;gap:8px}
+.wu-bar{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.wu-bar i{display:block;height:100%;border-radius:99px;background:var(--brand);transition:width .4s}
+.wu-box{display:grid;gap:12px;padding:14px;border-radius:14px;background:var(--surface-2)}
+.wu-box .wu-ic,.wu-box .wu-bar{background:var(--surface)}
+@media (max-width:760px){#winup{right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
+.wu-in .grow{flex:1;min-width:0}

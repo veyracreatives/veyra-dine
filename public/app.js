@@ -367,7 +367,7 @@ function shell(role, tab, body) {
   const planBox = role === 'admin' ? `<div class="plan-box"><div class="between"><b>${P.type === 'trial' ? 'Free trial' : P.type === 'yearly' ? 'Yearly plan' : 'Monthly plan'}</b><span class="mono faint" style="font-size:11px">${P.active ? P.daysLeft + ' DAYS LEFT' : 'ENDED'}</span></div><div class="meter"><i style="width:${Math.max(4, Math.min(100, P.daysLeft / (P.type === 'yearly' ? 365 : P.type === 'monthly' ? 30 : CFG.plans.trial) * 100))}%"></i></div><small>${P.type === 'trial' ? `Then ${inr(CFG.plans.monthly)}/month or ${inr(CFG.plans.yearly)}/year.` : 'Paid until ' + T.full(T.date(P.until))}</small>${P.type === 'trial' || P.daysLeft < 8 ? `<a class="btn btn-primary btn-sm" href="#admin-setup">${P.type === 'trial' ? 'Choose a plan' : 'Renew'}</a>` : ''}</div>` : '';
   const ms = (B.memberships || []);
   const menuItems = !LIVE ? `${Object.entries(ROLES).map(([k, v]) => `<a href="#${k}" role="menuitem" ${k === role ? 'aria-current="true"' : ''}>${v.label} app<small>${{ admin: 'Nikhil (owner)', manager: 'Priya', coach: 'Arjun', parent: 'Sneha (parent)' }[k]}</small></a>`).join('')}${CFG.hosted ? '' : '<a href="hq.html" role="menuitem">Veyra HQ<small>Veyra only</small></a>'}<a href="${SITE()}" role="menuitem">Back to website</a><a href="${SITE()}#signup" role="menuitem">Start free trial</a><a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a href="/guide" role="menuitem" target="_blank" rel="noopener">${ic('board')}Help guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="resetDemo">${ic('swap')}Reset demo data</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`
-    : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a href="/guide" role="menuitem" target="_blank" rel="noopener">${ic('board')}Help guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="install">${ic('phone')}Install the app</a><a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
+    : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a href="/guide" role="menuitem" target="_blank" rel="noopener">${ic('board')}Help guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a>${WINAPP ? `<a role="menuitem" data-act="winapp">${ic('laptop')}App & updates</a>` : `<a role="menuitem" data-act="install">${ic('phone')}Install the app</a>`}<a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
   return `<div class="shell">
   <aside class="side"><a class="brand" href="#${role}">${logo()}<div><b>VEYRA ACADEMY</b><small>${R.label} app</small></div></a>
     ${role === 'parent' && !B.academy.logo ? '' : `<div class="academy">${acLogo('sm')}<div><b>${esc(B.academy.name)}</b><small>${esc(B.academy.place)}</small></div></div>`}
@@ -1295,6 +1295,7 @@ function modal() {
     if (ONWIN) h = `<a class="btn btn-primary btn-lg btn-block" href="/download/Veyra-Academy-Setup.exe" download data-act="winDl">${ic('laptop')}Download for Windows</a><div class="steps">${st(1, 'Open the downloaded file', 'Veyra-Academy-Setup.exe, in your Downloads folder.')}${st(2, 'If Windows shows a blue warning', 'Click More info, then Run anyway. Windows shows this for new apps.')}${st(3, 'Open Veyra Academy and log in', 'Same email and password as the website. Your data is already there.')}</div>`;
     h += `<p class="faint" style="font-size:13px">The app always opens the latest version. There is nothing to update by hand.</p>`;
     foot = `<button class="btn btn-primary" type="button" data-act="close">Got it</button>`; }
+  if (m.t === 'winapp') ({ title, h, foot } = wuModal());
   { const sx = B && sxModal(m); if (sx) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, sx)); }
   { const mk = B && mkModal(m); if (mk) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, mk)); }
   return `<div class="scrim" data-act="scrim"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="card-h"><h3>${esc(title)}</h3><button class="icon-btn" type="button" data-act="close" aria-label="Close" style="width:34px;height:34px">${ic('x')}</button></div><div class="card-b">${h}</div>${foot ? `<div class="card-f">${foot}</div>` : ''}</div></div>`;
@@ -1310,7 +1311,7 @@ function oldField(p) {
 function cashMonths(pid, sel) { const p = player(pid); const ob = (p.bills || []).filter(b => b.st === 'due' || b.st === 'overdue' || b.st === 'verify'); if (!ob.length) return '<p class="faint">Nothing open for this player.</p>'; return SEL('c-m', 'For which bill', ob.map(b => [b.m, `${C.billName(b)} · ${inr(b.amt)}${b.st === 'verify' ? ' · UPI being checked' : ''}`]), sel || ob[0].m); }
 
 /* ---------- taps ---------- */
-function openModal(m) { U.modal = m; U.menu = false; rerender(); setTimeout(() => { const f = document.querySelector('.modal input:not([type=checkbox]):not([type=file]), .modal select, .modal textarea'); if (f && !('ontouchstart' in window)) f.focus(); }, 30); }
+function openModal(m) { U.modal = m; U.menu = false; rerender(); if (WINAPP) setTimeout(wuDraw, 0); setTimeout(() => { const f = document.querySelector('.modal input:not([type=checkbox]):not([type=file]), .modal select, .modal textarea'); if (f && !('ontouchstart' in window)) f.focus(); }, 30); }
 function closeModal() { U.modal = null; if (U.stale) { U.stale = false; refresh(true).then(rerender); } else rerender(); }
 function armed(a, label) { if (a.dataset.armed) return true; a.dataset.armed = '1'; const old = a.innerHTML; a.innerHTML = label || 'Tap again to confirm'; setTimeout(() => { if (a.isConnected) { a.innerHTML = old; delete a.dataset.armed; } }, 3500); return false; }
 const showCreds = r => { if (r && r.data && r.data.login && r.data.login.temp) openModal({ t: 'creds', login: r.data.login, name: r.data.name }); };
@@ -1340,6 +1341,7 @@ document.addEventListener('click', async e => {
     winOther: async () => { const c = route().c; await API.logout(); B = null; try { sessionStorage.setItem('vf_applogin', JSON.stringify({ c, at: Date.now() })); } catch (_) {} go('login'); },
     winCopy: () => copy(U.appCode, 'Code copied. Paste it in the app.'),
     winDl: () => { if (!U.modal) setTimeout(() => openModal({ t: 'install' }), 400); }, // the link itself starts the download; this shows what to click next
+    winapp: () => { openModal({ t: 'winapp' }); wuZoom(); wuDraw(); },
     install: async () => { U.menu = false; if (installEvt && !ONWIN) { installEvt.prompt(); installEvt = null; rerender(); } else openModal({ t: 'install' }); },
     google: () => LIVE ? showAuthErr('Google sign-in is still loading. Try again in a moment, or use your email.') : API.google().catch(er => showAuthErr(er.message)),
     openMark: () => { U.attBatch = d.b; U.attDay = 'today'; U.attMode = 'players'; go(role === 'coach' ? 'coach-mark' : role + '-attendance'); },
@@ -1725,8 +1727,10 @@ function reveal() {
   if (LIVE) { flush(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); }
   /* installed app opens the user's own app, not the website */
   if ((window.matchMedia('(display-mode: standalone)').matches || navigator.standalone || WINAPP) && !location.hash) location.hash = '#app';
+  wuStart();
+  try { if (sessionStorage.getItem('va_fresh')) { sessionStorage.removeItem('va_fresh'); setTimeout(() => toast('Updated. You have the newest version.'), 900); } } catch (_) {}
   /* new version on the server: reload by itself when the person is not in the middle of something */
-  if (LIVE && CFG.version) { const check = () => fetch('/healthz', { cache: 'no-store' }).then(r => r.json()).then(j => { if (j.version && j.version !== CFG.version) { const busy = U.modal || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); if (busy) U.newVersion = true; else location.reload(); } }).catch(() => {}); setInterval(check, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); }); }
+  if (LIVE && CFG.version) { const check = () => fetch('/healthz', { cache: 'no-store' }).then(r => r.json()).then(j => { if (j.version && j.version !== CFG.version) { const busy = U.modal || unsavedAtt() || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); if (busy) U.newVersion = true; else { try { sessionStorage.setItem('va_fresh', j.version); } catch (_) {} location.reload(); } } }).catch(() => {}); setInterval(check, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); }); }
   setInterval(() => { if (B && !U.modal && !drag && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { const t = B.today; refresh(true).then(() => { if (B && B.today !== t) { U.draft = {}; rerender(); } }); } }, 5 * 60 * 1000);
 })();
 
@@ -1741,6 +1745,14 @@ function langPicker() { return i18nRole() ? `<label class="lang-pick" title="Lan
 
 // English | Hindi | Marathi
 const I18 = `Today|आज|आज
+Update ready|अपडेट तैयार है|अपडेट तयार आहे
+Restart now|अभी रीस्टार्ट करें|आता रीस्टार्ट करा
+Later|बाद में|नंतर
+Downloading update|अपडेट डाउनलोड हो रहा है|अपडेट डाउनलोड होत आहे
+Updating…|अपडेट हो रहा है…|अपडेट होत आहे…
+App & updates|ऐप और अपडेट|अॅप आणि अपडेट
+Restart to get the new version. You stay logged in.|नया वर्शन पाने के लिए रीस्टार्ट करें। आप लॉग इन रहेंगे।|नवीन व्हर्जनसाठी रीस्टार्ट करा. तुम्ही लॉग इन राहाल.
+Updated. You have the newest version.|अपडेट हो गया। अब आपके पास नया वर्शन है।|अपडेट झाले. आता तुमच्याकडे नवीन व्हर्जन आहे.
 Previous dues|पिछला बकाया|मागील थकबाकी
 Pay previous dues|पिछला बकाया भरें|मागील थकबाकी भरा
 Pay previous dues by UPI|पिछला बकाया UPI से भरें|मागील थकबाकी UPI ने भरा
@@ -2320,6 +2332,66 @@ window.addEventListener('hashchange', () => setTimeout(mkLanding, 120));
 setTimeout(mkLanding, 400);
 /* landing menu below 1180px: close after a tap or a tap outside */
 document.addEventListener('click', e => { const d = document.querySelector('details.lp-more[open]'); if (d && (!d.contains(e.target) || e.target.closest('.lp-more-p a'))) d.open = false; });
+/* ---------- Windows app: updates with one click (1.26.0) ----------
+   window.VAWin is the small bridge of the Windows app 1.2 and newer (desktop/preload.js). Older apps have no bridge: they get a short hint instead. */
+const WU = { st: null, hide: '', old: false };
+/* attendance marked on screen but not saved */
+const unsavedAtt = () => !!B && Object.entries(U.draft || {}).some(([k, m]) => { const [bid, iso] = k.split('|'); if (!iso || !m) return false; const s = (savedAtt(bid, iso) || {}).marks || {}; return Object.keys(m).some(p => m[p] !== s[p]); });
+const winBridge = () => WINAPP && window.VAWin ? window.VAWin : null;
+const winVer = () => (/VeyraAcademyWindows\/([\d.]+)/.exec(navigator.userAgent) || [])[1] || '';
+const verNew = (a, b) => { const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+const wuBar = n => `<div class="wu-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${n}" aria-label="Downloading update"><i style="width:${Math.max(3, n)}%"></i></div>`;
+function wuCard() {
+  const s = WU.st || {}, card = (icon, h, p, btn, x) => `<div class="wu-in"><span class="wu-ic">${ic(icon)}</span><div class="grow"><b>${h}</b>${p}</div>${x ? `<button class="icon-btn" type="button" data-wu="later" aria-label="Later">${ic('x')}</button>` : ''}</div>${btn}`;
+  if (WU.going) return card('down', 'Updating…', '<p>The app closes and opens again by itself. This takes about a minute.</p>', '');
+  if (s.s === 'downloading' && WU.hide !== 'd' + s.v) return card('down', 'Downloading update', `<p><span class="tnum">${s.pct || 0}%</span> · You can keep working.</p>`, wuBar(s.pct || 0), 1);
+  if (s.s === 'ready' && WU.hide !== 'r' + s.v) return card('ok', 'Update ready', '<p>Restart to get the new version. You stay logged in.</p>', `<div class="wu-btns"><button class="btn btn-quiet btn-sm" type="button" data-wu="later">Later</button><button class="btn btn-primary btn-sm" type="button" data-wu="restart">Restart now</button></div>`);
+  if (WU.old && WU.hide !== 'o') return card('down', 'A new version is coming', '<p>It downloads by itself. Close the app and open it again in a minute to get it.</p>', `<div class="wu-btns"><button class="btn btn-quiet btn-sm" type="button" data-wu="later">Later</button><button class="btn btn-primary btn-sm" type="button" data-wu="close">Close the app</button></div>`);
+  return '';
+}
+function wuDraw() {
+  let el = document.getElementById('winup'); if (!el) { el = document.createElement('div'); el.id = 'winup'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  const h = U.modal && U.modal.t === 'winapp' && !WU.going ? '' : wuCard(); if (el._h !== h) { el._h = h; el.innerHTML = h; if (h && i18nOn()) trDom(el); } el.hidden = !h;
+  const box = document.getElementById('wu-box'); if (box) { const b = wuBox(); if (box._h !== b) { box._h = b; box.innerHTML = b; if (i18nOn()) trDom(box); } }
+}
+/* the App & updates window, from the normal menu */
+function wuBox() {
+  const s = WU.st || {}, row = (i, t, sub, btn) => `<div class="wu-in"><span class="wu-ic">${ic(i)}</span><div class="grow"><b>${t}</b><p>${sub}</p></div>${btn || ''}</div>`, chk = `<button class="btn btn-ghost btn-sm" type="button" data-wu="check">Check now</button>`;
+  if (!winBridge()) return row('down', 'A new version is coming', 'It downloads by itself. Close the app and open it again in a minute to get it.', `<button class="btn btn-primary btn-sm" type="button" data-wu="close">Close the app</button>`);
+  if (s.s === 'ready') return row('ok', 'Update ready', 'Restart to get the new version.', `<button class="btn btn-primary btn-sm" type="button" data-wu="restart">Restart now</button>`);
+  if (s.s === 'downloading') return row('down', 'Downloading update', `<span class="tnum">${s.pct || 0}%</span> · You can keep working.`) + wuBar(s.pct || 0);
+  if (s.s === 'checking') return row('down', 'Checking for updates…', 'One moment.');
+  if (s.s === 'error') return row('x', 'Could not check for updates', 'Check the internet on this computer, then try again.', chk);
+  return row('ok', 'You have the newest version', `Version ${esc(winVer())}. Updates download by themselves.`, chk);
+}
+function wuModal() {
+  return { title: 'App & updates', h: `<div id="wu-box" class="wu-box">${wuBox()}</div>
+    ${winBridge() ? `<div class="rule"><div class="grow"><b>Text size</b><small>Make everything in the app bigger or smaller</small></div><div class="hstack" style="flex-wrap:nowrap;gap:6px"><button class="btn btn-ghost btn-sm" type="button" data-wu="z-" aria-label="Smaller text" style="font-size:13px">A</button><span class="tnum" id="wu-z" style="min-width:48px;text-align:center">${WU.z ? Math.round(WU.z * 100) + '%' : ''}</span><button class="btn btn-ghost btn-sm" type="button" data-wu="z+" aria-label="Bigger text" style="font-size:18px">A</button></div></div>` : ''}
+    <div class="rule"><div class="grow"><b>Refresh</b><small>If something looks stuck, load the newest data again</small></div><button class="btn btn-ghost btn-sm" type="button" data-wu="reload">Refresh</button></div>
+    <div class="rule"><div class="grow"><b>Need help?</b><small>Simple steps for every part of the app</small></div><a class="btn btn-ghost btn-sm" href="/guide" target="_blank" rel="noopener">Help guide</a></div>`, foot: `<button class="btn btn-primary" type="button" data-act="close">Done</button>` };
+}
+async function wuZoom(d) { const b = winBridge(); if (!b) return; WU.z = await b.zoom(d); const e = document.getElementById('wu-z'); if (e && WU.z) e.textContent = Math.round(WU.z * 100) + '%'; }
+async function wuClick(k) {
+  const b = winBridge(), s = WU.st || {};
+  if (k === 'later') { WU.hide = WU.old && !b ? 'o' : (s.s === 'ready' ? 'r' : 'd') + s.v; return wuDraw(); }
+  if (k === 'close') return window.close();
+  if (k === 'reload') return location.reload();
+  if (k === 'z+' || k === 'z-') return wuZoom(k === 'z+' ? 1 : -1);
+  if (k === 'check' && b) { WU.st = Object.assign({}, s, { s: 'checking' }); wuDraw(); const r = await b.check(); if (r) WU.st = r; return wuDraw(); }
+  if (k === 'restart' && b) {
+    if (U.modal && U.modal.t !== 'winapp' && document.querySelector('.modal input, .modal textarea')) return toast('Save or close the open window first, then restart.');
+    if (unsavedAtt()) return toast('You have attendance that is not saved yet. Save it first, then restart.');
+    WU.going = true; if (U.modal) closeModal(); wuDraw(); if (!(await b.restart())) { WU.going = false; wuDraw(); toast('Could not restart. Close the app and open it again.'); }
+  }
+}
+function wuStart() {
+  if (!WINAPP || !LIVE) return;
+  document.addEventListener('click', e => { const x = e.target.closest('[data-wu]'); if (x) { e.preventDefault(); e.stopPropagation(); wuClick(x.dataset.wu).catch(fail); } }, true);
+  const v = winVer(), b = winBridge();
+  try { const was = localStorage.getItem('va_winver'); if (was && verNew(v, was)) setTimeout(() => toast('Veyra Academy is updated. You have the newest version.'), 1200); localStorage.setItem('va_winver', v); } catch (_) {}
+  if (b) { b.onUpdate(x => { WU.st = x; wuDraw(); }); b.onOpen(() => openModal({ t: 'winapp' })); b.state().then(x => { WU.st = x; wuDraw(); }).catch(() => {}); wuZoom().catch(() => {}); }
+  else if (verNew(CFG.winapp, v)) setTimeout(() => { WU.old = true; wuDraw(); }, 5 * 60e3);
+}
 
 /* ---------- sport records (1.12.0): levels/belts, gradings, personal bests, fitness, weight, ladder, trials, match stats ---------- */
 const SXD = () => (B && B.sx) || { prof: {}, best: {}, recs: [], stats: {}, wl: {}, age: {}, ladders: {}, ladderLog: [], gradings: [], trials: [], ready: [] };

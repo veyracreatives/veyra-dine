@@ -1,10 +1,10 @@
 {
-  "version": "1.2.0",
-  "date": "2026-12-10T19:16:07.272Z",
-  "size": 112945118,
-  "sha512": "m1S4nZM9mDDdTsiBwYe/DLjjofwqYzRCprV0F/TkKKJrSdhONwK6T+vW/4T3tADb+V/mOdkbzVgr9C0BAMasvw==",
+  "version": "1.2.1",
+  "date": "2026-12-10T19:54:26.255Z",
+  "size": 112944915,
+  "sha512": "Ate6i64u2rGbYLJdlN/8+m3RYOtc7h9cqDUScC9moZ24uAxxfLcOZO5Vjfx9fyVIUY3tBWFUwlD+HIJSwcou3g==",
   "source": [
-    "https://raw.githubusercontent.com/veyracreatives/veyra-dine/757f8880a6e8bbf583821ab584a7ca8081b8b771/Veyra-Academy-Setup-1.2.0.exe.part0",
-    "https://raw.githubusercontent.com/veyracreatives/veyra-dine/757f8880a6e8bbf583821ab584a7ca8081b8b771/Veyra-Academy-Setup-1.2.0.exe.part1"
+    "https://raw.githubusercontent.com/veyracreatives/veyra-dine/9d5066d09c6401564d4b146dd250abf1b0f72889/Veyra-Academy-Setup-1.2.1.exe.part0",
+    "https://raw.githubusercontent.com/veyracreatives/veyra-dine/9d5066d09c6401564d4b146dd250abf1b0f72889/Veyra-Academy-Setup-1.2.1.exe.part1"
   ]
 }

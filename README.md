@@ -126,3 +126,6 @@ No data changes: existing data is read exactly as before; all new fields are opt
 ### Updates people can see (1.26.0)
 - `src/p10.js`: the download bar, the "Update ready" card with Restart now, and the App & updates window (menu under the person's name, Windows app only). Details in `desktop/README.md`.
 - The website reloads itself after a server update, but never while a window is open, someone is typing, or attendance is marked and not saved (`unsavedAtt`).
+
+### HTTP/3 is off on the server (11 Dec 2026)
+Over HTTP/3 the Windows app download took 10 minutes on an Airtel connection, and seconds over HTTP/2. `/etc/caddy/Caddyfile` has `servers { protocols h1 h2 }` in its global options, for Academy and Dine In. Keep it when the server is rebuilt.

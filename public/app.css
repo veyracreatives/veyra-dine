@@ -617,7 +617,7 @@ img.av.ac-logo{object-fit:cover;background:#fff;border:1px solid var(--line);pad
 /* 1.20.1: small phones (320-374px): logo, menu and Free trial fit in the header */
 @media (max-width:374px){.lp-head .wrap{gap:8px}.lp-head .brand{gap:8px;min-width:0}.lp-head .wrap{padding-left:12px;padding-right:12px}.lp-head .brand svg{width:28px;height:28px}.lp-head .brand b{font-size:12px;letter-spacing:.01em}.lp-cta .btn-primary{padding:0 12px;font-size:13.5px;white-space:nowrap}}
 @media (min-width:1181px) and (max-width:1400px){.lp-cta .get-app span{display:none}.lp-cta .get-app{padding-inline:12px}}
-/* Windows app (1.24.0): on a Windows computer the header shows the .exe download instead of "Get the app" */
+/* Windows app (1.25.0): on a Windows computer the header shows the .exe download instead of "Get the app" */
 .get-win,.on-win{display:none !important}
 html.is-win .get-win{display:inline-flex !important;white-space:nowrap}
 html.is-win .lp-cta .get-app,html.is-win .lp-more-app{display:none !important}
@@ -632,3 +632,10 @@ html.is-win .hero-win{display:flex !important}
 @media (max-width:760px){html:not(.is-win) .get-dl{display:none}}
 @media (max-width:560px){#get-app .hstack .btn{flex:1 1 100%}}
 
+
+/* pay by place (1.24.0) */
+.pay-places{display:grid;gap:10px;padding:14px;border-radius:14px;background:var(--surface-2)}
+.pay-places[hidden]{display:none}
+.who small.wrap-ok{white-space:normal;overflow:visible}
+.old-row{flex-wrap:wrap}
+.auth.auth-one{grid-template-columns:minmax(0,1fr)}

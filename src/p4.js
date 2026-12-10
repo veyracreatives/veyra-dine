@@ -109,6 +109,11 @@ function render() {
   if (r.view === 'home') return go(B ? B.me.role : 'login');
   if (r.view === 'app') {
     if (!B) { if (!LIVE) { DemoAPI.loginAs(r.role).then(() => refresh()).then(() => { render(); countUp(); }); return; } return go('login'); }
+    if (r.aid) { /* a phone alert from another of this person's academies opens that academy */
+      const to = LIVE && r.aid !== B.academy.id && (B.memberships || []).find(x => x.aid === r.aid && x.role === r.role);
+      history.replaceState(null, '', `#${r.role}-${r.tab}`);
+      if (to) { API.switchTo(to.aid, to.role).then(() => refresh()).catch(() => {}).then(() => { render(); countUp(); }); return; }
+    }
     if (B.me.role !== r.role) {
       if (!LIVE) { DemoAPI.loginAs(r.role).then(() => refresh()).then(() => { U.draft = {}; U.prog = {}; render(); countUp(); }); return; }
       const m = (B.memberships || []).find(x => x.aid === B.academy.id && x.role === r.role);

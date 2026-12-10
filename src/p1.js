@@ -241,6 +241,7 @@ async function refresh(silent) {
 async function liveUpdate() {
   const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (U.modal || typing || drag) { U.stale = true; return; }
-  const v = B && B.v; await refresh(true);
-  if (!B || B.v !== v) rerender();
+  const key = () => B && [B.academy.id, B.v].concat((B.memberships || []).map(m => m.unread || 0)).join(); /* 1.28.0: new alerts in another academy redraw too */
+  const v = key(); await refresh(true);
+  if (!B || key() !== v) rerender();
 }

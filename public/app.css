@@ -661,3 +661,10 @@ html.is-win .hero-win{display:flex !important}
 .coachpick span{display:inline-flex;align-items:center;gap:7px;width:auto;height:auto;min-height:42px;padding:8px 14px;max-width:100%;overflow-wrap:anywhere}
 .coachpick svg{width:16px;height:16px;flex:none;display:none}
 .coachpick input:checked+span svg{display:block}
+/* a parent with children in two academies (1.28.0) */
+.ac-switch{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ac-switch svg{width:20px;height:20px;flex:none;color:var(--brand)}
+.ac-switch .grow{flex:1;min-width:0}.ac-switch b,.ac-switch small{display:block;overflow-wrap:anywhere}.ac-switch b{font-size:14.5px}.ac-switch small{font-size:12.5px;color:var(--ink-2)}
+.top-actions .role-switch>.btn{position:relative}
+.role-switch .dot-n{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:99px;background:var(--bad);border:2px solid var(--surface)}
+@media (max-width:900px){.top-actions{position:relative}.top-actions .role-switch{position:static}.role-switch .menu{min-width:270px;max-width:calc(100vw - 32px)}}

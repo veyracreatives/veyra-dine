@@ -274,6 +274,8 @@ const seesFeed = (ac, me, kids, f) => {
   if ((me.role === 'coach' || me.role === 'manager') && (a.sids || []).includes(me.sid)) return true;
   return false;
 };
+/* 1.28.0: new alerts waiting for this person in this academy (shown when they are looking at another academy) */
+C.unread = (ac, me) => { const kids = myKids(ac, me), seen = (ac.seen || {})[me.uid] || 0; return ac.feed.filter(f => seesFeed(ac, me, kids, f)).slice(0, 60).filter(f => f.at > seen && f.by !== me.name).length; };
 const parentsOf = (ac, pids) => pids;
 
 /* ---------- permissions ---------- */
@@ -812,7 +814,7 @@ def('offer.post', AM, (ac, ctx, p, env) => {
   const priceTxt = price != null ? `₹${price.toLocaleString('en-IN')}${was != null ? ` (was ₹${was.toLocaleString('en-IN')})` : ''}` : '';
   const sub = [priceTxt, until ? 'till ' + T.short(until) : '', body].filter(Boolean).join(' · ').slice(0, 110);
   post(ac, ctx, { ico: 'gift', title: `Offer: ${title}`, sub, aud: { roles: ['admin', 'manager'], pids: pidsOn }, href: { parent: 'offers', admin: 'offers', manager: 'offers' } });
-  if (env && env.push && on.length) env.push(on, { title: `${ac.name}: ${title}`, body: sub || C.offerKind(kind), url: '/#parent-offers', tag: 'offer-' + o.id });
+  if (env && env.push && on.length) env.push(on, { title: `${ac.name}: ${title}`, body: sub || C.offerKind(kind), url: '/#parent-offers-' + ac.id, tag: 'offer-' + o.id });
   return { msg: `Offer sent to ${C.offerTo(ac, to).replace(' parents', '')} parents${uids.length - on.length ? ` (${uids.length - on.length} turned offer notifications off, they still see it in Offers)` : ''}`, data: { id: o.id } };
 });
 def('offer.end', AM, (ac, ctx, p) => { const o = offersOf(ac).find(x => x.id === p.id) || err('Offer not found'); o.ended = ctx.now; return { msg: 'Offer ended. Parents no longer see it.' }; });

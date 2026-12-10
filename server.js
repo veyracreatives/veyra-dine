@@ -6,6 +6,7 @@ const C = require('./public/core.js');
 const RPDF = require('./public/receipt-pdf.js');
 require('./public/icons.js'); const L = require('./public/landing.js');
 const WP = require('./lib/push.js');
+const WIN = require('./lib/winapp.js'); // the Windows app download (1.24.0)
 const { Analytics } = require('./lib/analytics.js'); const { SEO } = require('./lib/seo.js');
 
 const ROOT = __dirname, PUB = path.join(ROOT, 'public'), DATA = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -487,7 +488,7 @@ function page(mode) {
   let h = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
   h = h.replace(/{{TRIAL}}/g, p.trial).replace(/{{MONTHLY_F}}/g, p.monthly.toLocaleString('en-IN')).replace(/{{YEARLY_F}}/g, p.yearly.toLocaleString('en-IN')).replace(/{{MONTHLY}}/g, p.monthly).replace(/{{YEARLY}}/g, p.yearly).replace(/{{URL}}/g, BASE);
   const V = db.hq.settings.seo.verify; const metas = (mode === 'live' && V.google ? `<meta name="google-site-verification" content="${String(V.google).replace(/[^\w-]/g, '')}">` : '') + (mode === 'live' && V.bing ? `<meta name="msvalidate.01" content="${String(V.bing).replace(/[^\w-]/g, '')}">` : '');
-  h = h.replace('<!--CFG-->', `${metas}<script>window.VF_CFG=${JSON.stringify(c).replace(/</g, '\\u003c')}</script><script src="/va.js?v=${VERSION}" defer></script>`);
+  h = h.replace('<!--CFG-->', `${metas}<script>if(/Windows NT/.test(navigator.userAgent)&&!/VeyraAcademyWindows/.test(navigator.userAgent))document.documentElement.classList.add('is-win')</script><script>window.VF_CFG=${JSON.stringify(c).replace(/</g, '\\u003c')}</script><script src="/va.js?v=${VERSION}" defer></script>`);
   h = h.replace(/(href|src)="(style\.css|app\.css|core\.js|icons\.js|landing\.js|tour\.js|app\.js)"/g, `$1="/$2?v=${VERSION}"`);
   h = h.replace('<!--LD-->', mode === 'live' ? L.ld(c, BASE) : '');
   if (mode === 'live') h = h.replace('<!--LANDING-->', L.render(c, globalThis.IC));
@@ -687,6 +688,7 @@ const GUIDE = require('./lib/guide.js')({ BASE, VERSION, plans: () => db.hq.plan
 /* ---------------- marketplace (lib/market.js, own storage in data/market/) ---------------- */
 const MK = require('./lib/market.js').init({ DATA, BASE, C, VERSION, db: () => db, save, ping, mail, push, rzp, hqLog, session, hqSession, body, send, bad, limited, own, escH, safeEq, VER, logoUrl });
 PROMO.setShell(MK.shell); // /advertise, /tournaments/list and their reports use the same site header and footer as the marketplace
+WIN.init(path.join(DATA, 'downloads'));
 const server = http.createServer(async (req, res) => {
   // 1.20.1: a strange address (like //x:y) used to stop the whole server. Now it just gets "Bad address".
   let u; try { u = new URL(req.url, BASE); } catch (_) { try { u = new URL(BASE + '/' + String(req.url || '').replace(/^[/\\]+/, '')); } catch (__) { return send(res, 400, 'Bad address', MIME['.txt']); } }
@@ -727,6 +729,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/terms' || p === '/terms/') return send(res, 200, termsPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p === '/privacy' || p === '/privacy/') return send(res, 200, privacyPage(), MIME['.html'], { 'cache-control': 'public, max-age=3600' });
     if (p === '/api/va' && M === 'POST') { try { A.track(req, await body(req, 3e4)); } catch (_) {} res.writeHead(204, { 'cache-control': 'no-store' }); return res.end(); }
+    if (p.startsWith('/download/') && (M === 'GET' || M === 'HEAD') && WIN.serve(req, res, p.slice(10))) return;
     if (p === '/healthz') return send(res, 200, { ok: true, version: VERSION });
     if (MK.match(p)) return await MK.handle(req, res, p, M, u); // marketplace pages + /api/mk/* + /api/hq/mk
 

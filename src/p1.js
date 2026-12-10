@@ -8,7 +8,7 @@ if (!LIVE) { try { const d = JSON.parse(localStorage.getItem('vf-demo-v3')); if 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const inr = n => '₹' + Math.round(n || 0).toLocaleString('en-IN');
+const inr = n => { const v = Math.round(n || 0); return (v < 0 ? '−' : '') + '₹' + Math.abs(v).toLocaleString('en-IN'); };
 const initials = n => String(n || '?').replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
 const TINT = { blue: 'var(--blue)', green: 'var(--green)', red: 'var(--red)', lime: 'var(--brand)', slate: 'var(--slate)' };
 const tintBg = t => ({ blue: '#3B57A8', green: '#1F7A55', red: '#A8493A', lime: '#B07A16', slate: '#5A6070' }[t] || '#5A6070');
@@ -29,7 +29,7 @@ const batch = id => (B && B.batches.find(b => b.id === id)) || { id, name: 'No b
 const staff = id => (B && B.staff.find(s => s.id === id)) || { id, name: 'No coach yet', role: 'coach', title: '' };
 const player = id => (B && B.players.find(p => p.id === id)) || null;
 const ground = id => (B && B.grounds.find(g => g.id === id)) || { name: '' };
-const coachName = b => b.coach ? staff(b.coach).name : 'No coach yet';
+const coachName = b => C.coachIds(b).map(id => staff(id).name).join(' and ') || 'No coach yet';
 const waHref = (phone, text) => `https://wa.me/${!LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}?text=${encodeURIComponent(text)}`;
 const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
 /* missing details (1.18.0): the signed link comes from the server; the demo opens a sample form */

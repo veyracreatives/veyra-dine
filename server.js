@@ -512,7 +512,7 @@ function daily() {
     const R = ac.settings.rules; ac.autoDone = ac.autoDone || {}; if (ac.autoDone[today]) continue; ac.autoDone[today] = 1;
     const ctx = { uid: 'system', role: 'admin', sid: '', name: ac.name, now };
     ac.players.filter(p => !p.left).forEach(p => {
-      const open = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && !C.backMonth(ac, b.m)); if (!open.length) return; /* 1.22.0: months before joining Veyra never trigger automatic reminders */
+      const open = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && (b.old || !C.backMonth(ac, b.m))); if (!open.length) return; /* 1.22.0: months before joining Veyra never trigger automatic reminders */
       const b = open[0]; const dd = Math.round((Date.parse(today) - Date.parse(b.due)) / DAY);
       const fire = (R.before && dd === -3) || (R.due && dd === 0) || (R.after && dd === 3) || (R.weekly && dd > 3 && (dd - 3) % 7 === 0);
       if (!fire) return;

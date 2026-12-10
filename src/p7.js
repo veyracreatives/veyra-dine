@@ -10,6 +10,11 @@ function langPicker() { return i18nRole() ? `<label class="lang-pick" title="Lan
 
 // English | Hindi | Marathi
 const I18 = `Today|आज|आज
+Previous dues|पिछला बकाया|मागील थकबाकी
+Pay previous dues|पिछला बकाया भरें|मागील थकबाकी भरा
+Pay previous dues by UPI|पिछला बकाया UPI से भरें|मागील थकबाकी UPI ने भरा
+Open bills|बाकी बिल|बाकी बिले
+From earlier months|पिछले महीनों का|मागील महिन्यांची
 Batch fees|बैच की फ़ीस|बॅचची फी
 Your batches only. Only the owner can mark a fee paid.|सिर्फ़ आपके बैच। फ़ीस भरी हुई सिर्फ़ मालिक मार्क कर सकते हैं।|फक्त तुमच्या बॅच. फी भरली असे फक्त मालक नोंदवू शकतात.
 Due|देना है|भरायची
@@ -244,6 +249,7 @@ const M_ = w => { const i = EN_M.indexOf(w); return i < 0 ? w : MONS[LANG][i]; }
 const num_ = s => String(s).replace(/(st|nd|rd|th)$/, '');
 // patterns for sentences that carry a name, month or number
 const I18P = [
+  [/^(\d+) bills due$/, (m, a) => ({ hi: `${a} बिल बाकी`, mr: `${a} बिले बाकी` })],
   [/^Pay (\w+) by UPI$/, (m, a) => ({ hi: `${M_(a)} की फ़ीस UPI से भरें`, mr: `${M_(a)} ची फी UPI ने भरा` })],
   [/^Pay (\w+) fee$/, (m, a) => ({ hi: `${M_(a)} की फ़ीस भरें`, mr: `${M_(a)} ची फी भरा` })],
   [/^(January|February|March|April|May|June|July|August|September|October|November|December) fee$/, (m, a) => ({ hi: `${M_(a)} की फ़ीस`, mr: `${M_(a)} ची फी` })],

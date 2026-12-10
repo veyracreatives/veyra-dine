@@ -4,6 +4,8 @@
 const { ic, logo } = IC, C = VFC, T = C.T;
 const CFG = Object.assign({ mode: 'demo', plans: { monthly: 1450, yearly: 8500, trial: 10 }, googleClientId: '', razorpayKeyId: '', mail: false, demoBase: '' }, window.VF_CFG || {});
 const LIVE = CFG.mode === 'live';
+const WINAPP = /VeyraAcademyWindows\//.test(navigator.userAgent); // opened in the Windows app (desktop/)
+const ONWIN = /Windows NT/.test(navigator.userAgent) && !WINAPP; // a browser on a Windows computer: offer the .exe
 if (!LIVE) { try { const d = JSON.parse(localStorage.getItem('vf-demo-v3')); if (d && d.hq && d.hq.plans) CFG.plans = d.hq.plans; } catch (_) {} }
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];

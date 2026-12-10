@@ -4,6 +4,8 @@
 const { ic, logo } = IC, C = VFC, T = C.T;
 const CFG = Object.assign({ mode: 'demo', plans: { monthly: 1450, yearly: 8500, trial: 10 }, googleClientId: '', razorpayKeyId: '', mail: false, demoBase: '' }, window.VF_CFG || {});
 const LIVE = CFG.mode === 'live';
+const WINAPP = /VeyraAcademyWindows\//.test(navigator.userAgent); // opened in the Windows app (desktop/)
+const ONWIN = /Windows NT/.test(navigator.userAgent) && !WINAPP; // a browser on a Windows computer: offer the .exe
 if (!LIVE) { try { const d = JSON.parse(localStorage.getItem('vf-demo-v3')); if (d && d.hq && d.hq.plans) CFG.plans = d.hq.plans; } catch (_) {} }
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -284,8 +286,8 @@ const go = h => { if (location.hash === '#' + h) render(); else location.hash = 
 function pitchSVG() { return `<svg class="pitch-lines" viewBox="0 0 600 400" fill="none" style="stroke:var(--brand)" stroke-opacity=".3" stroke-width="2" aria-hidden="true">${[0, 1, 2, 3].map(k => `<rect x="${20 + k * 26}" y="${20 + k * 26}" width="${560 - k * 52}" height="${360 - k * 52}" rx="${150 - k * 26}"/>`).join('')}<path d="M300 20v104M300 276v104"/></svg>`; }
 function auth(kind, token) {
   const up = kind === 'signup', fg = kind === 'forgot', rs = kind === 'reset'; const gs = up && U.gsign;
-  const head = gs ? ['Finish setting up', `Signed in with Google as ${U.gsign.email}. Tell us about your academy to start your ${CFG.plans.trial}-day free trial.`] : up ? ['Start your academy', `Free for ${CFG.plans.trial} days. Then ${inr(CFG.plans.monthly)} a month or ${inr(CFG.plans.yearly)} a year.`] : fg ? ['Forgot password', 'We email you a link to make a new one.'] : rs ? ['Make a new password', 'Use at least 8 characters.'] : ['Log in', 'Use the email your academy added, or Google.'];
-  const google = !gs && !fg && !rs && (LIVE ? CFG.googleClientId : true);
+  const head = gs ? ['Finish setting up', `Signed in with Google as ${U.gsign.email}. Tell us about your academy to start your ${CFG.plans.trial}-day free trial.`] : up ? ['Start your academy', `Free for ${CFG.plans.trial} days. Then ${inr(CFG.plans.monthly)} a month or ${inr(CFG.plans.yearly)} a year.`] : fg ? ['Forgot password', 'We email you a link to make a new one.'] : rs ? ['Make a new password', 'Use at least 8 characters.'] : ['Log in', WINAPP ? 'Use the email your academy added.' : 'Use the email your academy added, or Google.'];
+  const google = !gs && !fg && !rs && !WINAPP && (LIVE ? CFG.googleClientId : true);
   return `<div class="auth">
   <aside class="auth-art"><a class="brand" href="#">${logo()}<div><b>VEYRA ACADEMY</b><small>Academy app</small></div></a>
     <div style="display:grid;gap:18px;position:relative"><h2 class="disp">${up ? `${['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen'][CFG.plans.trial] || CFG.plans.trial} days free.<br><em>No card.</em>` : 'Back to<br><em>training</em>'}</h2><p class="muted" style="max-width:420px">${up ? 'Set up your batches, invite coaches and send parents the app link today.' : 'Admins, managers, coaches and parents all log in here. You land in your own app.'}</p></div>
@@ -296,6 +298,7 @@ function auth(kind, token) {
     <div><h1>${head[0]}</h1><p class="muted" style="margin-top:6px">${head[1]}${gs ? ' <a href="#signup" data-act="gReset" style="color:var(--brand);font-weight:600">Use another account</a>' : ''}</p></div>
     ${B && !up && !rs ? `<div class="banner">${ic('ok')}<span class="grow">You are logged in as <b>${esc(B.me.name)}</b>.</span><a class="btn btn-primary btn-sm" href="#${B.me.role}">Open my app</a></div>` : ''}
     ${google ? `<div id="gbtn" class="gwrap"><button class="btn btn-google btn-lg btn-block" type="button" data-act="google">${ic('google')}Continue with Google</button>${LIVE ? '<div class="glayer" aria-hidden="false"></div>' : ''}</div><div class="or">or with email</div>` : ''}
+    ${WINAPP && LIVE && CFG.googleClientId && !up && !fg && !rs ? `<div class="banner">${ic('google')}<span class="grow">Do you normally use Google? ${CFG.mail ? 'Tap <a href="#forgot" style="font-weight:600">Forgot password</a> once to make a password for this app.' : 'Log in on the website, or ask your academy for a password.'} Google still works on the website and your phone.</span></div>` : ''}
     ${up ? `<label class="field" for="f-ac"><span>Academy name</span><input class="input" id="f-ac" placeholder="e.g. Kickstart Sports Academy" autocomplete="organization" required></label>
     <label class="field" for="f-sport"><span>Sport</span><select class="select" id="f-sport" required><option value="" disabled ${new URLSearchParams(location.search).get('sport') ? '' : 'selected'}>Pick your sport</option>${C.sportList(null).map(([k, n]) => `<option value="${k}" ${k === (new URLSearchParams(location.search).get('sport') || '') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${otherBox('f-other', new URLSearchParams(location.search).get('sport') || '', '')}
@@ -813,7 +816,7 @@ function parentHealth(p) {
 const PUSH = {
   ios: () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
   app: () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true,
-  can: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  can: () => !WINAPP && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
   key: k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); },
   async check() {
     let st;
@@ -826,7 +829,7 @@ const PUSH = {
   },
   async on() {
     if (!LIVE) { await act('offer.mute', { off: false }, { quiet: true }); toast('Offer notifications are on. On the real app your phone also rings for each new offer.'); return; }
-    if (!PUSH.can()) { await PUSH.check(); return toast(PUSH.ios() ? 'On iPhone, add the app to your Home Screen first, then open it from there.' : 'This browser cannot show notifications. Try Chrome.'); }
+    if (!PUSH.can()) { await PUSH.check(); return toast(PUSH.ios() ? 'On iPhone, add the app to your Home Screen first, then open it from there.' : WINAPP ? 'Turn this on from your phone, so your phone rings for each new offer.' : 'This browser cannot show notifications. Try Chrome.'); }
     try {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { await PUSH.check(); return toast(perm === 'denied' ? 'Notifications are blocked. Allow them for this site in your browser settings.' : 'Notifications not turned on'); }
@@ -1247,9 +1250,10 @@ function modal() {
     foot = `<button class="btn btn-quiet" type="button" data-act="logout">${ic('logout')}Log out</button>${role === 'parent' ? `<button class="btn btn-ghost" type="button" data-act="savePhone">Save phone</button>` : ''}<button class="btn btn-primary" type="button" data-act="savePw">${ic('key')}Change password</button>`; }
   if (m.t === 'install') { title = 'Install Veyra Academy'; const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); const safari = ios && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA/.test(navigator.userAgent);
     const st = (n, b, t) => `<div class="step"><span class="n">${n}</span><div class="grow"><b>${b}</b><small>${t}</small></div></div>`;
-    if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) h = `<div class="banner">${ic('ok')}<span class="grow">Veyra Academy is already installed on this device. It updates on its own.</span></div>`;
+    if (WINAPP || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) h = `<div class="banner">${ic('ok')}<span class="grow">Veyra Academy is already installed on this device. It updates on its own.</span></div>`;
     else if (ios) h = (safari ? '' : `<div class="banner warn">${ic('phone')}<span class="grow">On iPhone, apps install from Safari. Open this page in Safari first.</span></div>`) + `<div class="steps">${st(1, 'Tap Share', 'The square with an arrow, at the bottom of Safari (top right on iPad).')}${st(2, 'Tap Add to Home Screen', 'Scroll the list down if you do not see it.')}${st(3, 'Tap Add', 'Veyra Academy appears on your home screen and opens full screen.')}</div>`;
     else h = `<div class="steps">${st(1, 'Android (Chrome)', 'Tap the ⋮ menu, then Install app or Add to Home screen.')}${st(2, 'iPhone and iPad (Safari)', 'Tap Share, then Add to Home Screen.')}${st(3, 'Laptop (Chrome or Edge)', 'Click the install icon at the right end of the address bar.')}</div>`;
+    if (ONWIN) h = `<a class="btn btn-primary btn-lg btn-block" href="/download/Veyra-Academy-Setup.exe" download data-act="winDl">${ic('laptop')}Download for Windows</a><div class="steps">${st(1, 'Open the downloaded file', 'Veyra-Academy-Setup.exe, in your Downloads folder.')}${st(2, 'If Windows shows a blue warning', 'Click More info, then Run anyway. Windows shows this for new apps.')}${st(3, 'Open Veyra Academy and log in', 'Same email and password as the website. Your data is already there.')}</div>`;
     h += `<p class="faint" style="font-size:13px">The app always opens the latest version. There is nothing to update by hand.</p>`;
     foot = `<button class="btn btn-primary" type="button" data-act="close">Got it</button>`; }
   { const sx = B && sxModal(m); if (sx) ({ title, h, foot, wide } = Object.assign({ foot: '', wide: false }, sx)); }
@@ -1284,7 +1288,8 @@ document.addEventListener('click', async e => {
     logout: async () => { await API.logout(); B = null; U.modal = null; U.menu = false; U.draft = {}; toast('Logged out'); go('login'); },
     resetDemo: async () => { if (!armed(a, 'Tap again to reset')) return; await DemoAPI.reset(); U.draft = {}; U.prog = {}; await DemoAPI.loginAs(role || 'admin'); await refresh(); U.menu = false; rerender(); toast('Demo data reset'); },
     switchTo: async () => { try { await API.switchTo(d.aid, d.role); await refresh(); U.menu = false; go(d.role); } catch (er) { fail(er); } },
-    install: async () => { U.menu = false; if (installEvt) { installEvt.prompt(); installEvt = null; rerender(); } else openModal({ t: 'install' }); },
+    winDl: () => { if (!U.modal) setTimeout(() => openModal({ t: 'install' }), 400); }, // the link itself starts the download; this shows what to click next
+    install: async () => { U.menu = false; if (installEvt && !ONWIN) { installEvt.prompt(); installEvt = null; rerender(); } else openModal({ t: 'install' }); },
     google: () => LIVE ? showAuthErr('Google sign-in is still loading. Try again in a moment, or use your email.') : API.google().catch(er => showAuthErr(er.message)),
     openMark: () => { U.attBatch = d.b; U.attDay = 'today'; U.attMode = 'players'; go(role === 'coach' ? 'coach-mark' : role + '-attendance'); },
     pickBatch: () => { U.attBatch = d.b; rerender(); },
@@ -1665,7 +1670,7 @@ function reveal() {
   API.subscribe(liveUpdate);
   if (LIVE) { flush(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); }
   /* installed app opens the user's own app, not the website */
-  if ((window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) && !location.hash) location.hash = '#app';
+  if ((window.matchMedia('(display-mode: standalone)').matches || navigator.standalone || WINAPP) && !location.hash) location.hash = '#app';
   /* new version on the server: reload by itself when the person is not in the middle of something */
   if (LIVE && CFG.version) { const check = () => fetch('/healthz', { cache: 'no-store' }).then(r => r.json()).then(j => { if (j.version && j.version !== CFG.version) { const busy = U.modal || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); if (busy) U.newVersion = true; else location.reload(); } }).catch(() => {}); setInterval(check, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); }); }
   setInterval(() => { if (B && !U.modal && !drag && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { const t = B.today; refresh(true).then(() => { if (B && B.today !== t) { U.draft = {}; rerender(); } }); } }, 5 * 60 * 1000);

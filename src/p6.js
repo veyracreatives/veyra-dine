@@ -24,7 +24,8 @@ document.addEventListener('click', async e => {
     logout: async () => { await API.logout(); B = null; U.modal = null; U.menu = false; U.draft = {}; toast('Logged out'); go('login'); },
     resetDemo: async () => { if (!armed(a, 'Tap again to reset')) return; await DemoAPI.reset(); U.draft = {}; U.prog = {}; await DemoAPI.loginAs(role || 'admin'); await refresh(); U.menu = false; rerender(); toast('Demo data reset'); },
     switchTo: async () => { try { await API.switchTo(d.aid, d.role); await refresh(); U.menu = false; go(d.role); } catch (er) { fail(er); } },
-    install: async () => { U.menu = false; if (installEvt) { installEvt.prompt(); installEvt = null; rerender(); } else openModal({ t: 'install' }); },
+    winDl: () => { if (!U.modal) setTimeout(() => openModal({ t: 'install' }), 400); }, // the link itself starts the download; this shows what to click next
+    install: async () => { U.menu = false; if (installEvt && !ONWIN) { installEvt.prompt(); installEvt = null; rerender(); } else openModal({ t: 'install' }); },
     google: () => LIVE ? showAuthErr('Google sign-in is still loading. Try again in a moment, or use your email.') : API.google().catch(er => showAuthErr(er.message)),
     openMark: () => { U.attBatch = d.b; U.attDay = 'today'; U.attMode = 'players'; go(role === 'coach' ? 'coach-mark' : role + '-attendance'); },
     pickBatch: () => { U.attBatch = d.b; rerender(); },
@@ -405,7 +406,7 @@ function reveal() {
   API.subscribe(liveUpdate);
   if (LIVE) { flush(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); }
   /* installed app opens the user's own app, not the website */
-  if ((window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) && !location.hash) location.hash = '#app';
+  if ((window.matchMedia('(display-mode: standalone)').matches || navigator.standalone || WINAPP) && !location.hash) location.hash = '#app';
   /* new version on the server: reload by itself when the person is not in the middle of something */
   if (LIVE && CFG.version) { const check = () => fetch('/healthz', { cache: 'no-store' }).then(r => r.json()).then(j => { if (j.version && j.version !== CFG.version) { const busy = U.modal || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); if (busy) U.newVersion = true; else location.reload(); } }).catch(() => {}); setInterval(check, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); }); }
   setInterval(() => { if (B && !U.modal && !drag && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { const t = B.today; refresh(true).then(() => { if (B && B.today !== t) { U.draft = {}; rerender(); } }); } }, 5 * 60 * 1000);

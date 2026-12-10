@@ -108,3 +108,7 @@ No data changes: existing data is read exactly as before; all new fields are opt
 - PDF: `public/guide/veyra-academy-guide.pdf`. Rebuild after changing the text: `FONT_DIR=<folder with @fontsource packages> python3 tools/guide-pdf.py [chrome path]` (needs node, Python playwright, pypdf, Pillow). Without FONT_DIR it uses Google Fonts.
 - Links: "Guide" in the website menu and footer, "Help guide" in every app menu.
 - Website header: between 1181 and 1400 px wide, "Get the app" shows as an icon only, so the menu, Log in and Free trial always fit (Free trial was cut off at 1200–1340 px).
+
+## Windows app (1.24.0)
+- `desktop/` is the Windows app (see `desktop/README.md`). Download: `/download/Veyra-Academy-Setup.exe`, served by `lib/winapp.js` from a checked copy in `data/downloads`.
+- On a Windows computer the website header shows "Windows app" and the hero shows "Download for Windows". Phones and Macs keep "Get the app". Between 1181 and 1480 px on Windows, "Advertise" leaves the top menu (it stays in the hero and footer) so everything fits.

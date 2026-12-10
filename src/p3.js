@@ -255,7 +255,7 @@ function parentHealth(p) {
 const PUSH = {
   ios: () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
   app: () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true,
-  can: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  can: () => !WINAPP && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
   key: k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); },
   async check() {
     let st;
@@ -268,7 +268,7 @@ const PUSH = {
   },
   async on() {
     if (!LIVE) { await act('offer.mute', { off: false }, { quiet: true }); toast('Offer notifications are on. On the real app your phone also rings for each new offer.'); return; }
-    if (!PUSH.can()) { await PUSH.check(); return toast(PUSH.ios() ? 'On iPhone, add the app to your Home Screen first, then open it from there.' : 'This browser cannot show notifications. Try Chrome.'); }
+    if (!PUSH.can()) { await PUSH.check(); return toast(PUSH.ios() ? 'On iPhone, add the app to your Home Screen first, then open it from there.' : WINAPP ? 'Turn this on from your phone, so your phone rings for each new offer.' : 'This browser cannot show notifications. Try Chrome.'); }
     try {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { await PUSH.check(); return toast(perm === 'denied' ? 'Notifications are blocked. Allow them for this site in your browser settings.' : 'Notifications not turned on'); }

@@ -1,0 +1,70 @@
+{
+  "name": "veyra-academy-desktop",
+  "productName": "Veyra Academy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Veyra Academy for Windows",
+  "author": "Veyra Creative & Digital Lab",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.veyracreatives.academy",
+    "productName": "Veyra Academy",
+    "copyright": "Veyra Creative & Digital Lab",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "policy.js",
+      "offline.html",
+      "icon.png",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "en-GB",
+      "hi",
+      "mr"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Veyra Academy",
+      "artifactName": "Veyra-Academy-Setup.exe",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "differentialPackage": false,
+      "runAfterFinish": true
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://academy.veyracreatives.com/download"
+      }
+    ]
+  }
+}

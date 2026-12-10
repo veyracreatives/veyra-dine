@@ -16,7 +16,7 @@
   let Q = [], T = null;
   function send() { clearTimeout(T); if (!Q.length) return; const b = JSON.stringify({ v: vid, s: sid, e: Q.splice(0) }); try { navigator.sendBeacon(ep, new Blob([b], { type: 'text/plain' })); } catch (_) {} try { sessionStorage.setItem('va_s', JSON.stringify({ id: sid, t: Date.now() })); } catch (_) {} }
   function track(t, o) { Q.push(Object.assign({ t, p: location.pathname, h: hashName() }, o || {})); clearTimeout(T); T = setTimeout(send, t === 'view' ? 50 : 1500); }
-  const hashName = () => { const h = location.hash; return /^#[\w-]{1,40}$/.test(h) && !/^#reset-/.test(h) ? h : ''; };
+  const hashName = () => { const h = location.hash; return /^#[\w-]{1,40}$/.test(h) && !/^#(reset|applogin|appcode)-/.test(h) ? h : ''; };
   // page view (and again when the single-page app changes view by #hash)
   function view(first) { const u = first ? { s: q.get('utm_source') || '', m: q.get('utm_medium') || '', c: q.get('utm_campaign') || '' } : null;
     track('view', { r: first ? document.referrer : '', u: u && (u.s || u.c) ? u : undefined, w: Math.round(screen.width || innerWidth), l: navigator.language || '' }); }

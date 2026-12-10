@@ -14,16 +14,21 @@ const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, s
 
 app.setName('Veyra Academy');
 app.setAppUserModelId('com.veyracreatives.academy');
+if (app.isPackaged) app.setAsDefaultProtocolClient('veyra-academy'); // the browser opens the app with veyra-academy://login?code=... after a Google login
 // The website reads this to hide "Install the app" and offer the right login. See WINAPP in src/p1.js.
 app.userAgentFallback = app.userAgentFallback + ' VeyraAcademyWindows/' + app.getVersion();
 
 let win = null;
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+  app.on('second-instance', (_e, argv) => { openCode(argv); if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
   app.whenReady().then(start);
 }
 app.on('window-all-closed', () => app.quit());
+
+// One-time login code from the browser. The page checks it with the secret it kept (winClaim in src/p2.js), so a code from anywhere else does nothing.
+const codeIn = argv => P.loginCode((argv || []).find(x => /^veyra-academy:/i.test(x)) || '');
+function openCode(argv) { const c = codeIn(argv); if (c && win) win.loadURL(BASE + '/#appcode-' + c); }
 
 const STATE = () => path.join(app.getPath('userData'), 'window.json');
 function lastSize() {
@@ -101,7 +106,8 @@ function start() {
     if (!mainFrame || code === -3 || url.startsWith('file:')) return; // -3 = the person clicked something else meanwhile
     win.loadFile(path.join(__dirname, 'offline.html'), { query: { to: P.isOurs(url, BASE) ? url : HOME } });
   });
-  win.loadURL(HOME);
+  const first = codeIn(process.argv);
+  win.loadURL(first ? BASE + '/#appcode-' + first : HOME);
   setTimeout(() => checkUpdates(false), 15000);
   setInterval(() => checkUpdates(false), 6 * 3600e3);
 }

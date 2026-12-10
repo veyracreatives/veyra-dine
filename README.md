@@ -109,6 +109,16 @@ No data changes: existing data is read exactly as before; all new fields are opt
 - Links: "Guide" in the website menu and footer, "Help guide" in every app menu.
 - Website header: between 1181 and 1400 px wide, "Get the app" shows as an icon only, so the menu, Log in and Free trial always fit (Free trial was cut off at 1200–1340 px).
 
-## Windows app (1.24.0)
+## Windows app (1.25.0)
 - `desktop/` is the Windows app (see `desktop/README.md`). Download: `/download/Veyra-Academy-Setup.exe`, served by `lib/winapp.js` from a checked copy in `data/downloads`.
 - On a Windows computer the website header shows "Windows app" and the hero shows "Download for Windows". Phones and Macs keep "Get the app". Between 1181 and 1480 px on Windows, "Advertise" leaves the top menu (it stays in the hero and footer) so everything fits.
+
+## Two coaches, pay by place, previous dues (1.24.0)
+- **Second coach**: `batch.coach2`. Use `C.coaches(b, sid)` / `C.coachIds(b)`, never `b.coach ===`, so both coaches get the batch, its alerts, medical notes and attendance.
+- **Pay by place**: `staff.pay = { type: 'place', amt: usual, rates: { 'b:Branch' | 'g:venueId': amount } }`. A place is the batch's branch, else its venue. Marking a coach saves the day's places in `staffAtt[day][sid].pl`, so later batch changes don't alter past pay. Two places in a day pay both; no batch that day pays the usual amount. Renaming a branch moves its rate.
+- **Previous dues**: `player.old = { m, amt, at }`, owner only. It is one extra bill (`old: 1`) kept under the month before the player's first normal bill. No late fee. Part payments reduce it. Included in automatic reminders. Import column: "Previous pending".
+- No data changes: existing academies see exactly what they saw before.
+
+### Windows app: login and counts
+- Google login goes through the normal browser: see `APPLINK` in `server.js` and `winGoogle`, `winClaim`, `openWinApp` in `src/p2.js`.
+- Downloads and people using the app are kept in `data/winapp.json`. Bots, app updates and repeat clicks are not counted. HQ shows them as the first line of Recent activity, and as a card on Overview from the next HQ build.

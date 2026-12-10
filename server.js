@@ -6,7 +6,7 @@ const C = require('./public/core.js');
 const RPDF = require('./public/receipt-pdf.js');
 require('./public/icons.js'); const L = require('./public/landing.js');
 const WP = require('./lib/push.js');
-const WIN = require('./lib/winapp.js'); // the Windows app download (1.24.0)
+const WIN = require('./lib/winapp.js'); // the Windows app download (1.25.0)
 const { Analytics } = require('./lib/analytics.js'); const { SEO } = require('./lib/seo.js');
 
 const ROOT = __dirname, PUB = path.join(ROOT, 'public'), DATA = process.env.DATA_DIR || path.join(ROOT, 'data');
@@ -214,6 +214,11 @@ function saveLogo(ac) { // move the data URL the action stored into a file
   fs.writeFileSync(path.join(LOGOS, ac.id), buf); ac.logo = { v: ac.logo.v, type: m[1] === 'png' ? 'image/png' : 'image/jpeg' };
 }
 function session(req) { const t = cookies(req).vfs; const s = own(db.sessions, t); if (!s || s.exp < Date.now()) return null; const ok = db.mem.some(m => m.uid === s.uid && m.aid === s.aid && m.role === s.role); if (!ok || !db.users[s.uid] || !db.academies[s.aid]) return null; s.t = t; return s; }
+/* 1.25.0: log in on the website, and the Windows app opens logged in (Google does not allow its sign-in inside app windows).
+   The app keeps a secret and sends only its sha256. After the login the browser hands the app a one-time code. The code works once, for 3 minutes,
+   and only together with that secret, so a code seen by anyone else is useless. */
+const APPLINK = new Map();
+setInterval(() => { for (const [k, x] of APPLINK) if (x.exp < Date.now()) APPLINK.delete(k); }, 60e3).unref();
 function startSession(res, uid, pick) {
   const ms = db.mem.filter(m => m.uid === uid); if (!ms.length) return null;
   const order = { admin: 0, manager: 1, coach: 2, parent: 3 };
@@ -513,7 +518,7 @@ function daily() {
     const R = ac.settings.rules; ac.autoDone = ac.autoDone || {}; if (ac.autoDone[today]) continue; ac.autoDone[today] = 1;
     const ctx = { uid: 'system', role: 'admin', sid: '', name: ac.name, now };
     ac.players.filter(p => !p.left).forEach(p => {
-      const open = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && !C.backMonth(ac, b.m)); if (!open.length) return; /* 1.22.0: months before joining Veyra never trigger automatic reminders */
+      const open = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && (b.old || !C.backMonth(ac, b.m))); if (!open.length) return; /* 1.22.0: months before joining Veyra never trigger automatic reminders */
       const b = open[0]; const dd = Math.round((Date.parse(today) - Date.parse(b.due)) / DAY);
       const fire = (R.before && dd === -3) || (R.due && dd === 0) || (R.after && dd === 3) || (R.weekly && dd > 3 && (dd - 3) % 7 === 0);
       if (!fire) return;
@@ -541,7 +546,7 @@ function hqState() {
   const now = Date.now();
   const acs = Object.values(db.academies).map(ac => { const owner = db.users[(ac.admins || [])[0]] || {}; return { id: ac.id, name: ac.name, place: ac.place, sport: C.sportsText(ac) + (C.sportsUsed(ac).length > 1 ? ` · ${C.sportsUsed(ac).length} sports, next bill ₹${C.planPrice(ac, ac.plan.type === 'yearly' ? 'yearly' : 'monthly', db.hq.plans).total.toLocaleString('en-IN')}${ac.plan.type !== 'trial' ? ` (paid for ${ac.plan.sports || 1})` : ''}` : ''), plan: ac.plan.type, until: ac.plan.until, active: C.planActive(ac, now), suspended: !!ac.suspended, freeMatch: !!ac.freeMatch, players: ac.players.filter(p => !p.left).length, staff: ac.staff.length, batches: ac.batches.length, createdAt: ac.createdAt, owner: owner.name || '', email: owner.email || '', lastActive: ac.updatedAt || ac.createdAt, autopay: apView(ac), refCode: ac.refCode || '', details: DET.counts(ac), logo: logoUrl(ac), price: { monthly: C.planPrice(ac, 'monthly', db.hq.plans).total, yearly: C.planPrice(ac, 'yearly', db.hq.plans).total } }; }).sort((a, b) => b.createdAt - a.createdAt);
   const s = db.hq.settings;
-  return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, codes: db.hq.codes.map(codeView), plans: db.hq.plans, activity: db.hq.activity.slice(0, 100), users: Object.keys(db.users).length,
+  return { academies: acs, sales: db.hq.sales.slice(0, 500), keys: db.hq.keys, codes: db.hq.codes.map(codeView), plans: db.hq.plans, activity: [WIN.line()].concat(db.hq.activity.slice(0, 100)), winapp: WIN.stats(), users: Object.keys(db.users).length,
     settings: { razorpay: { keyId: s.razorpay.keyId, hasSecret: !!s.razorpay.keySecret, hasWebhook: !!s.razorpay.webhookSecret, webhookUrl: BASE + '/api/razorpay/webhook' }, googleClientId: s.googleClientId, smtp: { host: s.smtp.host, port: s.smtp.port, user: s.smtp.user, from: s.smtp.from, hasPass: !!s.smtp.pass }, seo: { google: !!s.seo.gsc.sa, bing: !!s.seo.bing.key } }, base: BASE, version: VERSION, features: ['visitors', 'users', 'seo', 'codes', 'emails', 'promo'], emails: MKE.summary(7), promo: (() => { const x = PROMO.state(); return { income: x.income, counts: x.counts }; })() };
 }
 function hqAct(p) {
@@ -688,7 +693,7 @@ const GUIDE = require('./lib/guide.js')({ BASE, VERSION, plans: () => db.hq.plan
 /* ---------------- marketplace (lib/market.js, own storage in data/market/) ---------------- */
 const MK = require('./lib/market.js').init({ DATA, BASE, C, VERSION, db: () => db, save, ping, mail, push, rzp, hqLog, session, hqSession, body, send, bad, limited, own, escH, safeEq, VER, logoUrl });
 PROMO.setShell(MK.shell); // /advertise, /tournaments/list and their reports use the same site header and footer as the marketplace
-WIN.init(path.join(DATA, 'downloads'));
+WIN.init(path.join(DATA, 'downloads'), path.join(DATA, 'winapp.json'));
 const server = http.createServer(async (req, res) => {
   // 1.20.1: a strange address (like //x:y) used to stop the whole server. Now it just gets "Bad address".
   let u; try { u = new URL(req.url, BASE); } catch (_) { try { u = new URL(BASE + '/' + String(req.url || '').replace(/^[/\\]+/, '')); } catch (__) { return send(res, 400, 'Bad address', MIME['.txt']); } }
@@ -735,7 +740,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p.startsWith('/api/')) {
       if (p === '/api/events') { const s = session(req); if (!s) return bad(res, 'Log in', 401); res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' }); res.write(': hi\n\n'); sub(s.aid, res); req.on('close', () => subs.get(s.aid) && subs.get(s.aid).delete(res)); return; }
-      if (p === '/api/boot' && M === 'GET') { const s = session(req); if (!s) return bad(res, 'Log in', 401); const U = db.users[s.uid]; if (!U.seen || Date.now() - U.seen > 600e3) { U.seen = Date.now(); save(); } return send(res, 200, { boot: bootFor(s) }); }
+      if (p === '/api/boot' && M === 'GET') { const s = session(req); if (!s) return bad(res, 'Log in', 401); WIN.seen(s, req.headers['user-agent']); const U = db.users[s.uid]; if (!U.seen || Date.now() - U.seen > 600e3) { U.seen = Date.now(); save(); } return send(res, 200, { boot: bootFor(s) }); }
       if (p.startsWith('/api/file/') && M === 'GET') {
         const s = session(req); const f = own(db.files, p.slice(10)); if (!s || !f) return bad(res, 'Not found', 404);
         const ac = db.academies[f.aid]; const pl = ac && ac.players.find(x => x.id === f.pid);
@@ -821,6 +826,18 @@ const server = http.createServer(async (req, res) => {
         const usr = userByEmail(b.email); if (!usr || !checkPw(b.pw, usr.pw)) return bad(res, 'That email and password do not match', 401);
         if (!startSession(res, usr.id)) return bad(res, 'Your academy has not added you yet, or removed you.', 403);
         loggedIn(usr, 'email', b.vid); return send(res, 200, { ok: true });
+      }
+      if (p === '/api/applink') {
+        const s = session(req); if (!s) return bad(res, 'Log in', 401); if (limited(req, 'al', 30, 15 * 60e3)) return bad(res, 'Too many tries. Wait 15 minutes.', 429);
+        const c = String(b.c || ''); if (!/^[\w-]{43}$/.test(c)) return bad(res, 'This link is not complete. Start again from the Windows app.');
+        const code = crypto.randomBytes(32).toString('base64url'); APPLINK.set(code, { c, uid: s.uid, aid: s.aid, role: s.role, exp: Date.now() + 3 * 60e3 }); return send(res, 200, { code });
+      }
+      if (p === '/api/applink/claim') {
+        if (limited(req, 'ac', 30, 15 * 60e3)) return bad(res, 'Too many tries. Wait 15 minutes.', 429);
+        const x = APPLINK.get(String(b.code || '')); const h = crypto.createHash('sha256').update(String(b.v || '')).digest('base64url');
+        if (!x || x.exp < Date.now() || !safeEq(h, x.c)) return bad(res, 'This code is old or already used. Click Continue with Google again.', 400);
+        APPLINK.delete(String(b.code)); const usr = db.users[x.uid]; if (!usr || !startSession(res, x.uid, x)) return bad(res, 'Your academy has not added you yet, or removed you.', 403);
+        loggedIn(usr, 'windows', b.vid); return send(res, 200, { ok: true });
       }
       if (p === '/api/google') {
         if (!db.hq.settings.googleClientId) return bad(res, 'Google sign-in is not set up yet');

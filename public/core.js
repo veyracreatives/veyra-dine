@@ -154,7 +154,23 @@ const feeOf = (ac, p) => p.fee != null && p.fee !== '' ? +p.fee : ((batch(ac, p.
 /* ---------- breaks (player on holiday / break: no fee, not on the attendance list) ---------- */
 C.breakIn = (p, m) => (p.breaks || []).find(b => b.from <= m && (!b.to || b.to >= m)) || null;
 /* ---------- fees ---------- */
+/* 1.24.0: previous dues. The owner types what a player owed from before (pl.old = { m, amt, at }). It is one extra bill, kept under the month
+   just before their first normal bill, so paying, UPI checks, receipts and waiving all work the same. No late fee is ever added to it. */
+C.oldMonth = (p, m) => !!(p.old && p.old.m === m);
+/* 1.24.0: a batch can have two coaches */
+C.coachIds = b => [b && b.coach, b && b.coach2].filter(Boolean);
+C.coaches = (b, sid) => !!sid && C.coachIds(b).includes(sid);
+C.billName = b => b.old ? 'Previous dues' : T.monthName(b.m);
+C.feeName = b => b.old ? 'previous dues' : T.monthOnly(b.m) + ' fee';
 C.billFor = (ac, p, m, today) => {
+  if (!C.oldMonth(p, m)) return billFor_(ac, p, m, today);
+  const f = (p.fees || {})[m] || {}, due = p.old.at;
+  if (f.st === 'paid') return { m, old: 1, st: 'paid', amt: f.amt, at: f.at, via: f.via, receipt: f.receipt };
+  if (f.st === 'waived') return { m, old: 1, st: 'waived', amt: 0 };
+  if (f.st === 'verify') return { m, old: 1, st: 'verify', amt: f.amt, utr: f.utr, shot: f.shot, due };
+  return { m, old: 1, st: 'overdue', amt: p.old.amt, due, late: 0 };
+};
+const billFor_ = (ac, p, m, today) => {
   const f = (p.fees || {})[m] || {};
   const base = f.amt0 != null ? f.amt0 : feeOf(ac, p);
   if (f.st === 'paid') return { m, st: 'paid', amt: f.amt, at: f.at, via: f.via, receipt: f.receipt };
@@ -189,7 +205,8 @@ C.billMonths = (ac, p, today) => {
   const cur = today.slice(0, 7); let first = (p.joined || today).slice(0, 7); const start = ac.createdAt ? C.feesFrom(ac) : first; if (start > first) first = start;
   /* 1.21.0: moving a joining date earlier never adds fees for older months. 1.22.0: unless the owner set "Fees start from" earlier */
   if (p.billFrom && p.billFrom.slice(0, 7) > first && !(ac.feesFrom && ac.feesFrom < C.startMonth(ac))) first = p.billFrom.slice(0, 7);
-  const out = []; let m = first; let guard = 0;
+  const out = []; if (p.old) { out.push(p.old.m); if (first <= p.old.m) first = T.addMonth(p.old.m, 1); } /* previous dues cover every month before */
+  let m = first; let guard = 0;
   while (m <= cur && guard++ < 60) { out.push(m); m = T.addMonth(m, 1); }
   if (+today.slice(8) >= 25) out.push(T.addMonth(cur, 1));
   return out;
@@ -210,15 +227,32 @@ C.staffMonth = (ac, s, m, today) => {
   for (let d = 1; d <= T.days(m); d++) { const iso = `${m}-${pad(d)}`; const r = (ac.staffAtt[iso] || {})[s.id]; if (r && r.s === 'H') { leave++; if (r.paid) paidLeave++; cal[iso] = 'H'; } }
   for (let d = 1; d <= end; d++) {
     const iso = `${m}-${pad(d)}`; const r = (ac.staffAtt[iso] || {})[s.id]; if (r && r.s === 'H') continue;
-    const has = s.role === 'manager' ? T.dow(iso) !== 0 : ac.batches.some(b => b.coach === s.id && C.isOn(b, iso));
+    const has = s.role === 'manager' ? T.dow(iso) !== 0 : ac.batches.some(b => C.coaches(b, s.id) && C.isOn(b, iso));
     if (has && (!r || r.s !== 'off')) expected++;
     if (r && r.s !== 'off') { cal[iso] = r.s; list.push([iso, r]); if (r.s === 'P') worked++; else if (r.s === 'L') { worked++; late++; } else absent++; }
   }
   return { worked, late, absent, leave, paidLeave, expected: Math.max(expected, worked + absent), cal, list: list.reverse() };
 };
+/* 1.24.0: pay by place. A place is the batch's branch, or its venue when it has no branch. s.pay = { type: 'place', amt: usual rate, rates: { place: rate } }.
+   A day worked at two places pays both. The places are saved when the day is marked, so changing a batch later never changes old pay. */
+C.placeOf = (ac, b) => b.branch ? 'b:' + b.branch : b.ground ? 'g:' + b.ground : '';
+C.placeName = (ac, k) => k.startsWith('b:') ? k.slice(2) : ((ac.grounds || []).find(g => 'g:' + g.id === k) || {}).name || 'Old venue';
+C.places = ac => [...new Set(ac.batches.map(b => C.placeOf(ac, b)).filter(Boolean))].map(k => [k, C.placeName(ac, k)]);
+C.placesOn = (ac, sid, iso) => [...new Set(ac.batches.filter(b => C.coaches(b, sid) && C.isOn(b, iso)).map(b => C.placeOf(ac, b)).filter(Boolean))];
+C.payByPlace = (ac, s, m) => {
+  const rates = (s.pay || {}).rates || {}, usual = +(s.pay || {}).amt || 0, by = {}; let amt = 0;
+  for (let d = 1; d <= T.days(m); d++) {
+    const iso = `${m}-${pad(d)}`, r = (ac.staffAtt[iso] || {})[s.id]; if (!r || !(r.s === 'P' || r.s === 'L' || (r.s === 'H' && r.paid))) continue;
+    const pl = r.pl && r.pl.length ? r.pl : C.placesOn(ac, s.id, iso);
+    (pl.length ? pl : ['']).forEach(k => { const rate = k && rates[k] != null ? +rates[k] : usual; const x = by[k] = by[k] || { k, name: k ? C.placeName(ac, k) : 'Other days', rate, n: 0 }; x.n++; amt += rate; });
+  }
+  return { amt, by: Object.values(by).sort((a, b) => b.n - a.n) };
+};
 C.salaryFor = (ac, s, m, today) => {
   const pay = s.pay || { type: 'month', amt: 0 };
   const st = C.staffMonth(ac, s, m, today);
+  if (pay.type === 'place') { const x = C.payByPlace(ac, s, m);
+    return { amt: x.amt, cut: 0, by: x.by, how: x.by.length ? x.by.map(y => `${y.name} ${y.n} × ₹${y.rate.toLocaleString('en-IN')}`).join(', ') : 'Per day, by place', paid: ((ac.salaries[m] || {})[s.id]) || null, days: st.worked, of: st.expected, leave: st.leave, paidLeave: st.paidLeave }; }
   const rate = +pay.amt || 0, unpaid = st.leave - st.paidLeave;
   // per day: days worked + paid leave days. Monthly: full pay minus one day's pay for each unpaid leave day
   const cut = pay.type === 'session' ? 0 : Math.round(rate / T.days(m) * unpaid);
@@ -291,8 +325,8 @@ def('academy.save', AD, (ac, ctx, p) => {
     if (nv && !C.feesFromOptions(ac).includes(nv)) err('Fees can start up to 24 months before you joined Veyra');
     const was = C.feesFrom(ac), now = nv || s;
     if (now > was) { // moving the start later would hide older months: never hide a paid or pending one
-      const hit = active(ac).find(pl => Object.entries(pl.fees || {}).some(([m, f]) => m < now && (f.st === 'paid' || f.st === 'verify')));
-      if (hit) { const m = Object.entries(hit.fees).filter(([m, f]) => m < now && (f.st === 'paid' || f.st === 'verify')).map(([m]) => m).sort()[0]; err(`${hit.name}'s ${T.monthName(m)} fee is already paid or being checked. Pick ${T.monthName(m)} or earlier.`); }
+      const hit = active(ac).find(pl => Object.entries(pl.fees || {}).some(([m, f]) => m < now && !C.oldMonth(pl, m) && (f.st === 'paid' || f.st === 'verify')));
+      if (hit) { const m = Object.entries(hit.fees).filter(([m, f]) => m < now && !C.oldMonth(hit, m) && (f.st === 'paid' || f.st === 'verify')).map(([m]) => m).sort()[0]; err(`${hit.name}'s ${T.monthName(m)} fee is already paid or being checked. Pick ${T.monthName(m)} or earlier.`); }
     }
     if (nv) ac.feesFrom = nv; else delete ac.feesFrom;
   }
@@ -351,13 +385,14 @@ def('booking.add', AM, (ac, ctx, p) => {
 def('booking.delete', AM, (ac, ctx, p) => { ac.bookings = ac.bookings.filter(b => b.id !== p.id); return { msg: 'Booking removed' }; });
 
 /* batches */
+const coachPair = (ac, p) => { const ok = id => ac.staff.some(s => s.id === id) ? id : ''; const ids = [...new Set([ok(p.coach), ok(p.coach2)].filter(Boolean))]; return { coach: ids[0] || '', coach2: ids[1] || '' }; };
 def('batch.save', AD, (ac, ctx, p) => {
   const name = need(str(p.name, 40), 'Add the batch name');
   const days = (p.days || []).map(Number).filter(d => d >= 0 && d <= 6); if (!days.length) err('Pick the training days');
   if (!/^\d\d:\d\d$/.test(p.time || '')) err('Pick the start time');
   const fee = num(p.fee, 0, 1000000); if (fee == null) err('Add the monthly fee');
   const g = ac.grounds.find(x => x.id === p.ground) || ac.grounds[0];
-  const data = { name, age: str(p.age, 40), days: [...new Set(days)], time: p.time, mins: num(p.mins, 30, 240) || 60, ground: g ? g.id : '', coach: p.coach || '', branch: str(p.branch, 40).replace(/\s+/g, ' '), fee, tint: C.TINTS.includes(p.tint) ? p.tint : C.TINTS[ac.batches.length % 5] };
+  const data = { name, age: str(p.age, 40), days: [...new Set(days)], time: p.time, mins: num(p.mins, 30, 240) || 60, ground: g ? g.id : '', ...coachPair(ac, p), branch: str(p.branch, 40).replace(/\s+/g, ' '), fee, tint: C.TINTS.includes(p.tint) ? p.tint : C.TINTS[ac.batches.length % 5] };
   if (data.branch) { const same = C.branches(ac).find(x => x.toLowerCase() === data.branch.toLowerCase()); if (same) data.branch = same; } /* 'ryan' joins the existing 'Ryan' branch */
   const before = C.sportsUsed(ac), was = p.id ? batch(ac, p.id) : null, sp = C.SPORTS[p.sport] ? p.sport : was ? C.batchSport(ac, was.id) : C.mainSport(ac);
   data.sport = sp === C.mainSport(ac) ? undefined : sp;
@@ -365,8 +400,13 @@ def('batch.save', AD, (ac, ctx, p) => {
   const mn = t => +t.slice(0, 2) * 60 + +t.slice(3, 5), s0 = mn(data.time), e0 = s0 + data.mins;
   ac.batches.filter(x => x.id !== p.id && x.days.some(d => data.days.includes(d)) && s0 < mn(x.time) + (x.mins || 60) && mn(x.time) < e0).forEach(x => {
     if (g && x.ground === g.id) err(`${x.name} is on ${g.name} at that time. Pick another ${C.venueSport(ac).vn.toLowerCase()} or time.`);
-    if (data.coach && x.coach === data.coach) { const c = ac.staff.find(s => s.id === x.coach); err(`${c ? c.name : 'This coach'} already has ${x.name} at that time.`); }
+    const dup = C.coachIds(data).find(id => C.coaches(x, id)); if (dup) { const c = ac.staff.find(s => s.id === dup); err(`${c ? c.name : 'This coach'} already has ${x.name} at that time.`); }
   });
+  if (was && was.branch && data.branch && was.branch !== data.branch && !ac.batches.some(x => x.id !== was.id && (x.branch === was.branch || x.branch === data.branch))) {
+    const a = 'b:' + was.branch, z = 'b:' + data.branch;
+    ac.staff.forEach(s => { const r = s.pay && s.pay.rates; if (r && r[a] != null) { r[z] = r[a]; delete r[a]; } });
+    Object.values(ac.staffAtt).forEach(day => Object.values(day).forEach(r => { if (r.pl) r.pl = r.pl.map(k => k === a ? z : k); }));
+  }
   if (p.id) { const b = Object.assign(batch(ac, p.id) || err('Batch not found'), data); if (!b.sport) delete b.sport; }
   else { const b = { id: C.id('b'), ...data }; if (!b.sport) delete b.sport; ac.batches.push(b); }
   C.addStarterDrills(ac, sp);
@@ -382,11 +422,16 @@ def('batch.off', AM, (ac, ctx, p) => {
   const b = batch(ac, p.id) || err('Batch not found'); if (!isDate(p.date)) err('Pick a date');
   b.off = b.off || []; const on = b.off.includes(p.date);
   b.off = on ? b.off.filter(d => d !== p.date) : [...b.off, p.date].slice(-60);
-  if (!on) post(ac, ctx, { ico: 'calendar', title: `No ${b.name} session on ${T.dayShort(p.date)}`, sub: str(p.why, 120) || 'Session cancelled', aud: { roles: ['admin', 'manager'], pids: active(ac).filter(x => x.batch === b.id).map(x => x.id), sids: [b.coach] }, href: { parent: 'home', coach: 'home' } });
+  if (!on) post(ac, ctx, { ico: 'calendar', title: `No ${b.name} session on ${T.dayShort(p.date)}`, sub: str(p.why, 120) || 'Session cancelled', aud: { roles: ['admin', 'manager'], pids: active(ac).filter(x => x.batch === b.id).map(x => x.id), sids: C.coachIds(b) }, href: { parent: 'home', coach: 'home' } });
   return { msg: on ? 'Session back on' : 'Session cancelled. Parents told.' };
 });
 
 /* staff */
+function cleanPay(ac, p, was) {
+  const type = ['session', 'place'].includes(p.payType) ? p.payType : 'month', o = { type, amt: num(p.payAmt, 0) || 0 };
+  if (type === 'place') { const ok = new Set(C.places(ac).map(x => x[0])), r = Object.assign({}, (was || {}).rates); Object.entries(p.rates || {}).slice(0, 60).forEach(([k, v]) => { if (!ok.has(k)) return; const n = v === '' || v == null ? null : num(v, 0, 1000000); if (n == null) delete r[k]; else r[k] = n; }); o.rates = r; }
+  return o;
+}
 def('staff.add', AD, (ac, ctx, p, env) => {
   const name = need(str(p.name, 60), 'Add the name'); const email = str(p.email, 120).toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(email)) err('Add a real email. They log in with it.');
@@ -395,7 +440,7 @@ def('staff.add', AD, (ac, ctx, p, env) => {
   const pw = ownPw(p.pw);
   const u = env.ensureUser({ email, name, pw: pw || undefined });
   if (pw && u.created) u.temp = pw;
-  const s = { id: C.id('s'), uid: u.uid, name, email, phone: str(p.phone, 20), role, title: str(p.title, 40) || (role === 'manager' ? 'Manager' : 'Coach'), pay: { type: p.payType === 'session' ? 'session' : 'month', amt: num(p.payAmt, 0) || 0 }, joined: T.date(ctx.now) };
+  const s = { id: C.id('s'), uid: u.uid, name, email, phone: str(p.phone, 20), role, title: str(p.title, 40) || (role === 'manager' ? 'Manager' : 'Coach'), pay: cleanPay(ac, p), joined: T.date(ctx.now) };
   ac.staff.push(s); env.link(u.uid, ac.id, role, s.id);
   const login = { email, temp: u.temp };
   env.mail(email, `You are on ${ac.name} in Veyra Academy`, `Hi ${name},\n\n${ac.name} added you as ${s.title}.\nLog in: ${env.url}/#login\nEmail: ${email}\n${u.temp ? 'Password: ' + u.temp + '\n(Change it after you log in.)' : 'Use your existing Veyra Academy password or Google.'}\n`);
@@ -406,12 +451,12 @@ def('staff.update', AD, (ac, ctx, p) => {
   if (p.name != null) s.name = need(str(p.name, 60), 'Add the name');
   if (p.phone != null) s.phone = str(p.phone, 20);
   if (p.title != null) s.title = str(p.title, 40) || s.title;
-  if (p.payType) s.pay = { type: p.payType === 'session' ? 'session' : 'month', amt: num(p.payAmt, 0) || 0 };
+  if (p.payType) s.pay = cleanPay(ac, p, s.pay);
   return { msg: 'Saved' };
 });
 def('staff.remove', AD, (ac, ctx, p, env) => {
   const s = staffOf(ac, p.id) || err('Not found');
-  ac.batches.forEach(b => { if (b.coach === s.id) b.coach = ''; });
+  ac.batches.forEach(b => { if (b.coach2 === s.id) b.coach2 = ''; if (b.coach === s.id) { b.coach = b.coach2 || ''; b.coach2 = ''; } });
   ac.staff = ac.staff.filter(x => x.id !== s.id); env.unlink(s.uid, ac.id, s.role);
   return { msg: `${s.name} removed. They can no longer log in to your academy.` };
 });
@@ -420,6 +465,7 @@ def('staff.reset', AD, (ac, ctx, p, env) => {
   env.mail(s.email, 'Your new Veyra Academy password', `Hi ${s.name},\n\nYour new password is ${temp}\nLog in: ${env.url}/#login\n`);
   return { msg: 'New password made', data: { login: { email: s.email, temp }, name: s.name } };
 });
+const withPlaces = (ac, r, s, d) => { if (r.s === 'P' || r.s === 'L') { const k = C.placesOn(ac, s.id, d); if (k.length) r.pl = k; } };
 def('staff.mark', AM, (ac, ctx, p) => {
   const s = staffOf(ac, p.sid) || err('Not found'); const today = T.date(ctx.now);
   const d = p.d && /^\d{4}-\d\d-\d\d$/.test(p.d) ? p.d : today;
@@ -428,7 +474,7 @@ def('staff.mark', AM, (ac, ctx, p) => {
   if (!['P', 'L', 'A', 'off', ''].includes(p.s)) err('Bad mark');
   const day = ac.staffAtt[d] = ac.staffAtt[d] || {}; const was = day[s.id];
   if (p.s === '') { delete day[s.id]; return {}; }
-  day[s.id] = { s: p.s, t: p.s === 'P' || p.s === 'L' ? (was && was.t) || (d === today ? T.clock(ctx.now) : null) : null, by: ctx.name };
+  day[s.id] = { s: p.s, t: p.s === 'P' || p.s === 'L' ? (was && was.t) || (d === today ? T.clock(ctx.now) : null) : null, by: ctx.name }; withPlaces(ac, day[s.id], s, d);
   if (p.s === 'A' && d === today) post(ac, ctx, { ico: 'whistle', title: `${s.name} marked absent today`, sub: 'By ' + ctx.name, aud: { roles: ['admin', 'manager'] }, href: { admin: 'staff', manager: 'staffatt' } });
   return {};
 });
@@ -447,9 +493,9 @@ def('coach.checkin', ['coach', 'manager'], (ac, ctx) => {
   const s = staffOf(ac, ctx.sid) || err('Not found'); const d = T.date(ctx.now);
   const day = ac.staffAtt[d] = ac.staffAtt[d] || {};
   if (day[s.id] && day[s.id].t) err('You are already checked in');
-  const first = C.sessionsOn(ac, d).find(b => b.coach === s.id);
+  const first = C.sessionsOn(ac, d).find(b => C.coaches(b, s.id));
   let st = 'P'; if (first) { const [h, m] = first.time.split(':').map(Number); const now = new Date(ctx.now + IST); if (now.getUTCHours() * 60 + now.getUTCMinutes() > h * 60 + m) st = 'L'; }
-  day[s.id] = { s: st, t: T.clock(ctx.now), by: s.name };
+  day[s.id] = { s: st, t: T.clock(ctx.now), by: s.name }; withPlaces(ac, day[s.id], s, d);
   post(ac, ctx, { ico: 'whistle', title: `${s.name} checked in${st === 'L' ? ' late' : ''}`, sub: `${T.clock(ctx.now)}${first ? ' · ' + first.name + ' at ' + T.t12(first.time) : ''}`, aud: { roles: ['admin', 'manager'] }, href: { admin: 'staff', manager: 'staffatt' } });
   return { msg: `Checked in at ${T.clock(ctx.now)}` };
 });
@@ -477,9 +523,21 @@ function giveParentLogin(ac, pl, pe, env) {
 function setJoined(ac, pl, d, ctx) {
   const today = T.date(ctx.now); if (!isDate(d)) err('Pick the joining date'); if (d > today) err('The joining date cannot be in the future');
   const was = pl.joined || today;
-  if (d.slice(0, 7) > was.slice(0, 7)) { const paid = Object.entries(pl.fees || {}).filter(([m, f]) => f.st === 'paid' && m < d.slice(0, 7)).map(([m]) => m).sort(); if (paid.length) err(`${pl.name}'s fee for ${T.monthName(paid[0])} is already paid. Pick a date in or before that month.`); }
-  if (d < was && !pl.billFrom) pl.billFrom = C.billMonths(ac, pl, today)[0] || was.slice(0, 7);
+  if (d.slice(0, 7) > was.slice(0, 7)) { const paid = Object.entries(pl.fees || {}).filter(([m, f]) => f.st === 'paid' && !C.oldMonth(pl, m) && m < d.slice(0, 7)).map(([m]) => m).sort(); if (paid.length) err(`${pl.name}'s fee for ${T.monthName(paid[0])} is already paid. Pick a date in or before that month.`); }
+  if (d < was && !pl.billFrom) pl.billFrom = C.billMonths(ac, pl, today).filter(m => !C.oldMonth(pl, m))[0] || was.slice(0, 7);
   pl.joined = d;
+}
+/* only the owner; '' or 0 removes it. Not changed once the parent has paid it or sent a payment for it */
+function setOld(ac, pl, v, ctx) {
+  const amt = v === '' || v == null ? 0 : num(v, 0, 10000000); if (amt == null) err('Previous pending fees must be a number');
+  const f = pl.old ? (pl.fees[pl.old.m] || {}) : {};
+  if (pl.old && pl.old.amt === amt) return;
+  if (pl.old && f.st === 'paid') { if (!amt) return; err(`${pl.name}'s previous dues are already paid. Use Record a payment for anything else.`); }
+  if (pl.old && f.st === 'verify') err(`A payment for ${pl.name}'s previous dues is being checked. Approve or reject it first.`);
+  if (!amt) { if (pl.old) { delete pl.fees[pl.old.m]; delete pl.old; } return; }
+  if (pl.old) { delete pl.fees[pl.old.m]; pl.old.amt = amt; return; }
+  let m = T.addMonth(C.billMonths(ac, pl, T.date(ctx.now))[0] || T.date(ctx.now).slice(0, 7), -1); while (pl.fees[m]) m = T.addMonth(m, -1);
+  pl.old = { m, amt, at: T.date(ctx.now), by: ctx.name };
 }
 function savePlayer(ac, ctx, p, env, existing) {
   const name = need(str(p.name, 60), 'Add the player name');
@@ -493,6 +551,7 @@ function savePlayer(ac, ctx, p, env, existing) {
   pl.parentName = str(p.parentName, 60) || pl.parentName || 'Parent';
   pl.parentPhone = str(p.parentPhone, 20);
   if (p.addr !== undefined) pl.addr = str(p.addr, 200);
+  if (p.old !== undefined && ctx.role === 'admin') setOld(ac, pl, p.old, ctx);
   if (pe && pe !== pl.parentEmail) login = giveParentLogin(ac, pl, pe, env);
   if (!existing) ac.players.push(pl);
   return { pl, login };
@@ -501,7 +560,7 @@ def('player.add', AM, (ac, ctx, p, env) => {
   const { pl, login } = savePlayer(ac, ctx, p, env, null);
   if (p.admId) { const a = ac.adm.find(x => x.id === p.admId); if (a) { a.s = 'enrolled'; a.pid = pl.id; a.at = ctx.now; } }
   const b = batch(ac, pl.batch);
-  post(ac, ctx, { ico: 'players', title: `${pl.name} joined ${b.name}`, sub: 'Added by ' + ctx.name, aud: { roles: ['admin', 'manager'], sids: [b.coach] }, href: { admin: 'players', coach: 'home' } });
+  post(ac, ctx, { ico: 'players', title: `${pl.name} joined ${b.name}`, sub: 'Added by ' + ctx.name, aud: { roles: ['admin', 'manager'], sids: C.coachIds(b) }, href: { admin: 'players', coach: 'home' } });
   return { msg: `${pl.name} added`, data: { login, name: whoName(pl), pid: pl.id } };
 });
 def('player.import', AD, (ac, ctx, p, env) => {
@@ -531,10 +590,10 @@ def('player.break', AD, (ac, ctx, p) => {
   const mm = x => /^\d{4}-\d\d$/.test(x || ''); if (!mm(p.from)) err('Pick the first month of the break');
   const to = mm(p.to) ? p.to : ''; if (to && to < p.from) err('The last month is before the first month');
   if (pl.breaks.some(b => b.from <= (to || '9999-12') && (!b.to || b.to >= p.from))) err('This overlaps a break already added');
-  if (Object.entries(pl.fees || {}).some(([m, f]) => f.st === 'paid' && m >= p.from && (!to || m <= to))) err('A month in this break is already paid. Pick other months.');
+  if (Object.entries(pl.fees || {}).some(([m, f]) => f.st === 'paid' && !C.oldMonth(pl, m) && m >= p.from && (!to || m <= to))) err('A month in this break is already paid. Pick other months.');
   pl.breaks.push({ from: p.from, to, why: str(p.why, 80), by: ctx.name, at: ctx.now }); pl.breaks.sort((a, b) => a.from.localeCompare(b.from));
-  ac.queue = ac.queue.filter(x => !(x.pid === pl.id && x.m >= p.from && (!to || x.m <= to)));
-  Object.keys(pl.fees || {}).forEach(m => { if (pl.fees[m].st === 'verify' && m >= p.from && (!to || m <= to)) delete pl.fees[m]; });
+  ac.queue = ac.queue.filter(x => !(x.pid === pl.id && !x.old && x.m >= p.from && (!to || x.m <= to)));
+  Object.keys(pl.fees || {}).forEach(m => { if (pl.fees[m].st === 'verify' && !C.oldMonth(pl, m) && m >= p.from && (!to || m <= to)) delete pl.fees[m]; });
   post(ac, ctx, { ico: 'players', title: `${pl.name} is on a break`, sub: `${T.monthOnly(p.from)}${to ? (to !== p.from ? ' to ' + T.monthOnly(to) : '') : ' until further notice'} · no fee for these months`, aud: { pids: [pl.id], roles: ['admin'] }, href: { parent: 'fees', admin: 'players' } });
   return { msg: `${pl.name} is on a break. No fee for those months.` };
 });
@@ -567,7 +626,7 @@ def('att.save', STAFF, (ac, ctx, p) => {
   day[b.id] = { marks, at: ctx.now, by: ctx.name, log };
   const A_ = list.filter(x => marks[x.id] === 'A'), L_ = list.filter(x => marks[x.id] === 'L');
   const pres = list.length - A_.length;
-  post(ac, ctx, { ico: 'check', title: `${b.name} ${first ? 'marked' : 'updated'}: ${pres} of ${list.length} present`, sub: `${T.dayShort(d)} · by ${ctx.name}`, aud: { roles: ['admin', 'manager'], sids: [b.coach] }, href: { admin: 'attendance', manager: 'attendance' } });
+  post(ac, ctx, { ico: 'check', title: `${b.name} ${first ? 'marked' : 'updated'}: ${pres} of ${list.length} present`, sub: `${T.dayShort(d)} · by ${ctx.name}`, aud: { roles: ['admin', 'manager'], sids: C.coachIds(b) }, href: { admin: 'attendance', manager: 'attendance' } });
   if (tell) list.forEach(x => {
     const v = marks[x.id]; if (prev[x.id] === v) return;
     if (v === 'A') post(ac, ctx, { ico: 'bell', title: `${x.name} was marked absent`, sub: `${b.name}, ${T.dayShort(d)} at ${T.t12(b.time)}`, aud: { pids: [x.id] }, href: { parent: 'attendance' } });
@@ -588,19 +647,20 @@ def('fee.pay', ['parent'], (ac, ctx, p) => {
   const today = T.date(ctx.now); const bill = C.billFor(ac, pl, p.m, today);
   if (!C.billMonths(ac, pl, today).includes(p.m) || !['due', 'overdue'].includes(bill.st)) err('This bill is not open');
   pl.fees[p.m] = { st: 'verify', amt: bill.amt, utr, shot };
-  ac.queue.unshift({ id: C.id('q'), pid: pl.id, m: p.m, amt: bill.amt, utr, shot, at: ctx.now, by: ctx.name });
-  post(ac, ctx, { ico: 'upi', title: `UPI payment from ${pl.parentName}`, sub: `₹${bill.amt.toLocaleString('en-IN')} for ${pl.name} · ${T.monthOnly(p.m)} · ${utr ? 'ID ' + utr : 'screenshot sent'}`, aud: { roles: ['admin'] }, href: { admin: 'fees' } });
+  ac.queue.unshift({ id: C.id('q'), pid: pl.id, old: bill.old, m: p.m, amt: bill.amt, utr, shot, at: ctx.now, by: ctx.name });
+  post(ac, ctx, { ico: 'upi', title: `UPI payment from ${pl.parentName}`, sub: `₹${bill.amt.toLocaleString('en-IN')} for ${pl.name} · ${bill.old ? 'Previous dues' : T.monthOnly(p.m)} · ${utr ? 'ID ' + utr : 'screenshot sent'}`, aud: { roles: ['admin'] }, href: { admin: 'fees' } });
   return { msg: 'Sent. The academy will confirm soon.' };
 });
 function receipt(ac, ctx, pl, m, amt, via, utr, env, o) {
-  o = o || {}; const at = o.at || ctx.now; /* 1.22.0: o.at = the day it was really paid (imports), o.quiet = no bell entry and no email */
+  o = o || {}; const old = C.oldMonth(pl, m) ? 1 : undefined, part = old && !['paid', 'waived'].includes((pl.fees[m] || {}).st) && amt < pl.old.amt; const nm = { m, old }; const at = o.at || ctx.now; /* 1.22.0: o.at = the day it was really paid (imports), o.quiet = no bell entry and no email */
   ac.receiptSeq = (ac.receiptSeq || 0) + 1;
   const no = `R-${T.date(ctx.now).slice(0, 4)}-${pad(ac.receiptSeq).padStart(4, '0')}`;
-  pl.fees[m] = { st: 'paid', amt, at, via, receipt: no };
-  ac.payments.unshift({ id: C.id('r'), pid: pl.id, m, amt, via, utr: utr || '', at, receipt: no, by: ctx.name });
+  if (part) { pl.old.amt -= amt; delete pl.fees[m]; } /* part of the previous dues paid: the rest stays open */
+  else pl.fees[m] = { st: 'paid', amt, at, via, receipt: no };
+  ac.payments.unshift({ id: C.id('r'), pid: pl.id, m, old, amt, via, utr: utr || '', at, receipt: no, by: ctx.name });
   if (o.quiet) return no;
-  post(ac, ctx, { ico: 'receipt', title: `${T.monthOnly(m)} fee received for ${pl.name}`, sub: `₹${amt.toLocaleString('en-IN')} · ${via} · receipt ${no}`, aud: { pids: [pl.id] }, href: { parent: 'fees' } });
-  if (pl.parentEmail && ac.settings.chan.email) env.mail(pl.parentEmail, `Receipt ${no} from ${ac.name}: ₹${amt.toLocaleString('en-IN')} for ${pl.name}`, `Hi ${pl.parentName},\n\nWe received ₹${amt.toLocaleString('en-IN')} for ${pl.name}'s ${T.monthName(m)} fee (${via}).\nReceipt: ${no}\nThe PDF receipt is attached.\nNo GST charged.\n\n${ac.name}\n`, null, { receipt: ac.payments[0].id });
+  post(ac, ctx, { ico: 'receipt', title: old ? `Previous dues received for ${pl.name}` : `${T.monthOnly(m)} fee received for ${pl.name}`, sub: `₹${amt.toLocaleString('en-IN')} · ${via} · receipt ${no}${part ? ` · ₹${pl.old.amt.toLocaleString('en-IN')} left` : ''}`, aud: { pids: [pl.id] }, href: { parent: 'fees' } });
+  if (pl.parentEmail && ac.settings.chan.email) env.mail(pl.parentEmail, `Receipt ${no} from ${ac.name}: ₹${amt.toLocaleString('en-IN')} for ${pl.name}`, `Hi ${pl.parentName},\n\nWe received ₹${amt.toLocaleString('en-IN')} for ${pl.name}'s ${old ? 'previous dues' : T.monthName(m) + ' fee'} (${via}).\n${part ? `Still pending: ₹${pl.old.amt.toLocaleString('en-IN')}\n` : ''}Receipt: ${no}\nThe PDF receipt is attached.\nNo GST charged.\n\n${ac.name}\n`, null, { receipt: ac.payments[0].id });
   return no;
 }
 /* everything a receipt shows (email, PDF, app) for one payment */
@@ -610,7 +670,7 @@ C.receiptData = (ac, payId) => {
   const amt = '₹' + Number(x.amt || 0).toLocaleString('en-IN'), date = T.full(T.date(x.at)), via = String(x.via || 'Cash');
   return { id: x.id, org: ac.name, place: ac.place || '', color: ac.color || '', no: x.receipt, billTo: pl.name, billSub: [pl.parentName && pl.parentName !== 'Parent' ? 'Parent: ' + pl.parentName : '', [b && b.name, sp].filter(Boolean).join(' · ')].filter(Boolean),
     meta: [['Receipt no.', x.receipt], ['Date paid', date], ['Payment method', via]].concat(x.utr ? [[/upi/i.test(via) ? 'UPI ref' : 'Reference', x.utr]] : []).concat(x.by ? [['Received by', x.by]] : []),
-    rows: [['Monthly fee', [b && b.name, sp].filter(Boolean).join(' · '), T.monthName(x.m), amt]], total: amt, amt: x.amt, month: T.monthName(x.m), via, utr: x.utr || '', date, parent: pl.parentName || '', player: pl.name,
+    rows: [[x.old ? 'Previous dues' : 'Monthly fee', [b && b.name, sp].filter(Boolean).join(' · '), x.old ? 'Earlier months' : T.monthName(x.m), amt]], total: amt, amt: x.amt, month: C.billName(x), via, utr: x.utr || '', date, parent: pl.parentName || '', player: pl.name,
     stampSub: date.toUpperCase(), notes: ['Thank you! Your payment is received.', 'No GST charged. This receipt is made by computer and needs no signature.'], foot: 'Made with Veyra Academy · academy.veyracreatives.com' };
 };
 def('fee.approve', AD, (ac, ctx, p, env) => {
@@ -633,15 +693,16 @@ def('fee.record', AD, (ac, ctx, p, env) => {
   const bill = C.billFor(ac, pl, m, today); if (bill.st === 'paid') err('Already paid'); if (bill.st === 'break') err(`${pl.name} is on a break in ${T.monthOnly(m)}. Remove the break first.`);
   const amt = num(p.amt, 0) || bill.amt;
   ac.queue = ac.queue.filter(x => !(x.pid === pl.id && x.m === m));
+  const wasOld = C.oldMonth(pl, m) ? pl.old.amt : 0;
   const no = receipt(ac, ctx, pl, m, amt, str(p.via, 30) || 'Cash', '', env);
-  return { msg: `Saved. Receipt ${no} sent.` };
+  return { msg: `Saved. Receipt ${no} sent.${wasOld > amt ? ` ₹${(wasOld - amt).toLocaleString('en-IN')} of the previous dues is still pending.` : ''}` };
 });
 def('fee.waive', AD, (ac, ctx, p) => {
   if (!/^\d{4}-\d\d$/.test(String(p.m || ''))) err('Pick a month'); const pl = playerOf(ac, p.pid) || err('Player not found'); const f = pl.fees[p.m] || {};
   if (f.st === 'paid') err('Already paid');
   if (f.st === 'waived') { delete pl.fees[p.m]; return { msg: 'Fee is due again' }; }
   pl.fees[p.m] = { st: 'waived' }; ac.queue = ac.queue.filter(x => !(x.pid === pl.id && x.m === p.m));
-  return { msg: `${T.monthOnly(p.m)} fee waived for ${pl.name}` };
+  return { msg: `${C.oldMonth(pl, p.m) ? 'Previous dues' : T.monthOnly(p.m) + ' fee'} waived for ${pl.name}` };
 });
 /* 1.22.0: mark many players paid (or waived) for one month at once */
 def('fee.bulk', AD, (ac, ctx, p, env) => {
@@ -671,6 +732,7 @@ def('fee.import', AD, (ac, ctx, p, env) => {
       if (!hits.length) err('No player with this name');
       if (hits.length > 1) err(`${hits.length} players have this name. Add a Batch column.`);
       const pl = hits[0], m = C.parseMonth(r.month); if (!m) err(r.month ? `Could not read the month "${str(r.month, 20)}". Use Nov 2026 or 2026-11.` : 'Month is empty');
+      if (pl.old && m <= pl.old.m) err(`${pl.name} has previous dues that cover ${T.monthName(m)}. Use Record a payment.`);
       if (!C.billMonths(ac, pl, today).includes(m)) err(m < C.feesFrom(ac) ? `${T.monthName(m)} is before fees start (${T.monthName(C.feesFrom(ac))}). Change "Fees start from" in Settings.` : m > today.slice(0, 7) ? 'This month has not come yet' : `${pl.name} joined in ${T.monthName((pl.joined || today).slice(0, 7))}. Set the real joining date first.`);
       if (seen[pl.id + m]) err(`Same player and month as row ${seen[pl.id + m]}`); seen[pl.id + m] = row;
       const b = C.billFor(ac, pl, m, today); if (b.st === 'paid') err(`${T.monthName(m)} is already paid`); if (b.st === 'break') err(`On a break in ${T.monthName(m)}`);
@@ -696,14 +758,14 @@ def('fee.remind', AD, (ac, ctx, p, env) => {
   targets.forEach(({ pl, open }) => {
     const b = open[0], amt = open.reduce((t, x) => t + x.amt, 0);
     const text = C.fillTpl(ac, pl, b, amt);
-    if (ac.settings.chan.app) post(ac, ctx, { ico: 'bell', title: `Fee reminder: ₹${amt.toLocaleString('en-IN')} for ${pl.name}`, sub: open.map(x => T.monthOnly(x.m)).join(', ') + (b.st === 'overdue' ? ' · overdue' : ' · due ' + T.short(b.due)), aud: { pids: [pl.id] }, href: { parent: 'fees' } });
+    if (ac.settings.chan.app) post(ac, ctx, { ico: 'bell', title: `Fee reminder: ₹${amt.toLocaleString('en-IN')} for ${pl.name}`, sub: open.map(x => x.old ? 'Previous dues' : T.monthOnly(x.m)).join(', ') + (b.st === 'overdue' ? ' · overdue' : ' · due ' + T.short(b.due)), aud: { pids: [pl.id] }, href: { parent: 'fees' } });
     if (ac.settings.chan.email && pl.parentEmail) env.mail(pl.parentEmail, `Fee reminder from ${ac.name}`, text);
     out.push({ pid: pl.id, name: pl.parentName, phone: pl.parentPhone || '', text });
   });
   ac.reminded[today] = (ac.reminded[today] || 0) + targets.length;
   return { msg: `Reminder sent to ${targets.length} parent${targets.length === 1 ? '' : 's'}${p.to && p.to !== 'all' && !p.pid ? ' in ' + C.targetName(ac, p.to) : ''}`, data: { wa: ac.settings.chan.wa ? out : [] } };
 });
-C.fillTpl = (ac, pl, b, amt) => ac.settings.tpl.replace(/{parent}/g, (pl.parentName || 'Parent').split(' ')[0]).replace(/{player}/g, pl.name.split(' ')[0]).replace(/{month}/g, T.monthOnly(b.m)).replace(/{amount}/g, '₹' + (amt || b.amt).toLocaleString('en-IN')).replace(/{due}/g, T.short(b.due || b.m + '-05')).replace(/{academy}/g, ac.name);
+C.fillTpl = (ac, pl, b, amt) => { const old = amt > b.amt ? 'pending fees' : 'previous dues'; return ac.settings.tpl.replace(/{parent}/g, (pl.parentName || 'Parent').split(' ')[0]).replace(/{player}/g, pl.name.split(' ')[0]).replace(/{month} fees?\b/g, x => b.old ? old : x).replace(/{month}/g, b.old ? old : T.monthOnly(b.m)).replace(/{amount}/g, '₹' + (amt || b.amt).toLocaleString('en-IN')).replace(/{due}/g, T.short(b.due || b.m + '-05')).replace(/{academy}/g, ac.name); };
 
 /* notices */
 def('notice.post', STAFF, (ac, ctx, p, env) => {
@@ -836,7 +898,7 @@ def('plan.save', STAFF, (ac, ctx, p) => {
   const b = batch(ac, p.bid) || err('Batch not found'); if (!coachOwns(ac, ctx, b.id)) err('Only the coach of this batch can change its plan', 403);
   const drills = (p.drills || []).filter(id => ac.drills.some(d => d.id === id)).slice(0, 12);
   ac.plans[b.id] = { focus: str(p.focus, 80) || 'Training', note: str(p.note, 300), drills, at: ctx.now, by: ctx.name };
-  post(ac, ctx, { ico: 'whistle', title: `New training plan for ${b.name}`, sub: ac.plans[b.id].focus, aud: { roles: ['admin', 'manager'], sids: [b.coach] }, href: { coach: 'training', admin: 'training', manager: 'training' } });
+  post(ac, ctx, { ico: 'whistle', title: `New training plan for ${b.name}`, sub: ac.plans[b.id].focus, aud: { roles: ['admin', 'manager'], sids: C.coachIds(b) }, href: { coach: 'training', admin: 'training', manager: 'training' } });
   return { msg: 'Plan shared with the coach' };
 });
 def('drill.add', STAFF, (ac, ctx, p) => { const name = need(str(p.name, 60), 'Add the drill name'); const d = { id: C.id('d'), name, cat: str(p.cat, 20) || 'Other', mins: num(p.mins, 1, 120) || 10 }; if (C.SPORTS[p.sport]) d.sport = p.sport; ac.drills.push(d); return { msg: 'Drill added to the library' }; });
@@ -854,7 +916,7 @@ def('injury.add', STAFF, (ac, ctx, p) => {
   const i = { id: C.id('i'), pid: pl.id, what: need(str(p.what, 100), 'Say what happened'), status: ['out', 'light', 'fit'].includes(p.status) ? p.status : 'out', back: isDate(p.back) ? p.back : '', since: T.date(ctx.now), by: ctx.name };
   ac.injuries.unshift(i);
   const b = batch(ac, pl.batch);
-  post(ac, ctx, { ico: 'shield', title: `${pl.name}: ${i.what}`, sub: i.status === 'out' ? 'Out of training' + (i.back ? ' until ' + T.short(i.back) : '') : 'Light training only', aud: { roles: ['admin', 'manager'], pids: [pl.id], sids: [b && b.coach] }, href: { parent: 'progress', admin: 'health', coach: 'home' } });
+  post(ac, ctx, { ico: 'shield', title: `${pl.name}: ${i.what}`, sub: i.status === 'out' ? 'Out of training' + (i.back ? ' until ' + T.short(i.back) : '') : 'Light training only', aud: { roles: ['admin', 'manager'], pids: [pl.id], sids: C.coachIds(b) }, href: { parent: 'progress', admin: 'health', coach: 'home' } });
   return { msg: 'Injury logged. Coach and parent told.' };
 });
 def('injury.status', STAFF, (ac, ctx, p) => {
@@ -867,7 +929,7 @@ def('injury.status', STAFF, (ac, ctx, p) => {
 def('medical.save', ['admin', 'manager', 'parent'], (ac, ctx, p) => {
   const pl = playerOf(ac, p.pid) || err('Player not found'); if (ctx.role === 'parent' && pl.parentUid !== ctx.uid) err('Not your child', 403);
   pl.med = { blood: str(p.blood, 5), allergy: str(p.allergy, 100), note: str(p.note, 200), ename: str(p.ename, 60), ephone: str(p.ephone, 20) };
-  if (ctx.role === 'parent') post(ac, ctx, { ico: 'shield', title: `${pl.name}'s medical details updated`, sub: 'By ' + ctx.name, aud: { roles: ['admin', 'manager'], sids: [(batch(ac, pl.batch) || {}).coach] }, href: { admin: 'health' } });
+  if (ctx.role === 'parent') post(ac, ctx, { ico: 'shield', title: `${pl.name}'s medical details updated`, sub: 'By ' + ctx.name, aud: { roles: ['admin', 'manager'], sids: C.coachIds(batch(ac, pl.batch)) }, href: { admin: 'health' } });
   return { msg: 'Medical details saved' };
 });
 /* the family fills in what the academy is missing: from the WhatsApp link (role 'link', server checks the signed link) or the parent app.
@@ -987,7 +1049,7 @@ C.boot = (ac, me, now, extra) => {
     if (role === 'coach' && myBatches.includes(p.batch)) o.parentPhone = p.parentPhone || '';
     if (role === 'admin' || role === 'parent' || (coachFees && mine)) { o.bills = C.bills(ac, p, today); o.fee = feeOf(ac, p); o.feeCustom = p.fee != null; }
     if (coachFees && mine) o.owes = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && (!b.due || b.due <= today)).reduce((t, b) => t + b.amt, 0);
-    if (role === 'admin') o.billFrom = p.billFrom || '';
+    if (role === 'admin') { o.billFrom = p.billFrom || ''; if (p.old) o.old = { amt: p.old.amt, st: (o.bills.find(b => b.old) || {}).st || '', at: p.old.at }; }
     if (role === 'admin') { const cur = o.bills.find(b => b.m === month) || { st: 'none' }; o.cur = cur; o.owes = C.openBills(ac, p, today).filter(b => b.st !== 'verify' && (!b.due || b.due <= today)).reduce((t, b) => t + b.amt, 0); }
     if (role === 'parent') { o.cal = {}; for (let i = 0; i < 3; i++) { const m = T.addMonth(month, -i); o.cal[m] = C.playerMonth(ac, p, m, today).cal; } }
     return o;
@@ -1032,12 +1094,13 @@ C.boot = (ac, me, now, extra) => {
   if (role === 'coach') { B.kit = ac.kit; const me_ = staffOf(ac, me.sid); if (me_) { const st = C.staffMonth(ac, me_, month, today); B.myMonth = st; } }
   if (role === 'manager') { const me_ = staffOf(ac, me.sid); if (me_) B.myMonth = C.staffMonth(ac, me_, month, today); }
   if (role === 'admin') {
+    B.places = C.places(ac);
     B.queue = ac.queue; B.payments = ac.payments.slice(0, 300); B.expenses = ac.expenses; B.salaries = ac.salaries[month] || {};
     B.attHistory = Object.fromEntries(Object.entries(ac.att).filter(([d]) => d >= T.add(today, -62)));
     const rev = []; for (let i = 5; i >= 0; i--) { const m = T.addMonth(month, -i); rev.push([m, ac.payments.filter(x => T.date(x.at).slice(0, 7) === m).reduce((t, x) => t + x.amt, 0)]); }
     B.revenue = rev;
     let billed = 0, onTime = 0; const pm = T.addMonth(month, -1);
-    active(ac).forEach(p => { if ((p.joined || today).slice(0, 7) > pm) return; const b = C.billFor(ac, p, pm, today); if (b.st === 'waived') return; billed++; if (b.st === 'paid' && T.date(b.at) <= `${pm}-${pad(ac.lateAfter)}`) onTime++; });
+    active(ac).forEach(p => { if ((p.joined || today).slice(0, 7) > pm || C.oldMonth(p, pm)) return; const b = C.billFor(ac, p, pm, today); if (b.st === 'waived') return; billed++; if (b.st === 'paid' && T.date(b.at) <= `${pm}-${pad(ac.lateAfter)}`) onTime++; });
     B.onTimeRate = billed ? Math.round(onTime / billed * 100) : null;
     const won = ac.adm.filter(a => a.s === 'enrolled').length, closed = won + ac.adm.filter(a => a.s === 'lost').length;
     B.trialRate = closed ? Math.round(won / closed * 100) : null;
@@ -1346,7 +1409,7 @@ C.insights = (acs, now, owners) => {
     const cm = T.date(ac.createdAt || now).slice(0, 7); if (grow[cm]) grow[cm].academies++; act.forEach(p => { const jm = String(p.joined || '').slice(0, 7); if (grow[jm]) grow[jm].players++; });
     const ar = areas[area(ac)] = areas[area(ac)] || { academies: 0, players: 0, sports: new Set() }; ar.academies++; ar.players += act.length; used.forEach(k => ar.sports.add(C.spName(null, k)));
     used.forEach(k => { const s = sport[k] = sport[k] || { academies: 0, batches: 0, players: 0, feeSum: 0, feeN: 0, fees30: 0, coaches: new Set() }; s.academies++; });
-    ac.batches.forEach(b => { const k = C.batchSport(ac, b.id), s = sport[k]; s.batches++; s.feeSum += b.fee || 0; s.feeN++; if (b.coach) s.coaches.add(ac.id + b.coach); });
+    ac.batches.forEach(b => { const k = C.batchSport(ac, b.id), s = sport[k]; s.batches++; s.feeSum += b.fee || 0; s.feeN++; C.coachIds(b).forEach(id => s.coaches.add(ac.id + id)); });
     act.forEach(p => { const k = C.batchSport(ac, p.batch), s = sport[k] || (sport[k] = { academies: 0, batches: 0, players: 0, feeSum: 0, feeN: 0, fees30: 0, coaches: new Set() }); s.players++; const g = C.ageGroup(p.dob, today) || 'Unknown'; const ax = ageX[k] = ageX[k] || {}; ax[g] = (ax[g] || 0) + 1; });
     pays.filter(x => T.date(x.at) >= d30).forEach(x => { const p = ac.players.find(y => y.id === x.pid); if (p && sport[C.batchSport(ac, p.batch)]) sport[C.batchSport(ac, p.batch)].fees30 += x.amt || 0; });
     const S = ac.sx || {}, recent = Object.keys(ac.att || {}).some(d => d >= d30);

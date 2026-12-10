@@ -24,6 +24,11 @@ document.addEventListener('click', async e => {
     logout: async () => { await API.logout(); B = null; U.modal = null; U.menu = false; U.draft = {}; toast('Logged out'); go('login'); },
     resetDemo: async () => { if (!armed(a, 'Tap again to reset')) return; await DemoAPI.reset(); U.draft = {}; U.prog = {}; await DemoAPI.loginAs(role || 'admin'); await refresh(); U.menu = false; rerender(); toast('Demo data reset'); },
     switchTo: async () => { try { await API.switchTo(d.aid, d.role); await refresh(); U.menu = false; go(d.role); } catch (er) { fail(er); } },
+    winGoogle: () => winGoogle().catch(e => showAuthErr(e.message)),
+    winCode: () => { const m = /[\w-]{43}/.exec(val('f-acode')); if (!m) return showAuthErr('Paste the whole code from the browser page.'); winClaim(m[0]); },
+    winOpen: () => { openWinApp(); },
+    winOther: async () => { const c = route().c; await API.logout(); B = null; try { sessionStorage.setItem('vf_applogin', JSON.stringify({ c, at: Date.now() })); } catch (_) {} go('login'); },
+    winCopy: () => copy(U.appCode, 'Code copied. Paste it in the app.'),
     winDl: () => { if (!U.modal) setTimeout(() => openModal({ t: 'install' }), 400); }, // the link itself starts the download; this shows what to click next
     install: async () => { U.menu = false; if (installEvt && !ONWIN) { installEvt.prompt(); installEvt = null; rerender(); } else openModal({ t: 'install' }); },
     google: () => LIVE ? showAuthErr('Google sign-in is still loading. Try again in a moment, or use your email.') : API.google().catch(er => showAuthErr(er.message)),
@@ -58,7 +63,7 @@ document.addEventListener('click', async e => {
     cash: () => openModal({ t: 'cash' }),
     saveCash: () => act('fee.record', { pid: val('c-p'), m: val('c-m'), via: val('c-how'), amt: val('c-amt') }),
     waive: () => act('fee.waive', { pid: d.p, m: d.m }),
-    receipt: () => openModal({ t: 'receipt', p: d.p, m: d.m }),
+    receipt: () => openModal({ t: 'receipt', p: d.p, m: d.m, id: d.id }),
     print: () => window.print(),
     spAddCancel: () => { const sel = $('#b-sp'); if (!sel) return; sel.selectedIndex = 0; sel.dispatchEvent(new Event('change', { bubbles: true })); },
     saveColor: () => act('brand.color', { color: val('s-color') }),
@@ -87,7 +92,9 @@ document.addEventListener('click', async e => {
     dNewLink: () => act('details.newlink', { pid: d.p }, { keep: true }),
     myDetails: () => openModal({ t: 'myDetails', p: d.p }),
     saveMyDetails: () => act('details.fill', { pid: M.p, name: val('dm-name'), phone: val('dm-phone'), dob: val('dm-dob'), same: !!(document.getElementById('dm-same') || {}).checked, ename: val('dm-en'), ephone: val('dm-ep') }),
-    savePlayer: async () => { const f = { name: val('ap-n'), dob: val('ap-dob'), batch: val('ap-b'), no: val('ap-no'), parentName: val('ap-p'), parentPhone: val('ap-ph'), parentEmail: val('ap-e'), addr: val('ap-ad'), fee: role === 'admin' ? val('ap-fee') : null, joined: val('ap-j') };
+    oldShow: () => { const b = $('#ap-old-box'); if (b) { b.hidden = false; a.remove(); const i = $('#ap-old'); if (i) i.focus(); } },
+    oldPay: () => openModal({ t: 'cash', p: d.p, m: d.m }),
+    savePlayer: async () => { const f = { name: val('ap-n'), dob: val('ap-dob'), batch: val('ap-b'), no: val('ap-no'), parentName: val('ap-p'), parentPhone: val('ap-ph'), parentEmail: val('ap-e'), addr: val('ap-ad'), fee: role === 'admin' ? val('ap-fee') : null, joined: val('ap-j') }; if (role === 'admin' && $('#ap-old')) f.old = val('ap-old');
       if (M.p) f.id = M.p; if (M.pre && M.pre.admId) f.admId = M.pre.admId;
       const r = await act(M.p ? 'player.update' : 'player.add', f); showCreds(r); },
     leave: () => { if (armed(a, 'Tap again: move to past players')) act('player.leave', { id: d.p }); },
@@ -103,23 +110,23 @@ document.addEventListener('click', async e => {
       if (!armed(a, w ? `Tap again: waive ${ids.length}` : `Tap again: mark ${ids.length} paid`)) return;
       const r = await act('fee.bulk', { m: U.feeMonth || B.month, pids: ids, mode: w ? 'waive' : 'paid', via: val('fb-via') || 'Cash', notify: !!(document.getElementById('fb-mail') || {}).checked }); if (r && r.data) U.feeSel = {}; rerender(); },
     importReset: () => { U.modal = { t: 'import' }; rerender(); },
-    importTpl: () => download('veyra-academy-players.csv', '\ufeff' + csv([IMPORT_COLS.map(c => c[0]), ['Aarav Patil', (B.batches[0] || { name: 'U-10' }).name, '7', '14/03/2016', 'Sneha Patil', 'sneha@example.com', '9876543210', '', '', '']])),
+    importTpl: () => download('veyra-academy-players.csv', '\ufeff' + csv([IMPORT_COLS.map(c => c[0]), ['Aarav Patil', (B.batches[0] || { name: 'U-10' }).name, '7', '14/03/2016', 'Sneha Patil', 'sneha@example.com', '9876543210', '', '', '', '']])),
     importGo: async () => { const M = U.modal; const map = {}; let gap = false; document.querySelectorAll('.imp-map').forEach(x => { if (!x.value) gap = true; map[x.dataset.from] = x.value; }); if (gap) return toast('Pick a batch for every name first');
       const rows = M.rows.map(r => Object.prototype.hasOwnProperty.call(map, r.batch || '') ? Object.assign({}, r, { batch: map[r.batch || ''] }) : Object.assign({}, r, { batch: (impBatch(r.batch) || {}).name || r.batch }));
       const r = await act('player.import', { rows }, { quiet: true }); if (r && r.data) { U.modal = { t: 'import', done: r.data }; rerender(); } },
     exportPlayers: () => download('players.csv', csv([['Name', 'Jersey', 'Batch', 'Date of birth', 'Parent', 'Parent email', 'Parent phone', 'Attendance %', 'Monthly fee', 'Owes', 'Joined'], ...B.players.map(p => [p.name, p.no, batch(p.batch).name, p.dob, p.parentName, p.parentEmail, p.parentPhone, p.att == null ? '' : p.att, p.fee, p.owes || 0, p.joined])])),
-    exportFees: () => download('fees.csv', csv([['Receipt', 'Paid on', 'Player', 'For month', 'Amount', 'Paid by', 'UPI ID'], ...(B.payments || []).map(x => [x.receipt, T.date(x.at), (player(x.pid) || { name: 'Past player' }).name, x.m, x.amt, x.via, x.utr])])),
+    exportFees: () => download('fees.csv', csv([['Receipt', 'Paid on', 'Player', 'For month', 'Amount', 'Paid by', 'UPI ID'], ...(B.payments || []).map(x => [x.receipt, T.date(x.at), (player(x.pid) || { name: 'Past player' }).name, x.old ? 'Previous dues' : x.m, x.amt, x.via, x.utr])])),
     exportAtt: () => { const rows = [['Date', 'Batch', 'Player', 'Mark', 'Marked by']]; Object.keys(B.attHistory || {}).sort().forEach(dt => Object.entries(B.attHistory[dt]).forEach(([bid, r]) => Object.entries(r.marks).forEach(([pid, v]) => rows.push([dt, batch(bid).name, (player(pid) || { name: 'Past player' }).name, { P: 'Present', L: 'Late', A: 'Absent' }[v], r.by])))); download('attendance.csv', csv(rows)); },
     exportAll: async () => { if (LIVE) { location.href = '/api/export'; return; } download('veyra-academy-data.json', JSON.stringify(B, null, 2), 'application/json'); },
     addStaff: () => openModal({ t: 'staff' }),
     editStaff: () => openModal({ t: 'staff', s: d.s }),
-    saveStaff: async () => { const f = { name: val('st-n'), title: val('st-t'), phone: val('st-ph'), payType: val('st-pt'), payAmt: val('st-pa') }; if (d.s) { f.id = d.s; act('staff.update', f); } else { f.email = val('st-e'); f.role = val('st-r'); f.pw = val('st-pw'); showCreds(await act('staff.add', f)); } },
+    saveStaff: async () => { const f = { name: val('st-n'), title: val('st-t'), phone: val('st-ph'), payType: val('st-pt'), payAmt: val('st-pa'), rates: Object.fromEntries($$('[data-rate]').map(x => [x.dataset.rate, x.value.trim()])) }; if (d.s) { f.id = d.s; act('staff.update', f); } else { f.email = val('st-e'); f.role = val('st-r'); f.pw = val('st-pw'); showCreds(await act('staff.add', f)); } },
     removeStaff: () => { if (armed(a, 'Tap again: remove')) act('staff.remove', { id: d.s }); },
     staffReset: () => openModal({ t: 'pw', s: d.s }),
     addBatch: () => { if (role !== 'admin') return; openModal({ t: 'batch' }); },
     goUpi: () => { go('admin-setup'); const t0 = Date.now(), find = () => { const i = $('#s-upi'); if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => i.focus({ preventScroll: true }), 350); } else if (Date.now() - t0 < 2000) setTimeout(find, 100); }; setTimeout(find, 120); }, // 1.20.2: checklist 'Add your UPI ID' goes straight to the UPI box
     editBatch: () => openModal({ t: 'batch', b: d.b }),
-    saveBatch: () => (val('b-sp') === '__add' && !val('b-sp-new')) ? toast('Pick the new sport, or keep your sport') : act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), branch: val('b-br'), tint: val('b-tint'), sport: val('b-sp') === '__add' ? (val('b-sp-new') || '') : val('b-sp'), otherName: val('b-other') }),
+    saveBatch: () => (val('b-sp') === '__add' && !val('b-sp-new')) ? toast('Pick the new sport, or keep your sport') : act('batch.save', { id: M.b, name: val('b-n'), age: val('b-a'), days: $$('[data-day]').filter(x => x.checked).map(x => +x.dataset.day), time: val('b-t'), mins: val('b-m'), fee: val('b-f'), ground: val('b-g'), coach: val('b-c'), coach2: val('b-c2'), branch: val('b-br'), tint: val('b-tint'), sport: val('b-sp') === '__add' ? (val('b-sp-new') || '') : val('b-sp'), otherName: val('b-other') }),
     delBatch: () => { if (armed(a, 'Tap again: remove')) act('batch.delete', { id: d.b }); },
     cancelSession: () => openModal({ t: 'cancel', b: d.b }),
     saveCancel: () => act('batch.off', { id: M.b, date: val('cx-d'), why: val('cx-w') }),
@@ -256,6 +263,7 @@ document.addEventListener('change', async e => {
   if (['f-sport', 's-sport', 'b-sp'].includes(t.id)) { const i = $('#' + t.id.replace(/-(sport|sp)$/, '-other')); const box = i && i.closest('[data-other-for]'); if (box) { box.hidden = t.value !== 'other'; if (t.value === 'other' && !i.value) i.focus(); } }
   if (t.id === 'b-sp') { const add = t.value === '__add', box = $('#b-sp-add'), n = $('#b-sp-note'); if (box) box.hidden = !add; if (n) { n.hidden = add; if (!add) n.innerHTML = sportNote(t.value, U.modal && U.modal.b ? batch(U.modal.b) : null); } if (add) { const nw = $('#b-sp-new'); if (nw) { nw.value = ''; nw.focus(); } } const ob = $('#b-other'), obx = ob && ob.closest('[data-other-for]'); if (obx) obx.hidden = true; }
   if (t.id === 'b-sp-new') { const ob = $('#b-other'), obx = ob && ob.closest('[data-other-for]'); if (obx) { obx.hidden = t.value !== 'other'; if (t.value === 'other' && !ob.value) ob.focus(); } }
+  if (t.id === 'st-pt') { const pl = t.value === 'place', bx = $('#st-places'); if (bx) bx.hidden = !pl; const lb = document.querySelector('label[for="st-pa"] > span'); if (lb) lb.textContent = pl ? 'Usual amount per day (₹)' : t.value === 'session' ? 'Amount per day (₹)' : 'Amount (₹)'; }
   if (t.id === 'c-p') { $('#c-months').innerHTML = cashMonths(t.value); }
   if (t.dataset.rule) act('reminders.save', { rules: { [t.dataset.rule]: t.checked } }, { quiet: true }).then(() => toast(t.checked ? 'Reminder on' : 'Reminder off'));
   if (t.dataset.chan) act('reminders.save', { chan: { [t.dataset.chan]: t.checked } }, { quiet: true });
@@ -278,7 +286,7 @@ document.addEventListener('change', async e => {
   }
 });
 /* player import: CSV from Excel or Google Sheets */
-const IMPORT_COLS = [['Player name', 'name', /^(player\s*)?name$|^player$|^child/], ['Batch', 'batch', /^batch|^group|^team/], ['Jersey no', 'no', /jersey|^no\.?$|^number/], ['Date of birth', 'dob', /birth|dob/], ['Parent name', 'parentName', /parent.*name|father|mother|guardian/], ['Parent email', 'parentEmail', /e-?mail/], ['Parent phone', 'parentPhone', /phone|mobile|whatsapp|contact/], ['Monthly fee', 'fee', /^(?!.*(regist|admission|pending|due)).*fee/], ['Joined on', 'joined', /join/], ['Address', 'addr', /address|^area$|locality/]];
+const IMPORT_COLS = [['Player name', 'name', /^(player\s*)?name$|^player$|^child/], ['Batch', 'batch', /^batch|^group|^team/], ['Jersey no', 'no', /jersey|^no\.?$|^number/], ['Date of birth', 'dob', /birth|dob/], ['Parent name', 'parentName', /parent.*name|father|mother|guardian/], ['Parent email', 'parentEmail', /e-?mail/], ['Parent phone', 'parentPhone', /phone|mobile|whatsapp|contact/], ['Monthly fee', 'fee', /^(?!.*(regist|admission|pending|due)).*fee/], ['Joined on', 'joined', /join/], ['Previous pending', 'old', /pending|previous|old (due|fee|bal)|balance|^due/], ['Address', 'addr', /address|^area$|locality/]];
 function parseCSV(text) {
   text = text.replace(/^\ufeff/, ''); const rows = []; let row = [], f = '', q = false;
   const sep = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
@@ -296,7 +304,7 @@ function readImport(text, name) {
   while (rows.length > 1 && rows[0].filter(c => c.trim()).length < 2) rows.shift(); // a title line above the headings
   const head = rows[0].map(h => h.trim().toLowerCase()); const map = {}; IMPORT_COLS.forEach(([, k, re]) => { const i = head.findIndex((h, j) => re.test(h) && !Object.values(map).includes(j)); if (i >= 0) map[k] = i; });
   if (map.name == null) return { err: 'Could not find a "Player name" column. Use the template headings.' };
-  const out = rows.slice(1).map(r => { const o = {}; Object.entries(map).forEach(([k, i]) => { o[k] = String(r[i] || '').trim(); }); o.dob = isoDate(o.dob); o.joined = isoDate(o.joined); o.fee = String(o.fee || '').replace(/[^\d]/g, ''); o.no = String(o.no || '').replace(/[^\d]/g, ''); o.parentPhone = String(o.parentPhone || '').replace(/[^\d+]/g, ''); return o; }).filter(o => o.name);
+  const out = rows.slice(1).map(r => { const o = {}; Object.entries(map).forEach(([k, i]) => { o[k] = String(r[i] || '').trim(); }); o.dob = isoDate(o.dob); o.joined = isoDate(o.joined); o.fee = String(o.fee || '').replace(/[^\d]/g, ''); if (o.old != null) o.old = String(o.old).replace(/[^\d.]/g, ''); o.no = String(o.no || '').replace(/[^\d]/g, ''); o.parentPhone = String(o.parentPhone || '').replace(/[^\d+]/g, ''); return o; }).filter(o => o.name);
   if (!out.length) return { err: 'No player names found in the file.' };
   if (out.length > 500) return { err: 'Please import up to 500 players at a time.' };
   return { rows: out, file: name };

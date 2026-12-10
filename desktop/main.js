@@ -1,7 +1,7 @@
 // Veyra Academy for Windows. It opens the live Academy website in its own window, so the login, data and features
 // are always the same as on the web and on phones. Nothing about the academy is stored by this app itself.
 'use strict';
-const { app, BrowserWindow, Menu, dialog, shell, session, screen } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const P = require('./policy');
@@ -11,6 +11,7 @@ const HOME = BASE + '/#app'; // the person's own app, or the login page when log
 const ICON = path.join(__dirname, 'icon.png');
 const BG = '#F4F6FA';
 const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false };
+const MAIN_PREFS = Object.assign({}, PREFS, { preload: path.join(__dirname, 'preload.js'), additionalArguments: ['--va-base=' + BASE, '--va-version=' + app.getVersion()] });
 
 app.setName('Veyra Academy');
 app.setAppUserModelId('com.veyracreatives.academy');
@@ -86,8 +87,7 @@ function menu() {
     { label: 'Help', submenu: [
       { label: 'Help guide', click: () => outside(BASE + '/guide') },
       { label: 'Email support', click: () => outside('mailto:marketing@veyracreatives.com') },
-      { label: 'Check for updates', click: () => checkUpdates(true) },
-      { label: 'About', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Veyra Academy', message: 'Veyra Academy for Windows ' + app.getVersion(), detail: 'Built by Veyra Creative & Digital Lab\nmarketing@veyracreatives.com' }) }] },
+      { label: 'App and updates', click: () => { if (win) { win.show(); win.webContents.send('va:open-updates'); } } }] },
   ]));
 }
 
@@ -97,7 +97,7 @@ function start() {
   ses.setPermissionCheckHandler((_wc, perm, origin) => P.allowPermission(perm, origin, BASE));
   menu();
   const s = lastSize();
-  win = new BrowserWindow({ width: s.width, height: s.height, x: s.x, y: s.y, minWidth: 420, minHeight: 560, title: 'Veyra Academy', icon: ICON, show: false, backgroundColor: BG, autoHideMenuBar: true, webPreferences: PREFS });
+  win = new BrowserWindow({ width: s.width, height: s.height, x: s.x, y: s.y, minWidth: 420, minHeight: 560, title: 'Veyra Academy', icon: ICON, show: false, backgroundColor: BG, autoHideMenuBar: true, webPreferences: MAIN_PREFS });
   if (s.max) win.maximize();
   win.once('ready-to-show', () => win.show());
   win.on('close', saveSize);
@@ -108,22 +108,35 @@ function start() {
   });
   const first = codeIn(process.argv);
   win.loadURL(first ? BASE + '/#appcode-' + first : HOME);
-  setTimeout(() => checkUpdates(false), 15000);
-  setInterval(() => checkUpdates(false), 6 * 3600e3);
+  setTimeout(checkUpdates, 8000);
+  setInterval(checkUpdates, 3 * 3600e3);
 }
 
-// New versions download quietly and install when the app is closed. The website inside updates on its own, so this is rare.
-let updater = null, asked = false;
-function checkUpdates(byHand) {
-  const tell = (message, detail) => win && dialog.showMessageBox(win, { type: 'info', title: 'Veyra Academy', message, detail });
-  if (!app.isPackaged) return byHand && tell('Updates work in the installed app only.');
-  if (byHand) asked = true;
+// Updates. A new version downloads quietly. The website then shows a card with one button, "Restart now" (src/p10.js).
+// People who ignore it get the new version the next time they close the app. No menus and no pop-up windows.
+let upd = { s: 'idle', v: '', pct: 0 }, updater = null;
+const DEV = !app.isPackaged;
+function setUpd(x) { upd = Object.assign({}, upd, x); if (win && !win.isDestroyed()) win.webContents.send('va:update', upd); }
+function checkUpdates() {
+  if (upd.s === 'ready' || upd.s === 'downloading' || upd.s === 'checking') return;
+  if (DEV && !process.env.VA_SERVER_URL) return setUpd({ s: 'latest' });
   if (!updater) {
-    updater = require('electron-updater').autoUpdater;
-    updater.disableDifferentialDownload = true;
-    updater.on('update-not-available', () => { if (asked) tell('You have the latest version.', 'Version ' + app.getVersion()); asked = false; });
-    updater.on('update-available', i => { if (asked) tell('Version ' + i.version + ' is downloading.', 'It installs when you close Veyra Academy.'); asked = false; });
-    updater.on('error', () => { if (asked) tell('Could not check for updates.', 'Check the internet and try again later.'); asked = false; });
+    const E = require('electron-updater');
+    updater = DEV ? new E.NsisUpdater({ provider: 'generic', url: BASE + '/download' }) : E.autoUpdater;
+    if (DEV) updater.forceDevUpdateConfig = true;
+    updater.disableDifferentialDownload = false; /* only the changed parts are downloaded; the whole file if that fails */ updater.autoDownload = true; updater.autoInstallOnAppQuit = !DEV;
+    updater.on('update-not-available', () => setUpd({ s: 'latest' }));
+    updater.on('update-available', i => setUpd({ s: 'downloading', v: i.version, pct: 0 }));
+    updater.on('download-progress', p => { const n = Math.floor(p.percent || 0); if (n >= upd.pct + 2 || n === 100) setUpd({ s: 'downloading', pct: n }); });
+    updater.on('update-downloaded', i => setUpd({ s: 'ready', v: i.version, pct: 100 }));
+    updater.on('error', () => setUpd({ s: 'error' }));
   }
-  updater.checkForUpdates().catch(() => {});
+  setUpd({ s: 'checking' }); updater.checkForUpdates().catch(() => setUpd({ s: 'error' }));
 }
+// The page may ask for these few things only, and only our own website in the main window.
+const fromUs = e => !!(win && e.sender === win.webContents && e.senderFrame && e.senderFrame === win.webContents.mainFrame && P.isOurs(e.senderFrame.url, BASE));
+ipcMain.handle('va:state', e => fromUs(e) ? upd : null);
+ipcMain.handle('va:check', e => { if (fromUs(e)) checkUpdates(); return fromUs(e) ? upd : null; });
+ipcMain.handle('va:restart', e => { if (!fromUs(e) || upd.s !== 'ready') return false; saveSize(); setImmediate(() => updater.quitAndInstall(true, true)); return true; });
+const ZOOM = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+ipcMain.handle('va:zoom', (e, dir) => { if (!fromUs(e)) return null; const c = win.webContents, at = ZOOM.reduce((b, z, i) => Math.abs(z - c.getZoomFactor()) < Math.abs(ZOOM[b] - c.getZoomFactor()) ? i : b, 2); const to = dir === 1 || dir === -1 ? ZOOM[Math.max(0, Math.min(ZOOM.length - 1, at + dir))] : dir === 0 ? 1 : ZOOM[at]; if (dir === 1 || dir === -1 || dir === 0) c.setZoomFactor(to); return to; });

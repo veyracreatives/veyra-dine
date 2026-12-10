@@ -1,6 +1,6 @@
 
 /* ---------- taps ---------- */
-function openModal(m) { U.modal = m; U.menu = false; rerender(); setTimeout(() => { const f = document.querySelector('.modal input:not([type=checkbox]):not([type=file]), .modal select, .modal textarea'); if (f && !('ontouchstart' in window)) f.focus(); }, 30); }
+function openModal(m) { U.modal = m; U.menu = false; rerender(); if (WINAPP) setTimeout(wuDraw, 0); setTimeout(() => { const f = document.querySelector('.modal input:not([type=checkbox]):not([type=file]), .modal select, .modal textarea'); if (f && !('ontouchstart' in window)) f.focus(); }, 30); }
 function closeModal() { U.modal = null; if (U.stale) { U.stale = false; refresh(true).then(rerender); } else rerender(); }
 function armed(a, label) { if (a.dataset.armed) return true; a.dataset.armed = '1'; const old = a.innerHTML; a.innerHTML = label || 'Tap again to confirm'; setTimeout(() => { if (a.isConnected) { a.innerHTML = old; delete a.dataset.armed; } }, 3500); return false; }
 const showCreds = r => { if (r && r.data && r.data.login && r.data.login.temp) openModal({ t: 'creds', login: r.data.login, name: r.data.name }); };
@@ -30,6 +30,7 @@ document.addEventListener('click', async e => {
     winOther: async () => { const c = route().c; await API.logout(); B = null; try { sessionStorage.setItem('vf_applogin', JSON.stringify({ c, at: Date.now() })); } catch (_) {} go('login'); },
     winCopy: () => copy(U.appCode, 'Code copied. Paste it in the app.'),
     winDl: () => { if (!U.modal) setTimeout(() => openModal({ t: 'install' }), 400); }, // the link itself starts the download; this shows what to click next
+    winapp: () => { openModal({ t: 'winapp' }); wuZoom(); wuDraw(); },
     install: async () => { U.menu = false; if (installEvt && !ONWIN) { installEvt.prompt(); installEvt = null; rerender(); } else openModal({ t: 'install' }); },
     google: () => LIVE ? showAuthErr('Google sign-in is still loading. Try again in a moment, or use your email.') : API.google().catch(er => showAuthErr(er.message)),
     openMark: () => { U.attBatch = d.b; U.attDay = 'today'; U.attMode = 'players'; go(role === 'coach' ? 'coach-mark' : role + '-attendance'); },
@@ -415,7 +416,9 @@ function reveal() {
   if (LIVE) { flush(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); }
   /* installed app opens the user's own app, not the website */
   if ((window.matchMedia('(display-mode: standalone)').matches || navigator.standalone || WINAPP) && !location.hash) location.hash = '#app';
+  wuStart();
+  try { if (sessionStorage.getItem('va_fresh')) { sessionStorage.removeItem('va_fresh'); setTimeout(() => toast('Updated. You have the newest version.'), 900); } } catch (_) {}
   /* new version on the server: reload by itself when the person is not in the middle of something */
-  if (LIVE && CFG.version) { const check = () => fetch('/healthz', { cache: 'no-store' }).then(r => r.json()).then(j => { if (j.version && j.version !== CFG.version) { const busy = U.modal || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); if (busy) U.newVersion = true; else location.reload(); } }).catch(() => {}); setInterval(check, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); }); }
+  if (LIVE && CFG.version) { const check = () => fetch('/healthz', { cache: 'no-store' }).then(r => r.json()).then(j => { if (j.version && j.version !== CFG.version) { const busy = U.modal || unsavedAtt() || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)); if (busy) U.newVersion = true; else { try { sessionStorage.setItem('va_fresh', j.version); } catch (_) {} location.reload(); } } }).catch(() => {}); setInterval(check, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); }); }
   setInterval(() => { if (B && !U.modal && !drag && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { const t = B.today; refresh(true).then(() => { if (B && B.today !== t) { U.draft = {}; rerender(); } }); } }, 5 * 60 * 1000);
 })();

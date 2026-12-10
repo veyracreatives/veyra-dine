@@ -10,6 +10,14 @@ function langPicker() { return i18nRole() ? `<label class="lang-pick" title="Lan
 
 // English | Hindi | Marathi
 const I18 = `Today|आज|आज
+Update ready|अपडेट तैयार है|अपडेट तयार आहे
+Restart now|अभी रीस्टार्ट करें|आता रीस्टार्ट करा
+Later|बाद में|नंतर
+Downloading update|अपडेट डाउनलोड हो रहा है|अपडेट डाउनलोड होत आहे
+Updating…|अपडेट हो रहा है…|अपडेट होत आहे…
+App & updates|ऐप और अपडेट|अॅप आणि अपडेट
+Restart to get the new version. You stay logged in.|नया वर्शन पाने के लिए रीस्टार्ट करें। आप लॉग इन रहेंगे।|नवीन व्हर्जनसाठी रीस्टार्ट करा. तुम्ही लॉग इन राहाल.
+Updated. You have the newest version.|अपडेट हो गया। अब आपके पास नया वर्शन है।|अपडेट झाले. आता तुमच्याकडे नवीन व्हर्जन आहे.
 Previous dues|पिछला बकाया|मागील थकबाकी
 Pay previous dues|पिछला बकाया भरें|मागील थकबाकी भरा
 Pay previous dues by UPI|पिछला बकाया UPI से भरें|मागील थकबाकी UPI ने भरा

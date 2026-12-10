@@ -487,7 +487,7 @@ function googleCheck(credential) {
 /* ---------------- pages ---------------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon' };
 const VERSION = require('./package.json').version;
-function cfg(mode) { const p = db.hq.plans; return { mode, plans: p, googleClientId: mode === 'live' ? db.hq.settings.googleClientId : '', razorpayKeyId: db.hq.settings.razorpay.keyId, mail: mailOn(), demoBase: mode === 'live' ? '/demo' : '', hosted: true, version: VERSION, promo: (() => { const m = PROMO.P(); return Object.assign({ basicFree: m.basicFree }, m.prices); })() }; }
+function cfg(mode) { const p = db.hq.plans; return { mode, plans: p, googleClientId: mode === 'live' ? db.hq.settings.googleClientId : '', razorpayKeyId: db.hq.settings.razorpay.keyId, mail: mailOn(), demoBase: mode === 'live' ? '/demo' : '', hosted: true, version: VERSION, winapp: WIN.release.version, promo: (() => { const m = PROMO.P(); return Object.assign({ basicFree: m.basicFree }, m.prices); })() }; }
 function page(mode) {
   const p = db.hq.plans; const c = cfg(mode);
   let h = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');

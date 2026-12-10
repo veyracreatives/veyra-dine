@@ -745,7 +745,7 @@ const server = http.createServer(async (req, res) => {
         const s = session(req); const f = own(db.files, p.slice(10)); if (!s || !f) return bad(res, 'Not found', 404);
         const ac = db.academies[f.aid]; const pl = ac && ac.players.find(x => x.id === f.pid);
         if (f.aid !== s.aid || (s.role === 'parent' && (!pl || pl.parentUid !== s.uid))) return bad(res, 'Not allowed', 403);
-        if (s.role === 'coach' && !(pl && ac.batches.some(x => x.id === pl.batch && (x.coach === s.sid || (x.coach2 && x.coach2 === s.sid))))) return bad(res, 'Not allowed', 403); // 1.20.1: coaches see their own batches' files only
+        if (s.role === 'coach' && !(pl && ac.batches.some(x => x.id === pl.batch && C.coaches(x, s.sid)))) return bad(res, 'Not allowed', 403); // 1.20.1: coaches see their own batches' files only
         return send(res, 200, fs.readFileSync(path.join(DATA, 'files', f.id)), f.type, { 'content-disposition': `inline; filename="${f.name.replace(/[^\w. -]/g, '')}"`, 'cache-control': 'private, max-age=3600' });
       }
       if (/^\/api\/receipt\/[\w-]{1,40}\.pdf$/.test(p) && M === 'GET') { // PDF receipt: admin/manager for any player, a parent for their own child

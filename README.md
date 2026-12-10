@@ -114,7 +114,7 @@ No data changes: existing data is read exactly as before; all new fields are opt
 - On a Windows computer the website header shows "Windows app" and the hero shows "Download for Windows". Phones and Macs keep "Get the app". Between 1181 and 1480 px on Windows, "Advertise" leaves the top menu (it stays in the hero and footer) so everything fits.
 
 ## Two coaches, pay by place, previous dues (1.24.0)
-- **Second coach**: `batch.coach2`. Use `C.coaches(b, sid)` / `C.coachIds(b)`, never `b.coach ===`, so both coaches get the batch, its alerts, medical notes and attendance.
+- **Coaches of a batch**: `batch.coach` (main), `coach2`, then `more: [ids]` (any number, 1.27.0). Use `C.coaches(b, sid)` / `C.coachIds(b)`, never `b.coach ===`, so every coach get the batch, its alerts, medical notes and attendance.
 - **Pay by place**: `staff.pay = { type: 'place', amt: usual, rates: { 'b:Branch' | 'g:venueId': amount } }`. A place is the batch's branch, else its venue. Marking a coach saves the day's places in `staffAtt[day][sid].pl`, so later batch changes don't alter past pay. Two places in a day pay both; no batch that day pays the usual amount. Renaming a branch moves its rate.
 - **Previous dues**: `player.old = { m, amt, at }`, owner only. It is one extra bill (`old: 1`) kept under the month before the player's first normal bill. No late fee. Part payments reduce it. Included in automatic reminders. Import column: "Previous pending".
 - No data changes: existing academies see exactly what they saw before.

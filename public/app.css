@@ -656,3 +656,8 @@ html.is-win .hero-win{display:flex !important}
 .wu-box .wu-ic,.wu-box .wu-bar{background:var(--surface)}
 @media (max-width:760px){#winup{right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
 .wu-in .grow{flex:1;min-width:0}
+/* tick the coaches of a batch (1.27.0) */
+.coachpick{max-height:212px;overflow:auto;padding:2px}
+.coachpick span{display:inline-flex;align-items:center;gap:7px;width:auto;height:auto;min-height:42px;padding:8px 14px;max-width:100%;overflow-wrap:anywhere}
+.coachpick svg{width:16px;height:16px;flex:none;display:none}
+.coachpick input:checked+span svg{display:block}

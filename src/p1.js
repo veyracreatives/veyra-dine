@@ -32,7 +32,7 @@ const batch = id => (B && B.batches.find(b => b.id === id)) || { id, name: 'No b
 const staff = id => (B && B.staff.find(s => s.id === id)) || { id, name: 'No coach yet', role: 'coach', title: '' };
 const player = id => (B && B.players.find(p => p.id === id)) || null;
 const ground = id => (B && B.grounds.find(g => g.id === id)) || { name: '' };
-const coachName = b => C.coachIds(b).map(id => staff(id).name).join(' and ') || 'No coach yet';
+const coachName = b => (n => n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || 'No coach yet')(C.coachIds(b).map(id => staff(id).name));
 const waHref = (phone, text) => `https://wa.me/${!LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}?text=${encodeURIComponent(text)}`;
 const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
 /* missing details (1.18.0): the signed link comes from the server; the demo opens a sample form */

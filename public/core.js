@@ -157,8 +157,9 @@ C.breakIn = (p, m) => (p.breaks || []).find(b => b.from <= m && (!b.to || b.to >
 /* 1.24.0: previous dues. The owner types what a player owed from before (pl.old = { m, amt, at }). It is one extra bill, kept under the month
    just before their first normal bill, so paying, UPI checks, receipts and waiving all work the same. No late fee is ever added to it. */
 C.oldMonth = (p, m) => !!(p.old && p.old.m === m);
-/* 1.24.0: a batch can have two coaches */
-C.coachIds = b => [b && b.coach, b && b.coach2].filter(Boolean);
+/* 1.27.0: a batch can have any number of coaches: coach (main), coach2, then more: [ids]. Always ask C.coachIds / C.coaches */
+C.coachIds = b => b ? [b.coach, b.coach2].concat(b.more || []).filter(Boolean) : [];
+C.coachSet = ids => { const x = [...new Set(ids.filter(Boolean))]; return { coach: x[0] || '', coach2: x[1] || '', more: x.length > 2 ? x.slice(2) : undefined }; };
 C.coaches = (b, sid) => !!sid && C.coachIds(b).includes(sid);
 C.billName = b => b.old ? 'Previous dues' : T.monthName(b.m);
 C.feeName = b => b.old ? 'previous dues' : T.monthOnly(b.m) + ' fee';
@@ -283,7 +284,7 @@ const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max || 200);
 const num = (v, min, max) => { const n = Math.round(+String(v).replace(/[^\d.-]/g, '')); if (isNaN(n)) return null; return Math.max(min == null ? 0 : min, Math.min(max == null ? 1e9 : max, n)); };
 const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 const myKids = (ac, ctx) => active(ac).filter(p => p.parentUid === ctx.uid).map(p => p.id);
-const coachOwns = (ac, ctx, bid) => ctx.role !== 'coach' || ac.batches.some(b => b.id === bid && (b.coach === ctx.sid || (b.coach2 && b.coach2 === ctx.sid)));
+const coachOwns = (ac, ctx, bid) => ctx.role !== 'coach' || ac.batches.some(b => b.id === bid && C.coaches(b, ctx.sid));
 /* 1.21.0: branches (a name on each batch) and "send to" targets: 'all', a batch id, or 'br:<branch name>' */
 C.branchOf = (ac, bid) => ((ac.batches.find(b => b.id === bid) || {}).branch || '');
 C.branches = ac => [...new Set(ac.batches.map(b => b.branch || '').filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -385,7 +386,7 @@ def('booking.add', AM, (ac, ctx, p) => {
 def('booking.delete', AM, (ac, ctx, p) => { ac.bookings = ac.bookings.filter(b => b.id !== p.id); return { msg: 'Booking removed' }; });
 
 /* batches */
-const coachPair = (ac, p) => { const ok = id => ac.staff.some(s => s.id === id) ? id : ''; const ids = [...new Set([ok(p.coach), ok(p.coach2)].filter(Boolean))]; return { coach: ids[0] || '', coach2: ids[1] || '' }; };
+const coachPair = (ac, p) => { const was = p.id && batch(ac, p.id), ids = Array.isArray(p.coaches) ? p.coaches.slice(0, 30).map(String) : [p.coach, p.coach2].concat((was && was.more) || []); /* an app that was open before the update sends only two: keep the others */ return C.coachSet(ids.filter(id => ac.staff.some(s => s.id === id))); };
 def('batch.save', AD, (ac, ctx, p) => {
   const name = need(str(p.name, 40), 'Add the batch name');
   const days = (p.days || []).map(Number).filter(d => d >= 0 && d <= 6); if (!days.length) err('Pick the training days');
@@ -407,8 +408,8 @@ def('batch.save', AD, (ac, ctx, p) => {
     ac.staff.forEach(s => { const r = s.pay && s.pay.rates; if (r && r[a] != null) { r[z] = r[a]; delete r[a]; } });
     Object.values(ac.staffAtt).forEach(day => Object.values(day).forEach(r => { if (r.pl) r.pl = r.pl.map(k => k === a ? z : k); }));
   }
-  if (p.id) { const b = Object.assign(batch(ac, p.id) || err('Batch not found'), data); if (!b.sport) delete b.sport; }
-  else { const b = { id: C.id('b'), ...data }; if (!b.sport) delete b.sport; ac.batches.push(b); }
+  if (p.id) { const b = Object.assign(batch(ac, p.id) || err('Batch not found'), data); if (!b.sport) delete b.sport; if (!b.more) delete b.more; }
+  else { const b = { id: C.id('b'), ...data }; if (!b.sport) delete b.sport; if (!b.more) delete b.more; ac.batches.push(b); }
   C.addStarterDrills(ac, sp);
   const added = !before.includes(sp) && C.sportsUsed(ac).length > before.length;
   return { msg: (p.id ? 'Batch saved' : 'Batch added') + (added ? `. ${C.spName(ac, sp)} is an extra sport: its fee is added to your ${ac.plan.type === 'trial' ? 'plan when you buy it' : 'next plan payment'}.` : '') };
@@ -456,7 +457,7 @@ def('staff.update', AD, (ac, ctx, p) => {
 });
 def('staff.remove', AD, (ac, ctx, p, env) => {
   const s = staffOf(ac, p.id) || err('Not found');
-  ac.batches.forEach(b => { if (b.coach2 === s.id) b.coach2 = ''; if (b.coach === s.id) { b.coach = b.coach2 || ''; b.coach2 = ''; } });
+  ac.batches.forEach(b => { if (C.coaches(b, s.id)) { Object.assign(b, C.coachSet(C.coachIds(b).filter(id => id !== s.id))); if (!b.more) delete b.more; } });
   ac.staff = ac.staff.filter(x => x.id !== s.id); env.unlink(s.uid, ac.id, s.role);
   return { msg: `${s.name} removed. They can no longer log in to your academy.` };
 });
@@ -1037,12 +1038,12 @@ C.plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 C.boot = (ac, me, now, extra) => {
   const today = T.date(now), month = today.slice(0, 7), role = me.role;
   const kids = role === 'parent' ? active(ac).filter(p => p.parentUid === me.uid).map(p => p.id) : [];
-  const myBatches = role === 'coach' ? ac.batches.filter(b => b.coach === me.sid || (b.coach2 && b.coach2 === me.sid)).map(b => b.id) : ac.batches.map(b => b.id);
+  const myBatches = role === 'coach' ? ac.batches.filter(b => C.coaches(b, me.sid)).map(b => b.id) : ac.batches.map(b => b.id);
   const coachFees = role === 'coach' && !!ac.coachFees;
   const seeAllPlayers = role !== 'parent';
   const players = active(ac).filter(p => seeAllPlayers || kids.includes(p.id)).map(p => {
     const mo = C.playerMonth(ac, p, month, today);
-    const mine = role !== 'coach' || ac.batches.some(b => b.id === p.batch && (b.coach === me.sid || (b.coach2 && b.coach2 === me.sid))); /* 1.20.1: a coach gets medical details and forms only for their own batches */
+    const mine = role !== 'coach' || ac.batches.some(b => b.id === p.batch && C.coaches(b, me.sid)); /* 1.20.1: a coach gets medical details and forms only for their own batches */
     const o = { id: p.id, name: p.name, no: p.no, batch: p.batch, dob: p.dob, joined: p.joined, parentName: p.parentName, att: mo.pct, attN: mo.n, med: mine ? (p.med || {}) : {}, docs: mine ? (p.docs || {}) : {}, brk: C.breakIn(p, month), breaks: role === 'admin' ? (p.breaks || []) : undefined };
     if (role === 'admin' || role === 'manager' || role === 'parent') { o.parentEmail = p.parentEmail || ''; o.parentPhone = p.parentPhone || ''; o.hasApp = !!p.parentUid; }
     if (role === 'admin' || role === 'manager' || role === 'parent') { o.miss = C.missingOf(p); o.addr = p.addr || ''; } if (role === 'admin' || role === 'manager') { o.dreq = p.dreq || 0; o.dfill = p.dfill || 0; }
@@ -1342,7 +1343,7 @@ def('sx.route', STAFF, (ac, ctx, p) => {
 });
 def('sx.routeDel', AM, (ac, ctx, p) => { const S = sxData(ac); S.routes = S.routes.filter(r => r.id !== p.id); return { msg: 'Route removed' }; });
 // horses, bikes, safety gear + their logs
-const assetOk = (ac, ctx, k) => { if (!own(C.ASSETS, k) || !C.sportsUsed(ac).includes(k)) err('Not a sport this academy runs'); if (ctx.role === 'coach' && !ac.batches.some(b => C.batchSport(ac, b.id) === k && (b.coach === ctx.sid || b.coach2 === ctx.sid))) err('Only coaches of this sport can do this', 403); return C.ASSETS[k]; };
+const assetOk = (ac, ctx, k) => { if (!own(C.ASSETS, k) || !C.sportsUsed(ac).includes(k)) err('Not a sport this academy runs'); if (ctx.role === 'coach' && !ac.batches.some(b => C.batchSport(ac, b.id) === k && C.coaches(b, ctx.sid))) err('Only coaches of this sport can do this', 403); return C.ASSETS[k]; };
 def('sx.asset', STAFF, (ac, ctx, p) => {
   const S = sxData(ac); let a = p.id ? S.assets.find(x => x.id === p.id) || err('Not found') : null; const k = a ? a.sport : p.sport, A = assetOk(ac, ctx, k);
   const name = need(str(p.name, 50), `Add the ${A.one.toLowerCase()}'s name`);

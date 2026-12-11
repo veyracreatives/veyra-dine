@@ -661,3 +661,6 @@ html.is-win .hero-win{display:flex !important}
 .coachpick span{display:inline-flex;align-items:center;gap:7px;width:auto;height:auto;min-height:42px;padding:8px 14px;max-width:100%;overflow-wrap:anywhere}
 .coachpick svg{width:16px;height:16px;flex:none;display:none}
 .coachpick input:checked+span svg{display:block}
+
+/* 1.28.0 search on every page */
+.gfind{display:flex;align-items:center;gap:10px;margin:0 0 14px}.gfind .search{flex:1 1 auto;max-width:460px}.gfind-n{font-size:12.5px;white-space:nowrap}.modal .gfind{margin:0 0 12px}.find-hide{display:none!important}

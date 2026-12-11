@@ -113,7 +113,7 @@ No data changes: existing data is read exactly as before; all new fields are opt
 - `desktop/` is the Windows app (see `desktop/README.md`). Download: `/download/Veyra-Academy-Setup.exe`, served by `lib/winapp.js` from a checked copy in `data/downloads`.
 - On a Windows computer the website header shows "Windows app" and the hero shows "Download for Windows". Phones and Macs keep "Get the app". Between 1181 and 1480 px on Windows, "Advertise" leaves the top menu (it stays in the hero and footer) so everything fits.
 
-## One person in several academies (1.28.0)
+## One person in several academies (1.29.0)
 - One login (email) can belong to many academies. `B.memberships` has `unread` per other academy (`C.unread`), shown at the top of the parent Home and Fees pages and in the menu. `/api/events` listens to all of them.
 - Phone alerts link to `#role-tab-<academy id>`, so tapping one opens the right academy.
 
@@ -133,3 +133,9 @@ No data changes: existing data is read exactly as before; all new fields are opt
 
 ### HTTP/3 is off on the server (11 Dec 2026)
 Over HTTP/3 the Windows app download took 10 minutes on an Airtel connection, and seconds over HTTP/2. `/etc/caddy/Caddyfile` has `servers { protocols h1 h2 }` in its global options, for Academy and Dine In. Keep it when the server is rebuilt.
+
+## Send to everyone, Mark asked, search everywhere (1.28.0)
+- Missing details: **Send to everyone at once** gives one message with one academy link (`/d/<aid>.all.<exp>.<ver>.<sig>`, 30 days) to paste in a WhatsApp group or broadcast list. The family types the WhatsApp number the academy has and the child's first name (`POST /api/d/find`, 20 tries an hour per IP); only a match opens that child's personal form. **New group link** (`details.newall`, bumps `ac.dgv`) stops the old one.
+- **Mark asked** on each family and **Mark all as asked**, for messages sent by copy-paste or from another phone.
+- On a computer, WhatsApp buttons open WhatsApp Web in one reused tab (`veyra-wa`) straight on the chat, instead of a new wa.me tab every time. Phones and the Windows app are unchanged.
+- Search: the Fees page has its own search (player, parent, phone, batch, jersey number). Every other page or pop-up with 6 or more rows gets a search box that filters as you type. Press `/` to jump to it.

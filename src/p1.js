@@ -33,15 +33,20 @@ const staff = id => (B && B.staff.find(s => s.id === id)) || { id, name: 'No coa
 const player = id => (B && B.players.find(p => p.id === id)) || null;
 const ground = id => (B && B.grounds.find(g => g.id === id)) || { name: '' };
 const coachName = b => (n => n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || 'No coach yet')(C.coachIds(b).map(id => staff(id).name));
-const waHref = (phone, text) => `https://wa.me/${!LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}?text=${encodeURIComponent(text)}`;
-const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
+/* 1.28.0: on a computer, WhatsApp opens in ONE reused tab (WhatsApp Web, straight to the chat) instead of a new tab with the wa.me page every time */
+const WA_DESK = !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') && !/VeyraAcademy|Electron/i.test(navigator.userAgent || '');
+const WA_T = WA_DESK ? 'target="veyra-wa"' : 'target="_blank" rel="noopener"';
+const waHref = (phone, text) => { const n = !LIVE ? '' : String(phone || '').replace(/\D/g, '').replace(/^(\d{10})$/, '91$1'); return WA_DESK && n ? `https://web.whatsapp.com/send?phone=${n}&text=${encodeURIComponent(text)}` : `https://wa.me/${n}?text=${encodeURIComponent(text)}`; };
+const waOpen = url => window.open(url, WA_DESK ? 'veyra-wa' : '_blank', WA_DESK ? '' : 'noopener');
+const waBtn = (phone, text, label) => phone ? `<a class="btn ${label ? 'btn-ghost' : 'btn-quiet'} btn-sm wa-btn" ${WA_T} href="${waHref(phone, text)}" aria-label="Send on WhatsApp">${ic('chat')}<span${label ? '' : ' class="hide-sm"'}>${label || 'WhatsApp'}</span></a>` : '';
 /* missing details (1.18.0): the signed link comes from the server; the demo opens a sample form */
 const dLink = p => p.dlink || (LIVE ? '' : location.origin + '/d/demo');
 const missOf = p => (p && p.miss) || [];
 const missPill = p => missOf(p).length ? '<span class="pill p-warn plain miss-pill">Details missing</span>' : '';
-const askBtn = (p, label, cls) => dLink(p) ? `<a class="btn ${cls || 'btn-quiet'} btn-sm wa-btn" target="_blank" rel="noopener" href="${waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p)))}" data-act="dAsked" data-p="${p.id}" aria-label="Ask ${esc(p.name)}'s family on WhatsApp">${ic('chat')}<span>${label || 'Ask'}</span></a>` : '';
+const askBtn = (p, label, cls) => dLink(p) ? `<a class="btn ${cls || 'btn-quiet'} btn-sm wa-btn" ${WA_T} href="${waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p)))}" data-act="dAsked" data-p="${p.id}" aria-label="Ask ${esc(p.name)}'s family on WhatsApp">${ic('chat')}<span>${label || 'Ask'}</span></a>` : '';
 const askList = () => B.players.filter(p => missOf(p).length && (U.pb === 'all' || p.batch === U.pb));
 const askQueue = () => askList().filter(p => !p.dreq || T.date(p.dreq) !== B.today);
+const dAll = () => B.dall || (LIVE ? '' : location.origin + '/d/demo');
 const askState = p => p.dfill && (!p.dreq || p.dfill > p.dreq) ? `Family added details ${when(p.dfill).toLowerCase()}` : p.dreq ? `Asked ${when(p.dreq).toLowerCase()}` : 'Not asked yet';
 /* academy logo (1.19.0): falls back to initials */
 const acLogo = cls => B && B.academy.logo ? `<img class="av ac-logo ${cls || ''}" src="${esc(B.academy.logo)}" alt="${esc(B.academy.name)} logo">` : av(B ? B.academy.name : '', cls);
@@ -241,7 +246,7 @@ async function refresh(silent) {
 async function liveUpdate() {
   const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (U.modal || typing || drag) { U.stale = true; return; }
-  const key = () => B && [B.academy.id, B.v].concat((B.memberships || []).map(m => m.unread || 0)).join(); /* 1.28.0: new alerts in another academy redraw too */
+  const key = () => B && [B.academy.id, B.v].concat((B.memberships || []).map(m => m.unread || 0)).join(); /* 1.29.0: new alerts in another academy redraw too */
   const v = key(); await refresh(true);
   if (!B || key() !== v) rerender();
 }

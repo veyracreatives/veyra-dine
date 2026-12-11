@@ -87,8 +87,11 @@ document.addEventListener('click', async e => {
     lgSave: async () => { const c = $('#lgc'); if (!c) return; let data = c.toDataURL('image/png'); if (data.length > 650000) { U.lg.bg = 'white'; lgDraw(); data = c.toDataURL('image/jpeg', .9); }
       const color = canvasColor(c); try { const r = LIVE ? await API.logo({ data, color }) : await API.act('logo.set', { data, color }); if (r && r.boot) B = r.boot; else await refresh(true); U.modal = null; U.lg = null; rerender(); toast((r && r.msg) || 'Logo saved'); } catch (er) { fail(er); } },
     askAll: () => openModal({ t: 'askAll' }),
-    dAsked: () => { const ids = [d.p]; act('details.asked', { pids: ids }, { keep: true, quiet: true }); },
-    askNext: () => { const p = askQueue()[0]; if (!p) return toast('Everyone in this list was asked today'); window.open(waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p))), '_blank', 'noopener'); act('details.asked', { pids: [p.id] }, { keep: true, quiet: true }); },
+    dAsked: () => { const ids = [d.p]; act('details.asked', { pids: ids }, { keep: true, quiet: !!(e && e.target && e.target.closest && e.target.closest('a')) }); },
+    askNext: () => { const p = askQueue()[0]; if (!p) return toast('Everyone in this list was asked today'); waOpen(waHref(p.parentPhone, C.missMsg(B.academy.name, p, dLink(p)))); act('details.asked', { pids: [p.id] }, { keep: true, quiet: true }); },
+    dAllCopy: () => copy(C.missAllMsg(B.academy.name, dAll()), 'Message copied. Paste it in your WhatsApp group or broadcast list'),
+    dAllAsked: () => { const ids = askList().filter(p => p.parentPhone).map(p => p.id); if (ids.length) act('details.asked', { pids: ids }, { keep: true }); },
+    dAllNew: () => { if (confirm('Stop the old group link and make a new one? Families who open the old link will be asked to get a new one.')) act('details.newall', {}, { keep: true }); },
     dCopy: () => { const p = player(d.p); if (p) copy(C.missMsg(B.academy.name, p, dLink(p)), 'Message with link copied'); },
     dNewLink: () => act('details.newlink', { pid: d.p }, { keep: true }),
     myDetails: () => openModal({ t: 'myDetails', p: d.p }),
@@ -242,6 +245,7 @@ document.addEventListener('input', e => { if (e.target.id === 'lg-z' && U.lg) { 
 document.addEventListener('change', e => { if (e.target.id === 'lg-file' && e.target.files[0]) { lgLoad(e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'fq') { U.fq = t.value; const pos = t.selectionStart; rerender(); const n = $('#fq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
   if (t.id === 'pq') { U.pq = t.value; const pos = t.selectionStart; rerender(); const n = $('#pq'); n.focus(); n.setSelectionRange(pos, pos); }
   if (t.id === 'aq') { U.aq = t.value; $('#board').innerHTML = boardHTML(); }
   if (t.id === 'tpl') { const p = B.players.find(x => (x.bills || []).some(b => b.st === 'due' || b.st === 'overdue')); if (p) { const b = p.bills.find(x => x.st === 'due' || x.st === 'overdue'); $('#tplPrev').textContent = C.fillTpl({ settings: { tpl: t.value }, name: B.academy.name }, p, b, p.owes); } }

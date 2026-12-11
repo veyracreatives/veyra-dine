@@ -178,7 +178,7 @@ function childTabs() {
   const k = kids(); if (!k.some(p => p.id === U.child)) U.child = (k[0] || {}).id;
   return k.length > 1 ? `<div class="child-tabs" role="group" aria-label="Child">${k.map(x => `<button type="button" data-act="child" data-p="${x.id}" aria-pressed="${U.child === x.id}">${jersey(x)}${esc(first(x.name))}</button>`).join('')}</div>` : '';
 }
-/* 1.28.0: a parent whose children are in different academies (one skates, one plays football) sees the other academy and its new alerts here */
+/* 1.29.0: a parent whose children are in different academies (one skates, one plays football) sees the other academy and its new alerts here */
 function otherAcademies() {
   return (B.memberships || []).filter(m => m.role === 'parent' && m.aid !== B.academy.id).map(m => `<button type="button" class="ac-switch" data-act="switchTo" data-aid="${esc(m.aid)}" data-role="parent">${ic('swap')}<span class="grow"><b class="no-tr">${esc(m.name)}</b><small>Your other academy. Tap to open.</small></span>${m.unread ? `<span class="pill p-bad plain">${m.unread} new</span>` : ''}</button>`).join('');
 }

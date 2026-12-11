@@ -127,7 +127,7 @@ function render() {
   const tr = i18nOn(); $('#app').classList.toggle('tr', tr); if (tr) trDom($('#app'));
   document.title = r.view === 'landing' ? 'Sports Academy Management App India | Veyra Academy' : r.view === 'app' ? `${navL(ROLES[r.role].tabs.find(t => t[0] === r.tab)[1])} · ${B.academy.name}` : 'Veyra Academy';
   if (location.hash !== lastView) { lastView = location.hash; if (r.view === 'login' || r.view === 'signup') mountGoogle(); }
-  if (r.view === 'app' && B) setTimeout(maybeGuide, 700);
+  if (r.view === 'app' && B) { findMount(); setTimeout(maybeGuide, 700); }
 }
 /* ---------- quick guide: first open, one per role, replay from the ? button or the menu ---------- */
 const gKey = () => B ? `acad_${B.me.role}_${B.academy.id}_${B.me.uid || B.me.email || B.me.name}` : '';
@@ -178,6 +178,39 @@ function maybeGuide() {
   startGuide();
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+/* 1.28.0: search on every page and every long pop-up list. Any page (or pop-up) with 6+ rows gets a search box that
+   filters its rows as you type: players, staff, parents, attendance, batches, notices, health, kit, salaries, offers...
+   Pages with their own search (Players, Fees, Admissions) keep theirs. Press / to jump to the search box. */
+const FIND_ROWS = '.list > .row, .list > .session, .list > .notice, .mark-list > .mark, .grid > .tcard, .grid > .card:not(.kpi):not(:has(.list)):not(:has(table)):not(:has(.grid)), table tbody > tr, .find-item';
+const findKey = sc => location.hash + (sc.closest('.modal') && U.modal ? ':' + U.modal.t : '');
+function findApply(sc) {
+  const box = sc.querySelector('.gfind'), q = String((U.gq || {})[findKey(sc)] || '').trim().toLowerCase(); if (!box) return;
+  const words = q.split(/\s+/).filter(Boolean), digits = q.replace(/\D/g, '');
+  let n = 0, shown = 0;
+  sc.querySelectorAll(FIND_ROWS).forEach(r => {
+    if (r.querySelector('.empty') || r.closest('.gfind')) return; n++;
+    const t = (r.textContent + ' ' + (r.dataset.find || '')).toLowerCase(), td = t.replace(/\D/g, '');
+    const ok = !words.length || words.every(w => t.includes(w)) || (digits.length >= 4 && td.includes(digits));
+    r.classList.toggle('find-hide', !ok); if (ok) shown++;
+  });
+  const st = box.querySelector('.gfind-n'); if (st) st.textContent = words.length ? (shown ? `${shown} of ${n}` : 'Nothing matches') : '';
+}
+function findMount() {
+  const scopes = [];
+  const c = $('.content'); if (c && !/-home$|^#(admin|manager|coach|parent)$/.test(location.hash) && !c.querySelector('#pq, #fq, #aq')) scopes.push([c, c.querySelector('.page-head')]);
+  const mb = $('.modal .card-b'); if (mb && !mb.querySelector('#pq, #fq, #aq')) scopes.push([mb, null]);
+  scopes.forEach(([sc, after]) => {
+    const rows = [...sc.querySelectorAll(FIND_ROWS)].filter(r => !r.querySelector('.empty'));
+    if (rows.length < 6) return;
+    const key = findKey(sc), v = (U.gq = U.gq || {})[key] || '';
+    const el = document.createElement('div'); el.className = 'gfind';
+    el.innerHTML = `<label class="search" for="${sc.closest('.modal') ? 'gq-m' : 'gq-p'}">${ic('search')}<input class="input" id="${sc.closest('.modal') ? 'gq-m' : 'gq-p'}" type="search" data-gfind autocomplete="off" placeholder="Search name, parent, phone…" value="${esc(v)}" aria-label="Search"></label><span class="gfind-n faint" aria-live="polite"></span>`;
+    if (after) after.after(el); else { const l = rows[0].closest('.list, table, .mark-list, .grid'); if (l && l.parentElement === sc) l.before(el); else sc.prepend(el); }
+    findApply(sc);
+  });
+}
+document.addEventListener('input', e => { const t = e.target; if (!t.matches || !t.matches('[data-gfind]')) return; const sc = t.closest('.modal .card-b') || t.closest('.content'); (U.gq = U.gq || {})[findKey(sc)] = t.value; findApply(sc); });
+document.addEventListener('keydown', e => { if (e.key !== '/' || e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) || e.target.isContentEditable) return; const i = $('.modal [data-gfind]') || $('[data-gfind], #pq, #fq, #aq'); if (i) { e.preventDefault(); i.focus(); i.select(); } });
 function countUp() {
   const c = $('.content'); if (!c) return; c.classList.add('enter');
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

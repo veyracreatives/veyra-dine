@@ -43,6 +43,7 @@ C.missingOf = p => { const m = [], n = String(p.parentName || '').trim(), md = p
   if (!p.dob) m.push('dob'); if (!md.ename || !md.ephone) m.push('emerg'); return m; };
 C.MISS_SHORT = { parent: 'parent name', email: 'parent email', phone: 'WhatsApp number', dob: 'date of birth', emerg: 'emergency contact' };
 C.missText = keys => { const l = keys.map(k => C.MISS_SHORT[k] || k); return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || ''; };
+C.missAllMsg = (acName, link) => `Hi, this is ${acName}. We are missing a few details for some players, like the emergency contact or date of birth.\n\nPlease check here (1 minute, no login needed). Type your WhatsApp number and your child's first name, and fill in only what is asked:\n${link}\n\nThank you!`;
 C.missMsg = (acName, p, link) => `Hi${C.missingOf(p).includes('parent') ? '' : ' ' + String(p.parentName).split(' ')[0]}, this is ${acName}. We are missing a few details for ${p.name}: ${C.missText(C.missingOf(p))}.\n\nPlease fill them here (1 minute, no login needed):\n${link}\n\nThank you!`;
 C.TINTS = ['blue', 'green', 'red', 'lime', 'slate'];
 C.DRILLS = [
@@ -969,6 +970,7 @@ def('details.fill', ['link', 'parent'], (ac, ctx, p, env) => {
   return { msg: left.length ? 'Saved. Thank you!' : 'All details are in. Thank you!', data: { got, left } };
 });
 def('details.asked', AM, (ac, ctx, p) => { const ids = Array.isArray(p.pids) ? p.pids.slice(0, 500) : [p.pid]; let n = 0; ids.forEach(id => { const pl = playerOf(ac, id); if (pl) { pl.dreq = ctx.now; n++; } }); return { msg: n === 1 ? 'Marked as asked' : `${n} marked as asked` }; });
+def('details.newall', AM, ac => { ac.dgv = (ac.dgv || 0) + 1; return { msg: 'Old group link stopped. Share the new one.' }; });
 def('details.newlink', AM, (ac, ctx, p) => { const pl = playerOf(ac, p.pid) || err('Player not found'); pl.dv = (pl.dv || 0) + 1; return { msg: 'Old link stopped. Send the new one.' }; });
 def('doc.set', ['admin', 'manager', 'parent'], (ac, ctx, p) => {
   const pl = playerOf(ac, p.pid) || err('Player not found'); if (ctx.role === 'parent' && pl.parentUid !== ctx.uid) err('Not your child', 403);

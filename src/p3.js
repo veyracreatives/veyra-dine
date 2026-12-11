@@ -178,7 +178,11 @@ function childTabs() {
   const k = kids(); if (!k.some(p => p.id === U.child)) U.child = (k[0] || {}).id;
   return k.length > 1 ? `<div class="child-tabs" role="group" aria-label="Child">${k.map(x => `<button type="button" data-act="child" data-p="${x.id}" aria-pressed="${U.child === x.id}">${jersey(x)}${esc(first(x.name))}</button>`).join('')}</div>` : '';
 }
-function noKids() { return `<div class="card"><div class="card-b">${empty('parent', 'Your academy has not linked a child to this email yet. Ask them to add your email to your child.')}</div></div>`; }
+/* 1.29.0: a parent whose children are in different academies (one skates, one plays football) sees the other academy and its new alerts here */
+function otherAcademies() {
+  return (B.memberships || []).filter(m => m.role === 'parent' && m.aid !== B.academy.id).map(m => `<button type="button" class="ac-switch" data-act="switchTo" data-aid="${esc(m.aid)}" data-role="parent">${ic('swap')}<span class="grow"><b class="no-tr">${esc(m.name)}</b><small>Your other academy. Tap to open.</small></span>${m.unread ? `<span class="pill p-bad plain">${m.unread} new</span>` : ''}</button>`).join('');
+}
+function noKids() { return `${otherAcademies()}<div class="card"><div class="card-b">${empty('parent', 'Your academy has not linked a child to this email yet. Ask them to add your email to your child.')}</div></div>`; }
 function nextSession(p) { const b = batch(p.batch); for (const [d, ids] of B.week) { if (!ids.includes(b.id)) continue; if (d === B.today && (todayMarks(b.id))) continue; return d; } return null; }
 function openBills(p) { return (p.bills || []).filter(b => b.st === 'due' || b.st === 'overdue' || b.st === 'verify'); }
 function feeCard(p, big) {
@@ -195,7 +199,7 @@ function parentHome() {
   const inj = B.injuries.find(i => i.pid === p.id && i.status !== 'fit');
   const ups = []; B.tournaments.forEach(t => t.matches.forEach(m => { if (!m.score && m.date >= B.today && (t.squad.includes(p.id) || t.batch === p.batch)) ups.push({ t, m }); })); ups.sort((x, y) => (x.m.date + x.m.time).localeCompare(y.m.date + y.m.time));
   const pm = missOf(p).filter(k => k !== 'email');
-  return `${tabs}
+  return `${otherAcademies()}${tabs}
   ${pm.length ? `<div class="banner warn"><span class="grow"><b>${esc(B.academy.name)} needs a few details</b> for ${esc(first(p.name))}: ${esc(C.missText(pm))}.</span><button class="btn btn-primary btn-sm" type="button" data-act="myDetails" data-p="${p.id}">Add now</button></div>` : ''}
   <div class="hero-card glow"><div class="who">${jersey(p, 'lg')}<div><span class="label">${esc(b.name)}</span><h2 class="disp" style="font-size:36px;margin-top:6px">${esc(p.name)}</h2><small style="font-size:13px">${/^coach\b/i.test(coachName(b)) ? "" : "Coach "}${esc(coachName(b))} · ${esc(ground(b.ground).name)}</small>${mapUrl(ground(b.ground)) ? `<a class="dir-link" href="${esc(mapUrl(ground(b.ground)))}" target="_blank" rel="noopener">${ic('pin')}Directions</a>` : ''}</div></div>
   <div class="divider"></div><div class="between"><div><span class="label">Next session</span><b style="display:block;font-size:17px;margin-top:6px">${nx ? (nx === B.today ? 'Today' : T.dayShort(nx)) + ', ' + T.t12(b.time) : 'Not scheduled'}</b></div>${mk ? `<span class="pill ${mk === 'A' ? 'p-bad' : mk === 'L' ? 'p-warn' : 'p-ok'}">${{ P: 'Present today', L: 'Late today', A: 'Absent today' }[mk]}</span>` : ''}</div></div>
@@ -226,7 +230,7 @@ function parentFees() {
   if (!kids().length) return noKids();
   const tabs = childTabs(); const p = player(U.child);
   const ob = openBills(p); const paid = (B.payments || []).filter(x => x.pid === p.id);
-  return `${tabs}<div><h2 style="font-size:24px">Fees</h2><p class="muted" style="margin-top:4px">${inr(p.fee)} a month · due on the ${ord(B.academy.dueDay)} · late fee ${inr(B.academy.lateFee)} after the ${ord(B.academy.lateAfter)}</p></div>
+  return `${otherAcademies()}${tabs}<div><h2 style="font-size:24px">Fees</h2><p class="muted" style="margin-top:4px">${inr(p.fee)} a month · due on the ${ord(B.academy.dueDay)} · late fee ${inr(B.academy.lateFee)} after the ${ord(B.academy.lateAfter)}</p></div>
   ${feeCard(p, true)}
   ${familyFees()}
   <div class="note">${ic('rupee')}<span>Paid in cash to the coach or the office? That counts too. The academy marks it paid and you get a receipt here.</span></div>

@@ -246,8 +246,9 @@ async function refresh(silent) {
 async function liveUpdate() {
   const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (U.modal || typing || drag) { U.stale = true; return; }
-  const v = B && B.v; await refresh(true);
-  if (!B || B.v !== v) rerender();
+  const key = () => B && [B.academy.id, B.v].concat((B.memberships || []).map(m => m.unread || 0)).join(); /* 1.29.0: new alerts in another academy redraw too */
+  const v = key(); await refresh(true);
+  if (!B || key() !== v) rerender();
 }
 
 /* ---------- routes ---------- */
@@ -282,8 +283,8 @@ function route() {
   if (h.startsWith('reset-')) return { view: 'reset', token: h.slice(6) };
   if (/^applogin-[\w-]{43}$/.test(h) && LIVE && !WINAPP) return { view: 'applogin', c: h.slice(9) };
   if (/^appcode-[\w-]{43}$/.test(h) && LIVE && WINAPP) return { view: 'appcode', code: h.slice(8) };
-  const [r, t] = h.split('-');
-  if (ROLES[r]) return { view: 'app', role: r, tab: ROLES[r].tabs.some(x => x[0] === t) ? t : 'home' };
+  const [r, t, aid] = h.split('-');
+  if (ROLES[r]) return { view: 'app', role: r, aid, tab: ROLES[r].tabs.some(x => x[0] === t) ? t : 'home' };
   if (r === 'app') return { view: 'home' };
   if (['login', 'signup', 'forgot'].includes(r)) return { view: r };
   return { view: 'landing' };
@@ -372,7 +373,7 @@ function shell(role, tab, body) {
   const planBox = role === 'admin' ? `<div class="plan-box"><div class="between"><b>${P.type === 'trial' ? 'Free trial' : P.type === 'yearly' ? 'Yearly plan' : 'Monthly plan'}</b><span class="mono faint" style="font-size:11px">${P.active ? P.daysLeft + ' DAYS LEFT' : 'ENDED'}</span></div><div class="meter"><i style="width:${Math.max(4, Math.min(100, P.daysLeft / (P.type === 'yearly' ? 365 : P.type === 'monthly' ? 30 : CFG.plans.trial) * 100))}%"></i></div><small>${P.type === 'trial' ? `Then ${inr(CFG.plans.monthly)}/month or ${inr(CFG.plans.yearly)}/year.` : 'Paid until ' + T.full(T.date(P.until))}</small>${P.type === 'trial' || P.daysLeft < 8 ? `<a class="btn btn-primary btn-sm" href="#admin-setup">${P.type === 'trial' ? 'Choose a plan' : 'Renew'}</a>` : ''}</div>` : '';
   const ms = (B.memberships || []);
   const menuItems = !LIVE ? `${Object.entries(ROLES).map(([k, v]) => `<a href="#${k}" role="menuitem" ${k === role ? 'aria-current="true"' : ''}>${v.label} app<small>${{ admin: 'Nikhil (owner)', manager: 'Priya', coach: 'Arjun', parent: 'Sneha (parent)' }[k]}</small></a>`).join('')}${CFG.hosted ? '' : '<a href="hq.html" role="menuitem">Veyra HQ<small>Veyra only</small></a>'}<a href="${SITE()}" role="menuitem">Back to website</a><a href="${SITE()}#signup" role="menuitem">Start free trial</a><a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a href="/guide" role="menuitem" target="_blank" rel="noopener">${ic('board')}Help guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a><a role="menuitem" data-act="resetDemo">${ic('swap')}Reset demo data</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`
-    : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a href="/guide" role="menuitem" target="_blank" rel="noopener">${ic('board')}Help guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a>${WINAPP ? `<a role="menuitem" data-act="winapp">${ic('laptop')}App & updates</a>` : `<a role="menuitem" data-act="install">${ic('phone')}Install the app</a>`}<a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
+    : `${ms.length > 1 ? ms.map(m => `<a role="menuitem" data-act="switchTo" data-aid="${m.aid}" data-role="${m.role}" ${m.aid === B.academy.id && m.role === role ? 'aria-current="true"' : ''}>${esc(m.name)}${m.unread ? ` <span class="pill p-bad plain">${m.unread} new</span>` : ''}<small>${ROLES[m.role].label} app</small></a>`).join('') : ''}<a role="menuitem" data-act="guide">${ic('spark')}Quick guide</a><a href="/guide" role="menuitem" target="_blank" rel="noopener">${ic('board')}Help guide</a><a role="menuitem" data-act="account">${ic('key')}My account</a>${WINAPP ? `<a role="menuitem" data-act="winapp">${ic('laptop')}App & updates</a>` : `<a role="menuitem" data-act="install">${ic('phone')}Install the app</a>`}<a href="#" role="menuitem">Website</a><a role="menuitem" data-act="logout">${ic('logout')}Log out</a>`;
   return `<div class="shell">
   <aside class="side"><a class="brand" href="#${role}">${logo()}<div><b>VEYRA ACADEMY</b><small>${R.label} app</small></div></a>
     ${role === 'parent' && !B.academy.logo ? '' : `<div class="academy">${acLogo('sm')}<div><b>${esc(B.academy.name)}</b><small>${esc(B.academy.place)}</small></div></div>`}
@@ -382,7 +383,7 @@ function shell(role, tab, body) {
   <div class="main">
     <header class="top">${B.academy.logo ? `<img class="m-brand ac-logo-m" src="${esc(B.academy.logo)}" alt="${esc(B.academy.name)} logo">` : logo('m-brand')}<h1>${navL(cur[1])}</h1>
       <div class="top-actions">
-        <div class="role-switch"><button class="btn btn-ghost btn-sm" type="button" data-act="menu" aria-expanded="${U.menu}">${ic(LIVE ? 'players' : 'swap')}<span class="hide-sm">${LIVE ? esc(first(B.me.name)) : 'Preview as ' + R.label}</span><span class="sr">Menu</span></button>
+        <div class="role-switch"><button class="btn btn-ghost btn-sm" type="button" data-act="menu" aria-expanded="${U.menu}">${ic(LIVE ? 'players' : 'swap')}<span class="hide-sm">${LIVE ? esc(first(B.me.name)) : 'Preview as ' + R.label}</span><span class="sr">Menu</span>${ms.some(m => m.unread && m.aid !== B.academy.id) ? '<span class="dot-n" aria-hidden="true"></span>' : ''}</button>
         ${U.menu ? `<div class="menu" role="menu">${menuItems}</div>` : ''}</div>
         ${langPicker()}<button class="icon-btn guide-btn" type="button" data-act="guide" aria-label="Quick guide" title="Quick guide">?</button><button class="icon-btn" type="button" data-act="bell" aria-label="Notifications${B.unread ? ', ' + B.unread + ' new' : ''}">${ic('bell')}${B.unread ? `<span class="dot-n">${B.unread > 9 ? '9+' : B.unread}</span>` : ''}</button>
       </div>
@@ -779,7 +780,11 @@ function childTabs() {
   const k = kids(); if (!k.some(p => p.id === U.child)) U.child = (k[0] || {}).id;
   return k.length > 1 ? `<div class="child-tabs" role="group" aria-label="Child">${k.map(x => `<button type="button" data-act="child" data-p="${x.id}" aria-pressed="${U.child === x.id}">${jersey(x)}${esc(first(x.name))}</button>`).join('')}</div>` : '';
 }
-function noKids() { return `<div class="card"><div class="card-b">${empty('parent', 'Your academy has not linked a child to this email yet. Ask them to add your email to your child.')}</div></div>`; }
+/* 1.29.0: a parent whose children are in different academies (one skates, one plays football) sees the other academy and its new alerts here */
+function otherAcademies() {
+  return (B.memberships || []).filter(m => m.role === 'parent' && m.aid !== B.academy.id).map(m => `<button type="button" class="ac-switch" data-act="switchTo" data-aid="${esc(m.aid)}" data-role="parent">${ic('swap')}<span class="grow"><b class="no-tr">${esc(m.name)}</b><small>Your other academy. Tap to open.</small></span>${m.unread ? `<span class="pill p-bad plain">${m.unread} new</span>` : ''}</button>`).join('');
+}
+function noKids() { return `${otherAcademies()}<div class="card"><div class="card-b">${empty('parent', 'Your academy has not linked a child to this email yet. Ask them to add your email to your child.')}</div></div>`; }
 function nextSession(p) { const b = batch(p.batch); for (const [d, ids] of B.week) { if (!ids.includes(b.id)) continue; if (d === B.today && (todayMarks(b.id))) continue; return d; } return null; }
 function openBills(p) { return (p.bills || []).filter(b => b.st === 'due' || b.st === 'overdue' || b.st === 'verify'); }
 function feeCard(p, big) {
@@ -796,7 +801,7 @@ function parentHome() {
   const inj = B.injuries.find(i => i.pid === p.id && i.status !== 'fit');
   const ups = []; B.tournaments.forEach(t => t.matches.forEach(m => { if (!m.score && m.date >= B.today && (t.squad.includes(p.id) || t.batch === p.batch)) ups.push({ t, m }); })); ups.sort((x, y) => (x.m.date + x.m.time).localeCompare(y.m.date + y.m.time));
   const pm = missOf(p).filter(k => k !== 'email');
-  return `${tabs}
+  return `${otherAcademies()}${tabs}
   ${pm.length ? `<div class="banner warn"><span class="grow"><b>${esc(B.academy.name)} needs a few details</b> for ${esc(first(p.name))}: ${esc(C.missText(pm))}.</span><button class="btn btn-primary btn-sm" type="button" data-act="myDetails" data-p="${p.id}">Add now</button></div>` : ''}
   <div class="hero-card glow"><div class="who">${jersey(p, 'lg')}<div><span class="label">${esc(b.name)}</span><h2 class="disp" style="font-size:36px;margin-top:6px">${esc(p.name)}</h2><small style="font-size:13px">${/^coach\b/i.test(coachName(b)) ? "" : "Coach "}${esc(coachName(b))} · ${esc(ground(b.ground).name)}</small>${mapUrl(ground(b.ground)) ? `<a class="dir-link" href="${esc(mapUrl(ground(b.ground)))}" target="_blank" rel="noopener">${ic('pin')}Directions</a>` : ''}</div></div>
   <div class="divider"></div><div class="between"><div><span class="label">Next session</span><b style="display:block;font-size:17px;margin-top:6px">${nx ? (nx === B.today ? 'Today' : T.dayShort(nx)) + ', ' + T.t12(b.time) : 'Not scheduled'}</b></div>${mk ? `<span class="pill ${mk === 'A' ? 'p-bad' : mk === 'L' ? 'p-warn' : 'p-ok'}">${{ P: 'Present today', L: 'Late today', A: 'Absent today' }[mk]}</span>` : ''}</div></div>
@@ -827,7 +832,7 @@ function parentFees() {
   if (!kids().length) return noKids();
   const tabs = childTabs(); const p = player(U.child);
   const ob = openBills(p); const paid = (B.payments || []).filter(x => x.pid === p.id);
-  return `${tabs}<div><h2 style="font-size:24px">Fees</h2><p class="muted" style="margin-top:4px">${inr(p.fee)} a month · due on the ${ord(B.academy.dueDay)} · late fee ${inr(B.academy.lateFee)} after the ${ord(B.academy.lateAfter)}</p></div>
+  return `${otherAcademies()}${tabs}<div><h2 style="font-size:24px">Fees</h2><p class="muted" style="margin-top:4px">${inr(p.fee)} a month · due on the ${ord(B.academy.dueDay)} · late fee ${inr(B.academy.lateFee)} after the ${ord(B.academy.lateAfter)}</p></div>
   ${feeCard(p, true)}
   ${familyFees()}
   <div class="note">${ic('rupee')}<span>Paid in cash to the coach or the office? That counts too. The academy marks it paid and you get a receipt here.</span></div>
@@ -1052,6 +1057,11 @@ function render() {
   if (r.view === 'home') return go(B ? B.me.role : 'login');
   if (r.view === 'app') {
     if (!B) { if (!LIVE) { DemoAPI.loginAs(r.role).then(() => refresh()).then(() => { render(); countUp(); }); return; } return go('login'); }
+    if (r.aid) { /* a phone alert from another of this person's academies opens that academy */
+      const to = LIVE && r.aid !== B.academy.id && (B.memberships || []).find(x => x.aid === r.aid && x.role === r.role);
+      history.replaceState(null, '', `#${r.role}-${r.tab}`);
+      if (to) { API.switchTo(to.aid, to.role).then(() => refresh()).catch(() => {}).then(() => { render(); countUp(); }); return; }
+    }
     if (B.me.role !== r.role) {
       if (!LIVE) { DemoAPI.loginAs(r.role).then(() => refresh()).then(() => { U.draft = {}; U.prog = {}; render(); countUp(); }); return; }
       const m = (B.memberships || []).find(x => x.aid === B.academy.id && x.role === r.role);
@@ -1901,6 +1911,7 @@ All parents|सभी पेरेंट्स|सर्व पालक
 e.g. Kit day on Saturday|जैसे: शनिवार को किट डे|उदा. शनिवारी किट डे
 What should they know?|उन्हें क्या जानना चाहिए?|त्यांना काय कळायला हवे?
 Next session|अगला सेशन|पुढचे सेशन
+Your other academy. Tap to open.|आपकी दूसरी अकादमी। खोलने के लिए टैप करें।|तुमची दुसरी अकादमी. उघडण्यासाठी टॅप करा.
 See calendar|कैलेंडर देखें|कॅलेंडर पाहा
 No matches coming up.|अभी कोई मैच नहीं है।|सध्या कोणताही सामना नाही.
 Child|बच्चा|मूल
@@ -2080,6 +2091,7 @@ const I18P = [
   [/^⚽ (\d+) goals?$/, (m, a) => ({ hi: `⚽ ${a} गोल`, mr: `⚽ ${a} गोल` })],
   [/^⭐ Player of the match ×(\d+)$/, (m, a) => ({ hi: `⭐ मैन ऑफ़ द मैच ×${a}`, mr: `⭐ सामनावीर ×${a}` })],
   [/^Preview as (\w+)$/, (m, a) => ({ hi: `${I18N.hi[a] || a} के रूप में देखें`, mr: `${I18N.mr[a] || a} म्हणून पाहा` })],
+  [/^(\d+) new$/, (m, a) => ({ hi: `${a} नए`, mr: `${a} नवीन` })],
   [/^(\d+) waiting to send$/, (m, a) => ({ hi: `${a} भेजना बाकी`, mr: `${a} पाठवणे बाकी` })]
 ];
 function trS(s) {

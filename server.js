@@ -230,7 +230,7 @@ function startSession(res, uid, pick) {
 function me(s) { const u = db.users[s.uid]; return { uid: u.id, role: s.role, sid: s.sid, name: u.name, email: u.email }; }
 function bootFor(s) {
   const ac = db.academies[s.aid];
-  const memberships = db.mem.filter(m => m.uid === s.uid).map(m => ({ aid: m.aid, role: m.role, name: (db.academies[m.aid] || {}).name }));
+  const memberships = db.mem.filter(m => m.uid === s.uid && db.academies[m.aid]).map(m => ({ aid: m.aid, role: m.role, name: db.academies[m.aid].name, unread: m.aid === s.aid ? 0 : C.unread(db.academies[m.aid], me(m)) }));
   const extra = { memberships, pushKey: db.push.pub };
   if (s.role === 'admin' || s.role === 'manager') extra.offerPhones = pushUids(ac.id).filter(u => !(ac.offerMute || {})[u]).length;
   const bt = C.boot(ac, me(s), Date.now(), extra); if (s.role === 'admin' || s.role === 'manager') { const pr = PROMO.forAcademy(ac, s.role); if (pr) bt.promo = pr; }
@@ -739,7 +739,7 @@ const server = http.createServer(async (req, res) => {
     if (MK.match(p)) return await MK.handle(req, res, p, M, u); // marketplace pages + /api/mk/* + /api/hq/mk
 
     if (p.startsWith('/api/')) {
-      if (p === '/api/events') { const s = session(req); if (!s) return bad(res, 'Log in', 401); res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' }); res.write(': hi\n\n'); sub(s.aid, res); req.on('close', () => subs.get(s.aid) && subs.get(s.aid).delete(res)); return; }
+      if (p === '/api/events') { const s = session(req); if (!s) return bad(res, 'Log in', 401); res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' }); res.write(': hi\n\n'); /* 1.29.0: someone in two academies hears from both */ const aids = [...new Set([s.aid].concat(db.mem.filter(m => m.uid === s.uid).map(m => m.aid)))]; aids.forEach(a => sub(a, res)); req.on('close', () => aids.forEach(a => subs.get(a) && subs.get(a).delete(res))); return; }
       if (p === '/api/boot' && M === 'GET') { const s = session(req); if (!s) return bad(res, 'Log in', 401); WIN.seen(s, req.headers['user-agent']); const U = db.users[s.uid]; if (!U.seen || Date.now() - U.seen > 600e3) { U.seen = Date.now(); save(); } return send(res, 200, { boot: bootFor(s) }); }
       if (p.startsWith('/api/file/') && M === 'GET') {
         const s = session(req); const f = own(db.files, p.slice(10)); if (!s || !f) return bad(res, 'Not found', 404);

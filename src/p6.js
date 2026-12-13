@@ -60,6 +60,7 @@ document.addEventListener('click', async e => {
     reject: () => openModal({ t: 'reject', id: d.id }),
     saveReject: () => act('fee.reject', { id: M.id, why: val('rj-w') }),
     feeFilter: () => { U.feeFilter = d.v; rerender(); },
+    cfFilter: () => { U.cff = d.v; rerender(); },
     markPaid: () => openModal({ t: 'cash', p: d.p, m: d.m }),
     cash: () => openModal({ t: 'cash' }),
     saveCash: () => act('fee.record', { pid: val('c-p'), m: val('c-m'), via: val('c-how'), amt: val('c-amt') }),
@@ -245,6 +246,7 @@ document.addEventListener('input', e => { if (e.target.id === 'lg-z' && U.lg) { 
 document.addEventListener('change', e => { if (e.target.id === 'lg-file' && e.target.files[0]) { lgLoad(e.target.files[0]); e.target.value = ''; } });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'cfq') { U.cfq = t.value; const pos = t.selectionStart; rerender(); const n = $('#cfq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
   if (t.id === 'fq') { U.fq = t.value; const pos = t.selectionStart; rerender(); const n = $('#fq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
   if (t.id === 'pq') { U.pq = t.value; const pos = t.selectionStart; rerender(); const n = $('#pq'); n.focus(); n.setSelectionRange(pos, pos); }
   if (t.id === 'aq') { U.aq = t.value; $('#board').innerHTML = boardHTML(); }

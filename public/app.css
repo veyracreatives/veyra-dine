@@ -671,3 +671,7 @@ html.is-win .hero-win{display:flex !important}
 
 /* 1.28.0 search on every page */
 .gfind{display:flex;align-items:center;gap:10px;margin:0 0 14px}.gfind .search{flex:1 1 auto;max-width:460px}.gfind-n{font-size:12.5px;white-space:nowrap}.modal .gfind{margin:0 0 12px}.find-hide{display:none!important}
+/* 1.29.3: steps for Send to everyone at once */
+.send-steps{margin:10px 0 6px;padding:0;list-style:none;counter-reset:ss;display:grid;gap:6px}
+.send-steps li{counter-increment:ss;position:relative;padding-left:30px;font-size:13.5px;line-height:1.45;color:var(--ink2,#3B4A5C)}
+.send-steps li:before{content:counter(ss);position:absolute;left:0;top:0;width:21px;height:21px;border-radius:7px;background:var(--brand,#0B5EAA);color:#fff;font:700 12px/21px Inter,system-ui,sans-serif;text-align:center}

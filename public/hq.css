@@ -404,3 +404,4 @@ body:has(.scrim) .ov-hero-bg,body:has(.scrim) .ov-pin.hot .ov-dot::after{animati
   .lock .disp{font-size:38px!important}
 }
 @media (prefers-reduced-motion:reduce){.ov-hero-bg,.lock::before,.ov-pin.hot .ov-dot::after{animation:none!important}.content.enter *,.ov-pin,.modal,.scrim,.lock form{animation:none!important}}
+.undo-sale{margin-left:8px;height:28px;padding:0 10px}

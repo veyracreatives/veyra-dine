@@ -501,7 +501,7 @@ function page(mode) {
   return h;
 }
 function staticFile(res, rel) {
-  if (/^(hq\.html|hq\.js|hq-market\.js|index\.html)$/.test(rel)) return false;
+  if (/^(hq\.html|hq\.js|hq\.css|hq-market\.js|index\.html)$|^hq-assets\//.test(rel)) return false; // HQ screens live only in the HQ Windows app
   const f = path.normalize(path.join(PUB, rel)); if (!f.startsWith(PUB + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return false;
   const ext = path.extname(f); const long = /\.(png|svg|css|js|webp)$/.test(ext) && rel !== 'sw.js';
   send(res, 200, fs.readFileSync(f), MIME[ext] || 'application/octet-stream', { 'cache-control': long ? 'public, max-age=86400' : 'no-cache' }); return true;

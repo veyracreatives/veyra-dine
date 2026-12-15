@@ -124,7 +124,7 @@
 
   /* ---------- state ---------- */
   const S = { locked: true, setup: false, tab: 'home', st: null, q: '', filter: 'all', lastKey: null, modal: null, err: '', busy: false, saleMonth: '',
-    va: null, vaDays: 30, vaFilter: 'all', vaQ: '', vaShow: 40, vaAllBtns: false, vaErr: '', users: null, usErr: '', ins: null, insErr: '', insQ: '', emF: { days: 7, kind: '', st: '', sport: '', q: '' }, emShow: 60, em: null, emErr: '', emPv: null, emPvErr: '', emTo: '', uq: '', urole: 'owner', usShow: 50, seo: null, seoErr: '', seoBusy: '', seoG: null, seoB: null, seoP: {}, seoI: null, seoDays: 28, kq: '', kAll: false, seoSites: null };
+    va: null, vaDays: 30, vaFilter: 'all', vaQ: '', vaShow: 40, vaAllBtns: false, vaErr: '', users: null, usErr: '', ins: null, insErr: '', insQ: '', emF: { days: 7, kind: '', st: '', sport: '', q: '' }, emShow: 60, em: null, emErr: '', emPv: null, emPvErr: '', emTo: '', uq: '', urole: 'owner', usShow: 50, seo: null, seoErr: '', seoBusy: '', seoG: null, seoB: null, seoP: {}, seoI: null, seoDays: 28, kq: '', kAll: false, seoSites: null, ovF: 'all', sig: '', navY: null };
   const TABS = [['home', 'Overview', 'home'], ['visitors', 'Visitors', 'chart'], ['users', 'Users', 'players'], ['seo', 'SEO & Google', 'search'], ['insights', 'Data & insights', 'chart'], ['emails', 'Emails', 'mail'], ['promo', 'Ads & tournaments', 'megaphone'], ['academies', 'Academies', 'batch'], ['keys', 'Licence keys', 'key'], ['sales', 'Sales', 'receipt'], ['codes', 'Discount codes', 'tag'], ['plans', 'Plans & prices', 'rupee'], ['settings', 'Settings', 'gear'], ['activity', 'Activity', 'clock']];
   if (window.HQX) TABS.splice(TABS.findIndex(t => t[0] === 'plans'), 0, ...HQX.tabs); // marketplace tab (hq-market.js)
   const PHONE_TABS = ['home', 'visitors', 'users', 'academies'];
@@ -185,6 +185,73 @@
   }
 
   /* ---------- views ---------- */
+  /* ---------- Overview (2.0: glass dashboard over the ground) ---------- */
+  const ST_C = { active: '#7FE0A8', expiring: '#FFCF7A', trial: '#8FD0FF', lapsed: '#FF8C7C', suspended: '#9AAABA' };
+  const inrK = n => { n = Math.round(n || 0); return n >= 1e7 ? '₹' + +(n / 1e7).toFixed(1) + 'Cr' : n >= 1e5 ? '₹' + +(n / 1e5).toFixed(1) + 'L' : n >= 1e3 ? '₹' + +(n / 1e3).toFixed(1) + 'k' : '₹' + n; };
+  const PH = () => '-' + (performance.now() / 1000 % 600).toFixed(2) + 's'; // keeps slow background motion continuous across re-renders
+  const OV_SLOTS = [[52, 48], [26, 66], [74, 74], [50, 88], [70, 34], [19, 90], [84, 90], [26, 38]], OV_SLOTS_SM = [[52, 42], [36, 61], [64, 80]];
+  function ovHero(st, paying, trials) {
+    const anim = S.ovAnim; S.ovAnim = false; const grp = a => { const k = status(a)[0]; return k === 'active' || k === 'expiring' ? 'paid' : k === 'trial' ? 'trial' : k === 'suspended' ? 'paused' : 'ended'; };
+    const n = { all: st.academies.length, paid: 0, trial: 0, ended: 0, paused: 0 }; st.academies.forEach(a => n[grp(a)]++);
+    const f = n[S.ovF] || S.ovF === 'all' || S.ovF === 'paid' || S.ovF === 'trial' ? S.ovF : 'all';
+    const rank = a => { const k = status(a)[0]; return k === 'lapsed' ? 0 : k === 'expiring' ? 1 : k === 'trial' ? 2 : k === 'suspended' ? 3 : 4; };
+    const list = st.academies.filter(a => f === 'all' || grp(a) === f).slice().sort((a, b) => rank(a) - rank(b) || a.until - b.until).slice(0, OV_SLOTS.length);
+    const pins = list.map((a, i) => { const [k, lb] = status(a); const [x, y] = OV_SLOTS[i], [xs, ys] = OV_SLOTS_SM[i] || [50, 50];
+      return `<button class="ov-pin${i === 0 ? ' hot' : ''}${i >= 3 ? ' far' : ''}" type="button" data-act="open" data-id="${a.id}" style="--x:${x}%;--y:${y}%;--xs:${xs}%;--ys:${ys}%;--d:${(.12 + i * .07).toFixed(2)}s;--c:${ST_C[k]}" aria-label="${esc(a.name)}: ${esc(lb)}. Manage"><span class="ov-tag"><b>${esc(a.name)}</b><i>· ${esc(lb)}</i></span><span class="ov-dot"></span></button>`; }).join('');
+    const chip = (k, l) => `<button class="ov-chip" type="button" data-act="ovF" data-v="${k}" aria-pressed="${f === k}">${l} <span>${n[k]}</span></button>`;
+    return `<section class="ov-hero${anim ? ' anim' : ''}" aria-label="Academies" style="--ph:${PH()}"><div class="ov-hero-bg" aria-hidden="true"></div>
+      <div class="ov-hero-t"><span class="label">Academies on Veyra</span><b class="ov-num">${st.academies.length}<small>${paying.length} paying · ${trials.length} on trial</small></b></div>
+      <div class="ov-chips" role="group" aria-label="Show">${chip('all', 'All')}${chip('paid', 'Paid')}${chip('trial', 'Trial')}${n.ended ? chip('ended', 'Ended') : ''}${n.paused ? chip('paused', 'Paused') : ''}</div>
+      ${pins || `<div class="ov-hero-empty">${st.academies.length ? 'No academies here' : 'No academies yet'}</div>`}
+      <div class="ov-legend" aria-hidden="true"><span style="--c:${ST_C.active}">Paid</span><span style="--c:${ST_C.trial}">Trial</span><span style="--c:${ST_C.expiring}">Ending soon</span><span style="--c:${ST_C.lapsed}">Ended</span><span style="--c:${ST_C.suspended}">Paused</span></div></section>`;
+  }
+  function ovRing(st) {
+    const parts = [['Paid', ['active'], ST_C.active], ['Trial', ['trial'], ST_C.trial], ['Ending soon', ['expiring'], ST_C.expiring], ['Ended', ['lapsed'], ST_C.lapsed], ['Paused', ['suspended'], ST_C.suspended]]
+      .map(([l, ks, c]) => [l, st.academies.filter(a => ks.includes(status(a)[0])).length, c]);
+    const tot = st.academies.length; let at = 0;
+    const segs = tot ? parts.filter(p => p[1]).map(([, v, c]) => { const len = v / tot * 100, gap = parts.filter(p => p[1]).length > 1 ? 4.2 : 0; const el = `<circle class="sg" cx="75" cy="75" r="56" pathLength="100" style="--c:${c};stroke:${c}" stroke-dasharray="${Math.max(.01, len - gap).toFixed(2)} 100" stroke-dashoffset="${(-at - gap / 2).toFixed(2)}" transform="rotate(-90 75 75)"/>`; at += len; return el; }).join('') : '';
+    const ticks = Array.from({ length: 60 }, (_, i) => { const t = i / 60 * Math.PI * 2, r1 = 67, r2 = i % 5 ? 70 : 72.5; return `<line class="tk" x1="${(75 + r1 * Math.sin(t)).toFixed(1)}" y1="${(75 - r1 * Math.cos(t)).toFixed(1)}" x2="${(75 + r2 * Math.sin(t)).toFixed(1)}" y2="${(75 - r2 * Math.cos(t)).toFixed(1)}"/>`; }).join('');
+    return `<div class="card ov-card"><div class="ov-card-h"><div><h3>Academies by status</h3><div class="sub">Every academy, paid or not</div></div><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="academies">All</button></div>
+      <div class="ov-ring"><svg viewBox="0 0 150 150" role="img" aria-label="${parts.map(p => p[0] + ' ' + p[1]).join(', ')}">${ticks}<circle class="rb" cx="75" cy="75" r="56"/>${segs}<text x="75" y="80" text-anchor="middle">${tot}</text><text class="s" x="75" y="98" text-anchor="middle">${tot === 1 ? 'academy' : 'academies'}</text></svg>
+      <div class="ov-leg">${parts.filter(p => p[1] || p[0] === 'Paid' || p[0] === 'Trial').map(([l, v, c]) => `<div title="${v} ${l.toLowerCase()}"><span style="--c:${c}">${l}</span><b class="tnum">${tot ? Math.round(v / tot * 100) : 0}%<small>${v}</small></b></div>`).join('')}</div></div></div>`;
+  }
+  function ovBars(st, now) {
+    const ms = []; const d0 = new Date(T.date(now) + 'T12:00:00');
+    for (let i = 11; i >= 0; i--) { const d = new Date(d0.getFullYear(), d0.getMonth() - i, 1, 12); ms.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+    const sum = {}; st.sales.forEach(x => { const k = monthKey(x.at); sum[k] = (sum[k] || 0) + (+x.amt || 0); });
+    const v = ms.map(m => sum[m] || 0), max = Math.max(...v, 1);
+    const step = (() => { const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(x => x * p).find(x => x >= raw); })();
+    const top = step * 4, cur = ms.length - 1, total = v.reduce((t, x) => t + x, 0);
+    return `<div class="card ov-card"><div class="ov-card-h"><div><h3>Sales, last 12 months</h3><div class="sub">${inr(total)} in all · ${T.monthOnly(ms[cur])} so far ${inr(v[cur])}</div></div><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="sales">All sales</button></div>
+      <div class="ov-bars"><div class="ov-yax" aria-hidden="true">${[0, 1, 2, 3, 4].map(i => `<span>${inrK(step * i)}</span>`).join('')}</div><div class="ov-cols" role="img" aria-label="Sales per month, highest ${inr(max)}">${ms.map((m, i) => `<div class="ov-col${i === cur ? ' on' : ''}" style="--i:${i}" title="${esc(T.monthName ? T.monthName(m) : m)}: ${inr(v[i])}"><i style="height:${v[i] ? Math.max(5, v[i] / top * 100) : 3}%"></i><small>${T.monthShort(m)}</small></div>`).join('')}</div></div></div>`;
+  }
+  function ovTiles(st, now, P, paying, trials, mrr, mk, thisMonth) {
+    const DAYS = 30, daily = Array(DAYS).fill(0);
+    st.sales.forEach(x => { const j = DAYS - 1 - Math.floor((now - x.at) / DAY); if (j >= 0 && j < DAYS) daily[j] += +x.amt || 0; });
+    const W = 160, H = 56, mx = Math.max(...daily, 1);
+    const pts = daily.map((y, i) => [i / (DAYS - 1) * W, H - 4 - (H - 10) * y / mx]);
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('');
+    const area = `<svg class="ch" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="${line}L${W},${H}L0,${H}Z"/><path class="ln" d="${line}"/></svg>`;
+    const md = new Date(now + 19800000).getUTCDate(), mtot = thisMonth.reduce((t, x) => t + x.amt, 0);
+    const cum = Array(md).fill(0); thisMonth.forEach(x => { const d = new Date(x.at + 19800000).getUTCDate(); for (let k = d - 1; k < md; k++) cum[k] += x.amt; });
+    const cmx = Math.max(...cum, 1), cp = cum.map((y, i) => [md > 1 ? i / (md - 1) * W : W, H - 6 - (H - 14) * y / cmx]);
+    const cl = cp.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('');
+    const last = cp[cp.length - 1];
+    const cumSvg = `<svg class="ch dots" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="ln" d="${cl}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4.5" fill="#0B1622" stroke="#8FD0FF" stroke-width="2"/></svg>`;
+    const all = st.academies.length, pct = all ? Math.round(paying.length / all * 100) : 0;
+    const gauge = `<svg class="ov-gauge" viewBox="0 0 160 84" aria-hidden="true">${Array.from({ length: 27 }, (_, i) => { const t = Math.PI * (1 - i / 26), r1 = 72, r2 = i % 13 ? 75 : 78; return `<line class="tk" x1="${(80 + r1 * Math.cos(t)).toFixed(1)}" y1="${(80 - r1 * Math.sin(t)).toFixed(1)}" x2="${(80 + r2 * Math.cos(t)).toFixed(1)}" y2="${(80 - r2 * Math.sin(t)).toFixed(1)}"/>`; }).join('')}<path class="gb" d="M18,80 A62,62 0 0 1 142,80"/><path class="gv" d="M18,80 A62,62 0 0 1 142,80" pathLength="100" stroke-dasharray="${Math.max(.01, pct)} 100"/><text x="80" y="70" text-anchor="middle">${pct}%</text><text class="s" x="80" y="82" text-anchor="middle">OF ${all} ${all === 1 ? 'ACADEMY' : 'ACADEMIES'}</text></svg>`;
+    const tl = trials.map(a => Math.max(0, Math.ceil((a.until - now) / DAY))).sort((a, b) => a - b).slice(0, 9);
+    const soon = tl.length ? tl[0] : null, tmax = Math.max(P.trial || 10, ...tl, 1);
+    const lolly = tl.length ? `<div class="ov-lolly" aria-hidden="true">${tl.map((d, i) => `<span class="${i === 0 ? 'on' : ''}" style="--h:${Math.max(14, d / tmax * 100).toFixed(0)}%;--i:${i}"><i></i>${i === 0 ? `<em>${d}d</em>` : ''}</span>`).join('')}</div>` : '<p class="faint" style="font-size:12.5px;margin:8px 0 0">No academy is on trial right now.</p>';
+    const apN = st.academies.filter(apOn).length, apOff = st.academies.filter(apOffNow).length, segT = Math.max(paying.length, apN, 1), segN = Math.min(segT, 20), segOn = Math.round(apN / segT * segN);
+    return `<div class="card ov-card ov-tilecard"><div class="ov-card-h"><div><h3>At a glance</h3><div class="sub">Money and academies, live</div></div><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="sales">Sales</button></div><div class="ov-tiles">
+      <div class="ov-tile"><span class="label">Monthly revenue ${ic('rupee')}</span><span class="ov-num">${inr(mrr)}</span>${area}<span class="faint" style="font-size:11.5px">Sales, last 30 days</span></div>
+      <div class="ov-tile"><span class="label">${T.monthOnly(mk)} sales ${ic('receipt')}</span><span class="ov-num">${inr(mtot)}</span><span class="pill p-brand plain">${thisMonth.length} payment${thisMonth.length === 1 ? '' : 's'}</span>${cumSvg}</div>
+      <div class="ov-tile"><span class="label">Paying academies ${ic('batch')}</span><span class="ov-num">${paying.length}</span>${gauge}</div>
+      <div class="ov-tile"><span class="label">On trial ${ic('clock')}</span><span class="ov-num">${trials.length}${soon != null ? `<small>next ends in ${soon}d</small>` : ''}</span>${lolly}<span class="faint" style="font-size:11.5px">${P.trial}-day free trial</span></div>
+      <div class="ov-tile ov-wide"><span class="label">Monthly auto-debit on ${ic('swap')}</span><div class="between" style="flex-wrap:nowrap"><span class="ov-num">${apN}<small>of ${paying.length} paying</small></span><span class="pill ${apOff ? 'p-warn' : 'p-mute'} plain">${apOff} turned off or failed</span></div><div class="ov-segs" style="--n:${segN}" aria-hidden="true">${Array.from({ length: segN }, (_, i) => `<i class="${i < segOn ? 'on' : ''}" style="--i:${i}"></i>`).join('')}</div></div>
+    </div></div>`;
+  }
   function home() {
     const st = S.st, now = Date.now(), P = plansOf();
     const paying = st.academies.filter(a => a.active && a.plan !== 'trial');
@@ -192,14 +259,19 @@
     const mk = monthKey(now), thisMonth = st.sales.filter(s => monthKey(s.at) === mk);
     const trials = st.academies.filter(a => a.active && a.plan === 'trial');
     const attention = st.academies.filter(a => { const k = status(a)[0]; return k !== 'active'; }).sort((a, b) => a.until - b.until);
+    const mini = (rows) => `<div class="kpis" style="margin:0">${rows.map(([a, b, c]) => `<div class="kpi mini"><span class="label">${a}</span><span class="v tnum">${b}</span>${c ? `<span class="d">${c}</span>` : ''}</div>`).join('')}</div>`;
+    const extra = [
+      st.winapp ? `<div class="card"><div class="card-h"><div><h3>Windows app downloads</h3><div class="sub">Veyra-Academy-Setup.exe ${esc(st.winapp.version)}</div></div></div><div class="card-b">${mini([['Today', st.winapp.today, ''], ['Last 7 days', st.winapp.week, ''], ['All time', st.winapp.total, st.winapp.last ? 'last one ' + T.ago(st.winapp.last, now) : 'none yet'], ['Using it', st.winapp.people, `at ${st.winapp.academies} ${st.winapp.academies === 1 ? 'academy' : 'academies'}, last 30 days`]])}</div></div>` : '',
+      st.promo ? `<div class="card"><div class="card-h"><h3>Ads & tournaments</h3><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="promo">${st.promo.counts.review ? st.promo.counts.review + ' to approve' : st.promo.counts.verify ? st.promo.counts.verify + ' to verify' : 'Details'}</button></div><div class="card-b">${mini([['To approve', st.promo.counts.review, ''], ['Live now', st.promo.counts.liveAds + st.promo.counts.liveTourns, st.promo.counts.liveAds + ' ads'], ['Income this month', '₹' + st.promo.income.month.toLocaleString('en-IN'), 'no GST']])}</div></div>` : '',
+      st.emails ? `<div class="card"><div class="card-h"><h3>Emails, last 7 days</h3><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="emails">Details</button></div><div class="card-b">${mini([['Sent', st.emails.sent, ''], ['Opened', st.emails.opened, st.emails.sent ? Math.round(st.emails.opened / st.emails.sent * 100) + '% of sent' : ''], ['Clicked', st.emails.clicked, ''], ['Failed', st.emails.failed, st.emails.waiting ? st.emails.waiting + ' waiting to send' : '']])}</div></div>` : '',
+      `<div class="card"><div class="card-h"><h3>Recent activity</h3><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="activity">All</button></div>${activityList(st.activity.slice(0, 6))}</div>`
+    ].filter(Boolean);
     return `<div class="page-head"><div><h2>Veyra Academy HQ</h2><p>Only Veyra sees this. Academies, keys and money in one place.</p></div><button class="btn btn-primary" type="button" data-act="tab" data-v="keys">${ic('key')}New licence key</button></div>
-    <div class="kpis">${[['Paying academies', paying.length, `${st.academies.length} ${st.academies.length === 1 ? 'academy' : 'academies'} in all`], ['Monthly revenue', inr(mrr), 'yearly plans counted per month'], [`${T.monthOnly(mk)} sales`, inr(thisMonth.reduce((t, s) => t + s.amt, 0)), thisMonth.length + ' payment' + (thisMonth.length === 1 ? '' : 's')], ['On trial', trials.length, `${P.trial}-day free trial`], ['Monthly auto-debit on', st.academies.filter(apOn).length, `${st.academies.filter(apOffNow).length} turned off or failed`]].map(([l, v, d]) => `<div class="card kpi"><span class="label">${l}</span><span class="v tnum">${v}</span><span class="d">${d}</span></div>`).join('')}</div>
-    <div class="grid g-main"><div class="card glow"><div class="card-h"><div><h3>Needs attention</h3><div class="sub">Trials ending, plans ending and paused academies</div></div></div><div class="list">${attention.length ? attention.slice(0, 8).map(a => `<div class="row" style="flex-wrap:wrap"><div class="who grow" style="min-width:200px">${av(a.name)}<div><b>${esc(a.name)}</b><small>${esc(a.place || '')}${a.place ? ' · ' : ''}${a.active ? 'ends ' : 'ended '}${day(a.until)}</small></div></div><div class="acts">${pill(a)}<button class="btn btn-ghost btn-sm" type="button" data-act="open" data-id="${a.id}">Manage</button></div></div>`).join('') : '<div class="empty">Every academy is paid up.</div>'}</div></div>
-    <div class="card"><div class="card-h"><h3>Latest sales</h3><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="sales">All</button></div><div class="list">${st.sales.length ? st.sales.slice(0, 5).map(s => `<div class="row"><div class="grow" style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.academy)}</b><small class="faint">${day(s.at)} · ${cap(s.plan)} · ${esc(s.via)}</small></div><b class="tnum">${inr(s.amt)}</b></div>`).join('') : '<div class="empty">No sales yet.</div>'}</div></div></div>
-    ${st.winapp ? `<div class="card"><div class="card-h"><div><h3>Windows app downloads</h3><div class="sub">Veyra-Academy-Setup.exe ${esc(st.winapp.version)}</div></div></div><div class="card-b"><div class="kpis" style="margin:0">${[['Today', st.winapp.today, ''], ['Last 7 days', st.winapp.week, ''], ['All time', st.winapp.total, st.winapp.last ? 'last one ' + T.ago(st.winapp.last, now) : 'none yet'], ['Using it', st.winapp.people, `at ${st.winapp.academies} ${st.winapp.academies === 1 ? 'academy' : 'academies'}, last 30 days`]].map(([l, v, s]) => `<div class="card kpi"><span class="label">${l}</span><span class="v tnum">${v}</span>${s ? `<small class="faint">${s}</small>` : ''}</div>`).join('')}</div></div></div>` : ''}
-    ${st.promo ? `<div class="card"><div class="card-h"><h3>Ads & tournaments</h3><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="promo">${st.promo.counts.review ? st.promo.counts.review + ' to approve' : st.promo.counts.verify ? st.promo.counts.verify + ' to verify' : 'Details'}</button></div><div class="card-b"><div class="kpis" style="margin:0">${[['To approve', st.promo.counts.review, ''], ['Live now', st.promo.counts.liveAds + st.promo.counts.liveTourns, st.promo.counts.liveAds + ' ads'], ['Income this month', '₹' + st.promo.income.month.toLocaleString('en-IN'), 'no GST']].map(([a, b, c]) => `<div class="kpi" style="box-shadow:none;background:var(--bg-2,#F4F6FA);border-radius:12px;padding:12px"><span class="label">${a}</span><span class="v tnum">${b}</span><span class="d">${c}</span></div>`).join('')}</div></div></div>` : ''}
-    ${st.emails ? `<div class="card"><div class="card-h"><h3>Emails, last 7 days</h3><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="emails">Details</button></div><div class="card-b"><div class="kpis" style="margin:0">${[['Sent', st.emails.sent, ''], ['Opened', st.emails.opened, st.emails.sent ? Math.round(st.emails.opened / st.emails.sent * 100) + '% of sent' : ''], ['Clicked', st.emails.clicked, ''], ['Failed', st.emails.failed, st.emails.waiting ? st.emails.waiting + ' waiting to send' : '']].map(([a, b, c]) => `<div class="kpi" style="box-shadow:none;background:var(--bg-2,#F4F6FA);border-radius:12px;padding:12px"><span class="label">${a}</span><span class="v tnum">${b}</span><span class="d">${c}</span></div>`).join('')}</div></div></div>` : ''}
-    <div class="card"><div class="card-h"><h3>Recent activity</h3><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="activity">All</button></div>${activityList(st.activity.slice(0, 6))}</div>`;
+    <div class="ov"><div class="ov-l">${ovHero(st, paying, trials)}<div class="ov-2">${ovRing(st)}${ovBars(st, now)}</div>
+      <div class="card glow"><div class="card-h"><div><h3>Needs attention</h3><div class="sub">Trials ending, plans ending and paused academies</div></div>${attention.length ? `<span class="pill p-warn plain tnum">${attention.length}</span>` : ''}</div><div class="list">${attention.length ? attention.slice(0, 8).map(a => `<div class="row" style="flex-wrap:wrap"><div class="who grow" style="min-width:200px">${av(a.name)}<div><b>${esc(a.name)}</b><small>${esc(a.place || '')}${a.place ? ' · ' : ''}${a.active ? 'ends ' : 'ended '}${day(a.until)}</small></div></div><div class="acts">${pill(a)}<button class="btn btn-ghost btn-sm" type="button" data-act="open" data-id="${a.id}">Manage</button></div></div>`).join('') : '<div class="empty">Every academy is paid up.</div>'}</div></div></div>
+      <div class="ov-r">${ovTiles(st, now, P, paying, trials, mrr, mk, thisMonth)}
+      <div class="card ov-card"><div class="ov-card-h"><div><h3>Latest sales</h3><div class="sub">Razorpay, keys and manual payments</div></div><button class="btn btn-quiet btn-sm" type="button" data-act="tab" data-v="sales">All</button></div><div class="ov-list">${st.sales.length ? st.sales.slice(0, 5).map(s => `<div class="ov-item"><div class="who">${av(s.academy || 'Sale')}<div><b>${esc(s.academy)}</b><small>${day(s.at)} · ${cap(s.plan)} · ${esc(s.via)}</small></div></div><span class="ov-amt">${inr(s.amt)}</span></div>`).join('') : '<div class="empty">No sales yet.</div>'}</div></div></div></div>
+    <div class="ov-grid">${extra.join('')}</div>`;
   }
   const activityList = l => l.length ? l.map(a => `<div class="act-row"><time>${esc(T.ago(a.at, Date.now()))}</time><span>${esc(a.text)}</span></div>`).join('') : '<div class="empty">Nothing yet.</div>';
   const AP_BY = { owner: 'by the owner', 'email link': 'from the email link', 'Veyra HQ': 'by you in HQ', razorpay: 'by Razorpay' };
@@ -617,24 +689,49 @@
 
   /* ---------- shell ---------- */
   function lockScreen() {
-    return `<div class="lock"><form id="lockForm" autocomplete="on"><div class="hstack">${logo()}<span class="hq-badge">HQ</span></div><h1 class="disp" style="font-size:44px">Veyra <em>HQ</em></h1><p class="muted">${S.setup ? 'First time here. Enter the HQ setup code the server printed when it was installed, then choose the HQ password.' : 'Private admin for Veyra Academy. Only for Veyra.'}</p>
+    return `<div class="lock" style="--ph:${PH()}"><form id="lockForm" autocomplete="on"><div class="hstack">${logo()}<span class="hq-badge">HQ</span></div><h1 class="disp" style="font-size:44px">Veyra <em>HQ</em></h1><p class="muted">${S.setup ? 'First time here. Enter the HQ setup code the server printed when it was installed, then choose the HQ password.' : 'Private admin for Veyra Academy. Only for Veyra.'}</p>
       ${S.setup ? F('hqcode', 'Setup code', '', { cls: 'mono', ph: '12 characters' }) : ''}
       <label class="field" for="hqpw"><span>${S.setup ? 'New HQ password' : 'HQ password'}</span><input class="input" id="hqpw" type="password" autocomplete="${S.setup ? 'new-password' : 'current-password'}" placeholder="${LIVE ? (S.setup ? 'At least 10 characters' : '') : 'Any password works in this preview'}" ${LIVE ? 'required' : ''}></label>
       ${S.err ? `<p class="err" role="alert">${esc(S.err)}</p>` : ''}
-      <button class="btn btn-primary btn-lg btn-block" type="submit">${S.setup ? 'Set password and open' : 'Unlock'}</button>${DESK ? `<details style="font-size:13px;color:var(--ink-3)"><summary style="cursor:pointer">Server: ${esc(window.hqBridge.server().replace(/^https?:\/\//, ''))}</summary><div class="hstack" style="margin-top:10px;flex-wrap:nowrap"><input class="input" id="hqsrv" value="${esc(window.hqBridge.server())}" aria-label="Server address"><button class="btn btn-ghost" type="button" data-act="setServer">Save</button></div></details>` : ''}<a class="btn btn-quiet btn-block" href="${appUrl}" ${DESK ? 'target="_blank"' : ''}>${DESK ? 'Open the academy website' : '← Back to academy apps'}</a></form></div>`;
+      <button class="btn btn-primary btn-lg btn-block" type="submit">${S.setup ? 'Set password and open' : 'Unlock'}</button>${DESK ? `<details style="font-size:13px;color:var(--ink-3)"><summary style="cursor:pointer">Server: ${esc(window.hqBridge.server().replace(/^https?:\/\//, ''))}</summary><div class="hstack" style="margin-top:10px;flex-wrap:nowrap"><input class="input" id="hqsrv" value="${esc(window.hqBridge.server())}" aria-label="Server address"><button class="btn btn-ghost" type="button" data-act="setServer">Save</button></div></details>` : ''}<a class="btn btn-quiet btn-block" href="${appUrl}" ${DESK ? 'target="_blank"' : ''}>${DESK ? 'Open the academy website' : '← Back to academy apps'}</a></form><div class="lock-foot" aria-hidden="true">Veyra Academy HQ · private to Veyra</div></div>`;
+  }
+  /* shared chart colours, defined once */
+  const DEFS = '<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="hqSparkFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD0FF" stop-opacity=".32"/><stop offset="1" stop-color="#8FD0FF" stop-opacity="0"/></linearGradient><linearGradient id="hqTileFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD0FF" stop-opacity=".38"/><stop offset="1" stop-color="#8FD0FF" stop-opacity="0"/></linearGradient><linearGradient id="hqGauge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4E9FDF"/><stop offset=".6" stop-color="#8FD0FF"/><stop offset="1" stop-color="#E3F4FF"/></linearGradient></defs></svg>';
+  const NAV_G = { visitors: 'Growth', academies: 'Business', settings: 'System' };
+  const REDUCE = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } })();
+  function navInd() {
+    const nav = document.querySelector('.side .nav'), a = nav && nav.querySelector('a[aria-current="page"]'), ind = nav && nav.querySelector('.nav-ind'); if (!a || !ind) return;
+    const y = a.offsetTop; ind.style.transform = `translateY(${y}px)`;
+    if (S.navY != null && S.navY !== y && !REDUCE && ind.animate) ind.animate([{ transform: `translateY(${S.navY}px)` }, { transform: `translateY(${y}px)` }], { duration: 420, easing: 'cubic-bezier(.22,.8,.24,1)' });
+    S.navY = y;
+  }
+  /* numbers count up once when a page opens */
+  function countUp() {
+    if (REDUCE) return;
+    document.querySelectorAll('.content .ov-num, .content .kpi .v').forEach(el => {
+      const n = el.firstChild; if (!n || n.nodeType !== 3) return; const m = /^(₹?)(\d[\d,]*)$/.exec(n.nodeValue.trim()); if (!m) return;
+      const to = +m[2].replace(/,/g, ''); if (!(to > 1)) return; const t0 = performance.now(), D = 900;
+      const step = t => { if (!n.isConnected) return; const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); n.nodeValue = m[1] + Math.round(to * e).toLocaleString('en-IN'); if (k < 1) requestAnimationFrame(step); };
+      n.nodeValue = m[1] + '0'; requestAnimationFrame(step);
+    });
   }
   function render() {
-    if (S.locked || !S.st) { $('#app').innerHTML = lockScreen(); const f = $('#hqcode') || $('#hqpw'); if (f && window.innerWidth > 720) f.focus(); return; }
+    if (S.locked || !S.st) { S.sig = ''; S.navY = null; $('#app').innerHTML = lockScreen(); const f = $('#hqcode') || $('#hqpw'); if (f && window.innerWidth > 720) f.focus(); return; }
     const cur = TABS.find(t => t[0] === S.tab) || TABS[0]; const y = window.scrollY;
     const ae = document.activeElement && document.activeElement.id; const pos = ae && document.activeElement.selectionStart;
-    $('#app').innerHTML = `${LIVE ? '' : `<div class="demo-strip">${ic('eye')}<span>Preview HQ. Shares data with the demo apps.</span></div>`}<div class="shell"><aside class="side"><div class="brand">${logo()}<div><b>VEYRA ACADEMY</b><small>HQ · Veyra only</small></div></div>
-      <nav class="nav" aria-label="HQ">${TABS.map(([id, l, i]) => `<a data-act="tab" data-v="${id}" href="#${id}" ${id === S.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}</nav>
-      <div class="side-foot"><a class="btn btn-ghost btn-sm" href="${appUrl}">${ic('swap')}Academy apps</a><button class="btn btn-quiet btn-sm" type="button" data-act="lock">${ic('logout')}Lock HQ</button></div></aside>
-    <div class="main"><header class="top">${S.tab !== 'home' ? `<button class="icon-btn m-back" type="button" data-act="tab" data-v="home" aria-label="Back to overview" style="transform:scaleX(-1)">${ic('arrow')}</button>` : logo('m-brand')}<h1>${cur[1]}</h1><div class="top-actions"><a class="btn btn-ghost btn-sm" href="${appUrl}" aria-label="Academy apps">${ic('swap')}<span class="hide-sm">Academy apps</span></a><button class="icon-btn" type="button" data-act="lock" aria-label="Lock HQ">${ic('logout')}</button></div></header>
-    <main class="content">${V[cur[0]]()}</main></div>
+    const sideY = ($('.side') || {}).scrollTop || 0;
+    const body = V[cur[0]](); const sig = cur[0] + (/Loading/.test(body) ? ':l' : ':r'); const enter = sig !== S.sig; S.sig = sig;
+    $('#app').innerHTML = `${DEFS}${LIVE ? '' : `<div class="demo-strip">${ic('eye')}<span>Preview HQ. Shares data with the demo apps.</span></div>`}<div class="shell"><aside class="side"><div class="brand">${logo()}<div><b>Veyra Academy</b><small>HQ · Veyra only</small></div></div>
+      <nav class="nav" aria-label="HQ"><span class="nav-ind" aria-hidden="true"></span>${TABS.map(([id, l, i]) => `${NAV_G[id] ? `<div class="nav-g">${NAV_G[id]}</div>` : ''}<a data-act="tab" data-v="${id}" href="#${id}" ${id === S.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}</nav>
+      <div class="side-foot"><a class="side-link" href="${appUrl}">${ic('swap')}<span>Academy apps</span></a><button class="side-link" type="button" data-act="lock">${ic('logout')}<span>Lock HQ</span></button></div></aside>
+    <div class="main"><header class="top">${S.tab !== 'home' ? `<button class="icon-btn m-back" type="button" data-act="tab" data-v="home" aria-label="Back to overview" style="transform:scaleX(-1)">${ic('arrow')}</button>` : logo('m-brand')}<h1>${cur[1]}</h1><span class="tsp"></span>${S.tab !== 'academies' ? `<label class="top-search" for="gq">${ic('search')}<input id="gq" type="search" placeholder="Search academies, owners, emails" autocomplete="off" aria-label="Search academies"></label>` : ''}<div class="top-actions"><a class="btn btn-ghost btn-sm" href="${appUrl}" aria-label="Academy apps">${ic('swap')}<span class="hide-sm">Academy apps</span></a><button class="icon-btn" type="button" data-act="lock" aria-label="Lock HQ">${ic('logout')}</button></div></header>
+    <main class="content${enter ? ' enter' : ''}">${body}</main></div>
     <nav class="tabbar" aria-label="HQ tabs">${PHONE_TABS.map(id => TABS.find(t => t[0] === id)).map(([id, l, i]) => `<a data-act="tab" data-v="${id}" ${id === S.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l.split(' ')[0]}</span></a>`).join('')}<a data-act="more" ${PHONE_TABS.includes(S.tab) ? '' : 'aria-current="page"'}>${ic('menu')}<span>More</span></a></nav></div>${modal()}`;
+    const sd = $('.side'); if (sd && sideY) sd.scrollTop = sideY;
+    navInd();
     if (ae) { const n = document.getElementById(ae); if (n && n.tagName === 'INPUT' && n.type !== 'password') { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} } }
     window.scrollTo(0, y);
+    if (enter) countUp();
   }
   function go(tab) { S.tab = tab; S.modal = null; try { history.replaceState(null, '', '#' + tab); } catch (_) {} render(); window.scrollTo(0, 0); need(tab); }
   const old = e => e && e.status === 404 ? 'Update the server first: this HQ needs the new website version (see the update steps). ' : '';
@@ -652,7 +749,7 @@
     const a = e.target.closest('[data-act]'); if (!a) return; const d = a.dataset;
     if (d.act === 'scrim' && e.target !== a) return;
     const H = {
-      tab: () => { e.preventDefault(); go(d.v); }, insCsv: () => insCsv(d.v), insReload: () => { S.ins = null; render(); insLoad(); }, more: () => { S.modal = { t: 'more' }; render(); }, close: () => { S.modal = null; render(); }, scrim: () => { S.modal = null; render(); },
+      tab: () => { e.preventDefault(); go(d.v); }, ovF: () => { S.ovF = d.v; S.ovAnim = true; render(); }, insCsv: () => insCsv(d.v), insReload: () => { S.ins = null; render(); insLoad(); }, more: () => { S.modal = { t: 'more' }; render(); }, close: () => { S.modal = null; render(); }, scrim: () => { S.modal = null; render(); },
       lock: async () => { try { await API.logout(); } catch (_) {} S.locked = true; S.st = null; S.va = null; S.users = null; S.seo = null; S.seoG = null; S.seoB = null; S.err = ''; S.modal = null; render(); },
       filter: () => { S.filter = d.v; render(); },
       open: () => { S.modal = { t: 'ac', id: d.id }; render(); },
@@ -731,7 +828,7 @@
       const email = val('k-email').trim(); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return toast('Check the email address');
       act({ type: 'key.make', plan: val('k-plan'), forName, email, paidBy, amount: +val('k-amt').replace(/\D/g, '') || undefined, note: val('k-note') }, r => { S.lastKey = r.code; S.lastKeySale = paidBy !== 'Free'; S.lastKeyMail = r.mailed ? email || 'the owner' : ''; }); }
   });
-  document.addEventListener('input', e => { if (e.target.id === 'aq') { S.q = e.target.value; render(); } if (e.target.id === 'vq') { S.vaQ = e.target.value; render(); } if (e.target.id === 'uq') { S.uq = e.target.value; render(); } if (e.target.id === 'insQ') { S.insQ = e.target.value; render(); } if (e.target.id === 'kq') { S.kq = e.target.value; render(); } if (e.target.id === 'emf-q') { S.emF.q = e.target.value; render(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'gq') { S.q = e.target.value; S.filter = 'all'; go('academies'); const n = $('#aq'); if (n) { n.focus(); const l = n.value.length; try { n.setSelectionRange(l, l); } catch (_) {} } return; } if (e.target.id === 'aq') { S.q = e.target.value; render(); } if (e.target.id === 'vq') { S.vaQ = e.target.value; render(); } if (e.target.id === 'uq') { S.uq = e.target.value; render(); } if (e.target.id === 'insQ') { S.insQ = e.target.value; render(); } if (e.target.id === 'kq') { S.kq = e.target.value; render(); } if (e.target.id === 'emf-q') { S.emF.q = e.target.value; render(); } });
   document.addEventListener('change', e => { const f = { 'emf-days': 'days', 'emf-kind': 'kind', 'emf-st': 'st', 'emf-sport': 'sport' }[e.target.id]; if (f) { S.emF[f] = f === 'days' ? +e.target.value : e.target.value; S.emShow = 60; render(); } });
   document.addEventListener('change', e => { if ((e.target.id === 'ep-ac' || e.target.id === 'ep-kind') && S.modal && S.modal.t === 'emPrev') emPv(); });
   document.addEventListener('change', e => { if (e.target.id === 'smonth') { S.saleMonth = e.target.value; render(); } if (e.target.id === 'ms-plan') { const P = plansOf(); const v = e.target.value; if (P[v]) $('#ms-amt').value = P[v]; } });

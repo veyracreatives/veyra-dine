@@ -459,10 +459,19 @@ def('staff.update', AD, (ac, ctx, p) => {
   return { msg: 'Saved' };
 });
 def('staff.remove', AD, (ac, ctx, p, env) => {
-  const s = staffOf(ac, p.id) || err('Not found');
+  const s = staffOf(ac, p.id) || err('Not found'); const was = ac.batches.filter(b => C.coaches(b, s.id)).map(b => b.id);
   ac.batches.forEach(b => { if (C.coaches(b, s.id)) { Object.assign(b, C.coachSet(C.coachIds(b).filter(id => id !== s.id))); if (!b.more) delete b.more; } });
   ac.staff = ac.staff.filter(x => x.id !== s.id); env.unlink(s.uid, ac.id, s.role);
+  ac.staffGone = [Object.assign({}, s, { goneAt: ctx.now, batches: was })].concat((ac.staffGone || []).filter(x => x.id !== s.id)).slice(0, 100);
   return { msg: `${s.name} removed. They can no longer log in to your academy.` };
+});
+/* 1.30.0: bring back a coach or manager removed by mistake (same login, attendance and salary history) */
+def('staff.back', AD, (ac, ctx, p, env) => {
+  const g = (ac.staffGone || []).find(x => x.id === p.id) || err('Not found'); if (ac.staff.some(x => x.uid && x.uid === g.uid)) err('This person is already in your staff');
+  const s = Object.assign({}, g); const bs = s.batches || []; delete s.goneAt; delete s.batches; ac.staff.push(s); ac.staffGone = ac.staffGone.filter(x => x.id !== g.id);
+  if (s.uid && env.link) env.link(s.uid, ac.id, s.role, s.id);
+  let n = 0; bs.forEach(id => { const b = batch(ac, id); if (b && !C.coaches(b, s.id)) { Object.assign(b, C.coachSet(C.coachIds(b).concat(s.id))); n++; } });
+  return { msg: `${s.name} is back${n ? ` and coaching ${n} batch${n > 1 ? 'es' : ''} again` : ''}. They can log in again.` };
 });
 def('staff.reset', AD, (ac, ctx, p, env) => {
   const s = staffOf(ac, p.id) || err('Not found'); const temp = env.resetPw(s.uid, ownPw(p.pw));
@@ -606,6 +615,13 @@ def('player.leave', AD, (ac, ctx, p, env) => {
   if (pl.parentUid && !active(ac).some(x => x.parentUid === pl.parentUid)) env.unlink(pl.parentUid, ac.id, 'parent');
   return { msg: `${pl.name} moved to past players` };
 });
+/* 1.30.0: bring back a player moved to past players by mistake */
+def('player.back', AD, (ac, ctx, p, env) => {
+  const pl = ac.players.find(x => x.id === p.id && x.left) || err('Player not found');
+  delete pl.left; if (!batch(ac, pl.batch)) err('Their batch was removed. Make a batch first, then bring them back.');
+  if (pl.parentUid && env.link) env.link(pl.parentUid, ac.id, 'parent');
+  return { msg: `${pl.name} is back in ${batch(ac, pl.batch).name}. ${pl.parentUid ? 'Their parent can log in again.' : ''}`.trim() };
+});
 def('parent.reset', AD, (ac, ctx, p, env) => {
   const pl = playerOf(ac, p.id) || err('Player not found'); if (!pl.parentUid) err('This player has no parent email yet');
   const temp = env.resetPw(pl.parentUid, ownPw(p.pw));
@@ -677,6 +693,26 @@ C.receiptData = (ac, payId) => {
     rows: [[x.old ? 'Previous dues' : 'Monthly fee', [b && b.name, sp].filter(Boolean).join(' · '), x.old ? 'Earlier months' : T.monthName(x.m), amt]], total: amt, amt: x.amt, month: C.billName(x), via, utr: x.utr || '', date, parent: pl.parentName || '', player: pl.name,
     stampSub: date.toUpperCase(), notes: ['Thank you! Your payment is received.', 'No GST charged. This receipt is made by computer and needs no signature.'], foot: 'Made with Veyra Academy · academy.veyracreatives.com' };
 };
+/* 1.30.0: undo a payment marked paid by mistake (cash, UPI approve, mark many paid, import). The fee is due again and totals drop. */
+def('fee.undo', AD, (ac, ctx, p) => {
+  const x = (ac.payments || []).find(y => y.id === p.id) || err('This payment is already removed');
+  const pl = ac.players.find(y => y.id === x.pid); const f = pl && pl.fees[x.m];
+  if (pl) { if (f && f.st === 'paid' && f.receipt === x.receipt) delete pl.fees[x.m]; else if (x.old && pl.old) pl.old.amt += x.amt; }
+  ac.payments = ac.payments.filter(y => y.id !== x.id);
+  ac.undone = [Object.assign({}, x, { undoneAt: ctx.now, undoneBy: ctx.name, why: str(p.why, 120) })].concat(ac.undone || []).slice(0, 300);
+  if (pl) post(ac, ctx, { ico: 'x', title: `Receipt ${x.receipt} cancelled`, sub: `${x.old ? 'Previous dues' : T.monthOnly(x.m) + ' fee'} for ${pl.name} is open again. It was marked paid by mistake.`, aud: { pids: [pl.id] }, href: { parent: 'fees' } });
+  return { msg: `Payment removed. ${pl ? pl.name + "'s " : ''}${x.old ? 'previous dues are' : T.monthOnly(x.m) + ' fee is'} due again. Receipt ${x.receipt} is cancelled.` };
+});
+/* 1.30.0: a UPI payment rejected by mistake goes back to "To check" */
+def('fee.unreject', AD, (ac, ctx, p) => {
+  const q = (ac.rejected || []).find(y => y.id === p.id) || err('Not found');
+  const pl = playerOf(ac, q.pid) || err('Player not found'); const st = (pl.fees[q.m] || {}).st;
+  if (st === 'paid' || st === 'verify') err(st === 'paid' ? 'This month is already paid' : 'The parent already sent this month again');
+  pl.fees[q.m] = { st: 'verify', amt: q.amt, utr: q.utr, shot: q.shot }; const back = Object.assign({}, q); delete back.rejAt; delete back.rejBy;
+  ac.queue.unshift(back); ac.rejected = ac.rejected.filter(y => y.id !== q.id);
+  post(ac, ctx, { ico: 'ok', title: `Sorry, your payment for ${pl.name} is being checked again`, sub: 'It was rejected by mistake. No need to pay again.', aud: { pids: [pl.id] }, href: { parent: 'fees' } });
+  return { msg: `Back in "To check". ${pl.parentName || 'The parent'} is told it was a mistake.` };
+});
 def('fee.approve', AD, (ac, ctx, p, env) => {
   const q = ac.queue.find(x => x.id === p.id) || err('Already handled');
   const pl = ac.players.find(x => x.id === q.pid) || err('Player not found');
@@ -687,7 +723,7 @@ def('fee.approve', AD, (ac, ctx, p, env) => {
 def('fee.reject', AD, (ac, ctx, p) => {
   const q = ac.queue.find(x => x.id === p.id) || err('Already handled');
   const pl = ac.players.find(x => x.id === q.pid);
-  ac.queue = ac.queue.filter(x => x.id !== q.id);
+  ac.queue = ac.queue.filter(x => x.id !== q.id); ac.rejected = [Object.assign({}, q, { rejAt: ctx.now, rejBy: ctx.name })].concat(ac.rejected || []).slice(0, 100);
   if (pl) { delete pl.fees[q.m]; post(ac, ctx, { ico: 'x', title: `We could not find your payment for ${pl.name}`, sub: `${q.utr ? 'ID ' + q.utr + '. ' : ''}${str(p.why, 120) || (q.utr ? 'Please check the ID in your UPI app and send it again.' : 'Please check the payment in your UPI app and send it again.')}`, aud: { pids: [pl.id] }, href: { parent: 'fees' } }); }
   return { msg: `Rejected. ${pl ? pl.parentName : 'The parent'} is asked to check the payment.` };
 });
@@ -1100,7 +1136,7 @@ C.boot = (ac, me, now, extra) => {
   if (role === 'manager') { const me_ = staffOf(ac, me.sid); if (me_) B.myMonth = C.staffMonth(ac, me_, month, today); }
   if (role === 'admin') {
     B.places = C.places(ac);
-    B.queue = ac.queue; B.payments = ac.payments.slice(0, 300); B.expenses = ac.expenses; B.salaries = ac.salaries[month] || {};
+    B.queue = ac.queue; B.rejected = (ac.rejected || []).filter(q => now - q.rejAt < 30 * 864e5).slice(0, 20); B.staffGone = (ac.staffGone || []).map(x => ({ id: x.id, name: x.name, role: x.role, goneAt: x.goneAt })).slice(0, 30); B.payments = ac.payments.slice(0, 300); B.expenses = ac.expenses; B.salaries = ac.salaries[month] || {};
     B.attHistory = Object.fromEntries(Object.entries(ac.att).filter(([d]) => d >= T.add(today, -62)));
     const rev = []; for (let i = 5; i >= 0; i--) { const m = T.addMonth(month, -i); rev.push([m, ac.payments.filter(x => T.date(x.at).slice(0, 7) === m).reduce((t, x) => t + x.amt, 0)]); }
     B.revenue = rev;
@@ -1290,23 +1326,32 @@ def('sx.grading', STAFF, (ac, ctx, p) => {
 });
 def('sx.gradingResult', STAFF, (ac, ctx, p) => {
   const S = sxData(ac), g = S.gradings.find(x => x.id === p.id) || err('Not found'); if (!coachOwns(ac, ctx, g.bid)) err('Only the coach of this batch can do this', 403);
-  const X = C.sxOf(g.sport); let up = 0;
+  const X = C.sxOf(g.sport); let up = 0, down = 0;
   g.cands.forEach(pid => { const v = (p.res || {})[pid]; if (!['pass', 'fail', ''].includes(v || '')) return; const was = g.res[pid]; g.res[pid] = v || '';
     if (v === 'pass' && was !== 'pass') { const pl = playerOf(ac, pid); if (!pl) return; const pr = profOf(ac, pid); if ((pr.lv || 0) < X.lv.length - 1) { pr.lv = (pr.lv || 0) + 1; const td = T.date(ctx.now); pr.hist.unshift({ lv: pr.lv, sport: g.sport, date: g.date > td ? td : g.date, by: ctx.name, note: g.title }); up++;
-      post(ac, ctx, { ico: 'star', title: `${pl.name} passed: now ${X.lv[pr.lv]}`, sub: g.title, aud: { pids: [pid] }, href: { parent: 'progress' } }); } } });
-  g.done = g.cands.every(pid => g.res[pid]); return { msg: up ? `${up} player${up > 1 ? 's' : ''} moved up. Certificates are in their app.` : 'Results saved' };
+      post(ac, ctx, { ico: 'star', title: `${pl.name} passed: now ${X.lv[pr.lv]}`, sub: g.title, aud: { pids: [pid] }, href: { parent: 'progress' } }); } }
+    else if (was === 'pass' && v !== 'pass') { const pr = profOf(ac, pid); const i = pr.hist.findIndex(h => h.note === g.title && h.sport === g.sport); if (i >= 0) { pr.hist.splice(i, 1); pr.lv = Math.max(0, (pr.lv || 0) - 1); down++; } } });
+  g.done = g.cands.every(pid => g.res[pid]); return { msg: up ? `${up} player${up > 1 ? 's' : ''} moved up. Certificates are in their app.${down ? ` ${down} pass${down > 1 ? 'es' : ''} taken back.` : ''}` : down ? `Pass taken back for ${down} player${down > 1 ? 's' : ''}. Their level is back to before.` : 'Results saved' };
 });
 def('sx.gradingDel', AM, (ac, ctx, p) => { const S = sxData(ac); S.gradings = S.gradings.filter(x => x.id !== p.id); return { msg: 'Grading removed' }; });
 def('sx.ladder', STAFF, (ac, ctx, p) => {
   const b = batch(ac, p.bid) || err('Pick the batch'); if (!coachOwns(ac, ctx, b.id)) err('Only the coach of this batch can do this', 403);
   if (!C.sxOf(C.batchSport(ac, b.id)).ladder) err('This sport has no ladder');
   const L = C.ladderOf(ac, b.id); if (!L.includes(p.w) || !L.includes(p.l) || p.w === p.l) err('Pick two different players');
-  const S = sxData(ac), wi = L.indexOf(p.w), li = L.indexOf(p.l); let moved = false;
+  const S = sxData(ac), wi = L.indexOf(p.w), li = L.indexOf(p.l); let moved = false; const prev = L.slice();
   if (wi > li) { L.splice(wi, 1); L.splice(li, 0, p.w); moved = true; } S.ladders[b.id] = L;
-  S.ladderLog.unshift({ id: C.id('lm'), bid: b.id, w: p.w, l: p.l, score: str(p.score, 40), date: sxDate(p.date, ctx), by: ctx.name }); S.ladderLog.length = Math.min(S.ladderLog.length, 3000);
+  S.ladderLog.unshift({ id: C.id('lm'), bid: b.id, w: p.w, l: p.l, score: str(p.score, 40), date: sxDate(p.date, ctx), by: ctx.name, prev }); S.ladderLog.length = Math.min(S.ladderLog.length, 3000);
   const wn = (playerOf(ac, p.w) || {}).name;
   post(ac, ctx, { ico: 'trophy', title: `${wn} won a ladder match`, sub: `${str(p.score, 40) ? str(p.score, 40) + ' · ' : ''}now #${L.indexOf(p.w) + 1} in ${b.name}`, aud: { pids: [p.w, p.l] }, href: { parent: 'progress' } });
   return { msg: moved ? `${wn} moves up to #${L.indexOf(p.w) + 1}` : 'Result saved. The ladder stays the same.' };
+});
+/* 1.30.0: a ladder match entered by mistake: remove the latest match of a batch and put the ladder back */
+def('sx.ladderDel', STAFF, (ac, ctx, p) => {
+  const S = sxData(ac), e = S.ladderLog.find(x => x.id === p.id) || err('Not found'); if (!coachOwns(ac, ctx, e.bid)) err('Only the coach of this batch can do this', 403);
+  const last = S.ladderLog.find(x => x.bid === e.bid); if (last.id !== e.id) err('Remove the newer matches of this batch first');
+  if (e.prev) S.ladders[e.bid] = e.prev.filter(id => playerOf(ac, id)).concat(C.ladderOf(ac, e.bid).filter(id => !e.prev.includes(id)));
+  S.ladderLog = S.ladderLog.filter(x => x.id !== e.id);
+  return { msg: e.prev ? 'Match removed. The ladder is back to before.' : 'Match removed. This old match had no saved ladder, so the order stays.' };
 });
 def('sx.trial', STAFF, (ac, ctx, p) => {
   const S = sxData(ac), title = need(str(p.title, 60), 'Add a name, e.g. District U-14 team trial'); if (!isDate(p.date)) err('Pick the date');

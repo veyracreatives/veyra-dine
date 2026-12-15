@@ -139,3 +139,11 @@ Over HTTP/3 the Windows app download took 10 minutes on an Airtel connection, an
 - **Mark asked** on each family and **Mark all as asked**, for messages sent by copy-paste or from another phone.
 - On a computer, WhatsApp buttons open WhatsApp Web in one reused tab (`veyra-wa`) straight on the chat, instead of a new wa.me tab every time. Phones and the Windows app are unchanged.
 - Search: the Fees page has its own search (player, parent, phone, batch, jersey number). Every other page or pop-up with 6 or more rows gets a search box that filters as you type. Press `/` to jump to it.
+
+## HQ 2.0: glass look (1.29.4)
+- Veyra Academy HQ (the Windows app in `hq-windows/`, now in the repo again) has a new look: dark frosted glass over an aerial ground at night (`public/hq.css`, art and fonts in `public/hq-assets/`, no Google Fonts needed).
+- Overview: academies as tags on the ground (All, Paid, Trial, Ended, Paused), academies by status, sales for the last 12 months, and tiles for monthly revenue, this month's sales, paying academies, trials and auto-debit. Same data and buttons as before.
+- Top bar search jumps to Academies. The menu is grouped (Growth, Business, System) and the highlight slides between items.
+- Smooth: the background is a pre-blurred picture on its own layer, live blur only on the top bar and pop-ups, motion only when a page opens, numbers count up once. "Reduce motion" turns it off.
+- The server no longer serves `hq.css` or `hq-assets/` (HQ is never on the website). Nothing else on the server changed.
+- New HQ installer: `cd hq-windows && npm i && npm run dist:win` (appId `in.veyralab.academyhq`, installs over HQ 1.9.0 and keeps the server address and backups).

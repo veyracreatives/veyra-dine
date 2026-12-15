@@ -1,0 +1,62 @@
+{
+  "name": "veyra-academy-hq",
+  "productName": "Veyra Academy HQ",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Veyra Academy HQ: academies, licence keys, sales and prices. Private to Veyra.",
+  "author": "Veyra Creative & Digital Lab",
+  "main": "main.js",
+  "scripts": {
+    "ui": "sh build-ui.sh",
+    "start": "sh build-ui.sh && electron .",
+    "dist:win": "sh build-ui.sh && electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "in.veyralab.academyhq",
+    "productName": "Veyra Academy HQ",
+    "copyright": "Veyra Creative & Digital Lab",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      "package.json",
+      "ui/**"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "en-GB",
+      "hi",
+      "mr"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Veyra Academy HQ",
+      "artifactName": "Veyra-Academy-HQ-Setup.exe",
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "runAfterFinish": true
+    },
+    "publish": []
+  }
+}

@@ -1,4 +1,6 @@
 data/
 node_modules/
-hq-windows/
+hq-windows/node_modules/
+hq-windows/dist/
+hq-windows/ui/
 desktop/dist/

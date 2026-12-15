@@ -256,6 +256,14 @@ function customerOf(r, phone, create, name) {
   return c;
 }
 function pointsLog(c, type, points, note, orderId) { c.history = [{ at: now(), type, points, note: note || '', ...(orderId ? { orderId } : {}) }, ...(c.history || [])].slice(0, 100); c.lastAt = now(); }
+// 1.0.21: take back points when an order is cancelled, un-served or a cleared table is put back
+function unearn(r, o) {
+  if (!o.pointsAt) return 0; const c = o.loyaltyPhone && customerOf(r, o.loyaltyPhone, false); const pts = o.points || 0;
+  if (c) { c.points = Math.max(0, c.points - pts); c.spent = money(Math.max(0, c.spent - o.total)); c.visits = Math.max(0, c.visits - 1); pointsLog(c, 'undo', -pts, `Order #${o.number} undone`, o.id); }
+  delete o.pointsAt; delete o.points; return pts;
+}
+// 1.0.21: deleted dishes, tables, categories and coupons can be put back for 30 days
+function toTrash(r, kind, obj) { db.trash = (db.trash || []).filter(x => Date.now() - Date.parse(x.at) < 30 * DAY).slice(-500); const t = { id: id(10), rid: r.id, kind, obj: JSON.parse(JSON.stringify(obj)), at: now() }; db.trash.push(t); return t.id; }
 function earnFor(r, o) { // points are added once, when the order is served or the table is cleared
   if (!loyaltyOn(r) || !o.loyaltyPhone || o.pointsAt || o.status === 'cancelled') return 0;
   const c = customerOf(r, o.loyaltyPhone, true, o.customerName && !/,/.test(o.customerName) ? o.customerName : '');
@@ -519,6 +527,7 @@ function codeSave(b) {
 function applyPayment(pay, info = {}) {
   if (pay.status === 'paid') return false;
   const r = db.restaurants.find(x => x.id === pay.rid); if (!r) return false;
+  pay.prev = { plan: r.plan, paidUntil: r.paidUntil || null, updatesUntil: r.updatesUntil || null, paidVia: r.paidVia || null, activatedAt: r.activatedAt || null, lastPaymentId: r.lastPaymentId || null, suspended: !!r.suspended }; // 1.0.21: lets a manual "Mark as paid" made by mistake be undone
   const t = now(), today = t.slice(0, 10);
   if (TERM_PLANS.includes(pay.plan)) {
     const cur = TERM_PLANS.includes(r.plan) && r.paidUntil && Date.parse(r.paidUntil) > Date.now() ? r.paidUntil : t; // renewing early adds on to the end
@@ -539,6 +548,18 @@ function applyPayment(pay, info = {}) {
   payEmail(r, pay).catch(e => console.log('[pay] receipt email failed:', e.message));
   console.log(`[pay] ${pay.receipt} ${r.name}: ${pay.plan} ₹${pay.amount} (${pay.mode})`);
   return true;
+}
+// 1.0.21: undo a manual "Mark as paid" made by mistake (HQ or /platform). Razorpay payments are refunded in Razorpay instead.
+function undoManualPayment(pay) {
+  if (!pay || pay.status !== 'paid') { const e = new Error('This payment is not active'); e.status = 404; throw e; }
+  if (pay.mode !== 'manual') { const e = new Error('Only payments marked by hand can be undone here. Refund Razorpay payments in Razorpay.'); e.status = 400; throw e; }
+  if (!pay.prev) { const e = new Error('This payment was made before undo existed, so the old plan is not known. Change the plan by hand.'); e.status = 400; throw e; }
+  const r = db.restaurants.find(x => x.id === pay.rid); if (!r) { const e = new Error('Restaurant not found'); e.status = 404; throw e; }
+  if ((db.payments || []).some(x => x.rid === r.id && x.status === 'paid' && x !== pay && (x.paidAt || '') > (pay.paidAt || ''))) { const e = new Error('This restaurant paid again after this. Undo the newer payment first.'); e.status = 409; throw e; }
+  const pv = pay.prev; r.plan = pv.plan; r.paidUntil = pv.paidUntil; r.updatesUntil = pv.updatesUntil; r.paidVia = pv.paidVia; r.activatedAt = pv.activatedAt; r.lastPaymentId = pv.lastPaymentId; if (pv.suspended) r.suspended = true;
+  pay.status = 'void'; pay.voidAt = now(); save(); emit(r.id, 'plan', { restaurant: adminRestaurant(r) });
+  console.log(`[pay] ${pay.receipt} ${r.name}: undone (marked paid by mistake)`);
+  return r;
 }
 const fmtDate = iso => iso ? new Date(String(iso).length === 10 ? iso + 'T00:00:00Z' : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '';
 const inrTxt = n => '₹' + Number(n).toLocaleString('en-IN');
@@ -928,6 +949,7 @@ function emitOrder(order) {
 }
 // ---------- Table Together: everyone at a table adds to one shared order, then splits the bill ----------
 const tableCarts = new Map();   // tableId -> { lines: [{ gid, name, itemId, qty }] }
+const settleUndo = new Map(); // tableId -> what "clear table" changed, kept 15 minutes so a wrong table can be put back (1.0.21)
 const tableStreams = new Map(); // tableId -> Set(res)
 const tableShares = new Map();  // tableId -> Set(lineKey) dishes the table shares equally
 const BILL_WINDOW = 8 * 3600e3;
@@ -958,7 +980,7 @@ function billView(r, table) {
   for (const l of lines) if (!l.shared) people.find(x => x.gid === l.gid).own += l.amount;
   for (const x of people) { x.sharedPart = money(sharedTotal / people.length); x.amount = Math.round(x.own + sharedTotal / people.length); x.own = money(x.own); }
   const first = orders[0] ? orders[0].createdAt : now();
-  const paid = db.requests.filter(q => q.tableId === table.id && q.type === 'paid' && q.createdAt >= first && !q.settled).map(q => ({ gid: q.gid, name: q.name, amount: q.amount, method: q.method || 'upi', counter: !!q.counter, at: q.createdAt }));
+  const paid = db.requests.filter(q => q.tableId === table.id && q.type === 'paid' && q.createdAt >= first && !q.settled).map(q => ({ id: q.id, gid: q.gid, name: q.name, amount: q.amount, method: q.method || 'upi', counter: !!q.counter, at: q.createdAt }));
   const discount = money(orders.reduce((a, o) => a + (o.discount || 0), 0));
   return { total: money(orders.reduce((a, o) => a + o.total, 0)), discount, coupons: [...new Set(orders.map(o => o.coupon).filter(Boolean))], lines, people, paid, orders: orders.map(o => ({ id: o.id, number: o.number, status: o.status })), upi: r.upiId ? { id: r.upiId, name: r.upiName || r.name } : null };
 }
@@ -1093,8 +1115,9 @@ function setOrderStatus(r, o, status) {
   if (status === 'ready' && !o.readyAt) o.readyAt = now();
   if (status === 'preparing' && !o.preparingAt) o.preparingAt = now();
   if (status === 'served' && !o.readyAt) o.readyAt = now();
-  o.status = status; o.updatedAt = now(); if (HUB) o.dirty = true;
-  if (o.status === 'served') earnFor(r, o);
+  const was = o.status; o.status = status; o.updatedAt = now(); if (HUB) o.dirty = true;
+  if (o.status === 'served') earnFor(r, o); else if (was === 'served' && !o.settled || status === 'cancelled') unearn(r, o);
+  if (status === 'cancelled' && was !== 'cancelled') o.cancelledFrom = was; 
   save();
   { const t = db.tables.find(x => x.id === o.tableId); if (t) tableChanged(r, t, false); }
   emit(r.id, 'order', adminOrder(o)); emitOrder(o);
@@ -1314,7 +1337,7 @@ function ensureDemo(force) {
 }
 if (DEMO_ON) { setTimeout(() => { try { ensureDemo(); } catch (e) { console.log('[demo]', e.message); } }, 3000).unref(); setInterval(() => { try { ensureDemo(); } catch (e) {} }, 60 * 60 * 1000).unref(); }
 // The demo admin is view only. These still work, so people can see an order go from the table to the kitchen:
-const DEMO_OK = [['POST', /^\/api\/admin\/ping$/], ['POST', /^\/api\/admin\/orders$/], ['PATCH', /^\/api\/admin\/orders\/[A-Za-z0-9]+$/], ['PATCH', /^\/api\/admin\/requests\/[A-Za-z0-9]+$/], ['POST', /^\/api\/admin\/tables\/[A-Za-z0-9]+\/(settle|payment)$/], ['PUT', /^\/api\/admin\/settings$/]];
+const DEMO_OK = [['POST', /^\/api\/admin\/ping$/], ['POST', /^\/api\/admin\/orders$/], ['PATCH', /^\/api\/admin\/orders\/[A-Za-z0-9]+$/], ['POST', /^\/api\/admin\/orders\/[A-Za-z0-9]+\/lines$/], ['PATCH', /^\/api\/admin\/requests\/[A-Za-z0-9]+$/], ['POST', /^\/api\/admin\/tables\/[A-Za-z0-9]+\/(settle|payment)$/], ['PUT', /^\/api\/admin\/settings$/]];
 const DEMO_SETTINGS = ['lang']; // in the demo, Settings can only change the language
 function demoPage(r, base) {
   const t = db.tables.filter(x => x.restaurantId === r.id).sort((a, b) => a.sort - b.sort)[2];
@@ -1371,7 +1394,7 @@ function waiterOf(req) {
   const r = db.restaurants.find(x => x.id === rid);
   return r && r.waiterPin && String(r.waiterVer || 0) === ver ? { r, name: nm.join('|') || 'Waiter' } : null;
 }
-const WAITER_OK = [['GET', /^\/api\/admin\/orders$/], ['POST', /^\/api\/admin\/orders$/], ['PATCH', /^\/api\/admin\/orders\/[A-Za-z0-9]+$/], ['GET', /^\/api\/admin\/requests$/], ['PATCH', /^\/api\/admin\/requests\/[A-Za-z0-9]+$/], ['GET', /^\/api\/admin\/menu$/], ['GET', /^\/api\/admin\/stream$/], ['POST', /^\/api\/admin\/ping$/], ['GET', /^\/api\/admin\/waiter\/me$/]];
+const WAITER_OK = [['GET', /^\/api\/admin\/orders$/], ['POST', /^\/api\/admin\/orders$/], ['PATCH', /^\/api\/admin\/orders\/[A-Za-z0-9]+$/], ['POST', /^\/api\/admin\/orders\/[A-Za-z0-9]+\/lines$/], ['GET', /^\/api\/admin\/requests$/], ['PATCH', /^\/api\/admin\/requests\/[A-Za-z0-9]+$/], ['GET', /^\/api\/admin\/menu$/], ['GET', /^\/api\/admin\/stream$/], ['POST', /^\/api\/admin\/ping$/], ['GET', /^\/api\/admin\/waiter\/me$/]];
 function isPlatform(req) { return unsign(cookies(req).vd_platform) === 'platform|' + (db.config.platformVer || 0); }
 
 // ---------- routes ----------
@@ -1628,6 +1651,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
   if (m === 'POST' && (mt = /^\/api\/menu\/([a-z0-9-]+)\/bill-email$/.exec(p))) { // guest asks for the bill by email after the table is cleared
     const r = db.restaurants.find(x => x.slug === mt[1]); const v = unsign(String(body.t || '')), b = r && v && v.startsWith('bill|') && db.bills.find(x => x.id === v.slice(5) && x.rid === r.id);
     if (!b) return fail(res, 404, 'Bill not found');
+    if (b.void) return fail(res, 409, 'This bill was cancelled. Ask the staff for the new bill.');
     const k = 'gbill|' + clientIp(req); if (tooMany(k)) return fail(res, 429, 'Too many tries. Please wait 10 minutes.'); failCount(k);
     if ((b.sent || []).length >= 6) return fail(res, 429, 'This bill was already sent a few times.');
     const to = normLogin(body.email); if (!to || to.type !== 'email') return fail(res, 400, 'Enter your email address');
@@ -2112,7 +2136,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     catch (e) { if (e.status === 404) failCount(tk); return fail(res, e.status || 400, e.message); }
   }
   // ---- Veyra HQ only: every request is signed with Veyra's private license key ----
-  if (m === 'POST' && (p.startsWith('/api/licenses/') || p.startsWith('/api/hq/')) && ['/api/licenses/status', '/api/licenses/reset', '/api/licenses/revoke', '/api/licenses/unrevoke', '/api/hq/overview', '/api/hq/restaurant', '/api/hq/payment', '/api/hq/lead', '/api/hq/site', '/api/hq/site/save', '/api/hq/site/preview', '/api/hq/site/media', '/api/hq/analytics', '/api/hq/users', '/api/hq/seo', '/api/hq/seo-run', '/api/hq/license-email', '/api/hq/autopay', '/api/hq/codes', '/api/hq/codes/save', '/api/hq/codes/delete'].includes(p)) {
+  if (m === 'POST' && (p.startsWith('/api/licenses/') || p.startsWith('/api/hq/')) && ['/api/licenses/status', '/api/licenses/reset', '/api/licenses/revoke', '/api/licenses/unrevoke', '/api/hq/overview', '/api/hq/restaurant', '/api/hq/payment', '/api/hq/payment-undo', '/api/hq/lead', '/api/hq/site', '/api/hq/site/save', '/api/hq/site/preview', '/api/hq/site/media', '/api/hq/analytics', '/api/hq/users', '/api/hq/seo', '/api/hq/seo-run', '/api/hq/license-email', '/api/hq/autopay', '/api/hq/codes', '/api/hq/codes/save', '/api/hq/codes/delete'].includes(p)) {
     const ts = Number(body.ts), raw = String(body.code || '');
     const { code: _c, ts: _t, sig: _s, ...rest } = body;
     const bh = crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex');
@@ -2187,6 +2211,9 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       db.payments.push(pay); if (r.suspended) r.suspended = false;
       applyPayment(pay, { paymentId: str(body.reference, 80), method, via: 'hq' });
       return send(res, 200, { ok: true, payment: { ...payView(pay), rid: r.id, restaurant: r.name }, access: access(r), emailed: !!(smtpCfg() && r.email), receiptUrl: baseUrl(req) + '/receipt/' + pay.id + '?t=' + encodeURIComponent(sign('rcpt|' + pay.id)) });
+    }
+    if (p === '/api/hq/payment-undo') { // Veyra HQ: undo a "Mark as paid" made by mistake (code = payment id)
+      const pay = (db.payments || []).find(x => x.id === raw); try { const r = undoManualPayment(pay); return send(res, 200, { ok: true, restaurant: r.name, access: access(r) }); } catch (e) { return fail(res, e.status || 400, e.message); }
     }
     if (p === '/api/hq/autopay') { // Veyra HQ: turn a restaurant's monthly auto-debit off, or refresh it from Razorpay (code = restaurant id)
       const r = db.restaurants.find(x => x.id === raw); if (!r) return fail(res, 404, 'Restaurant not found');
@@ -2316,6 +2343,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
     if (m === 'GET' && (mt = /^\/api\/admin\/bills\/([A-Za-z0-9]+)\.pdf$/.exec(p))) { const b = db.bills.find(x => x.id === mt[1] && x.rid === r.id); if (!b) return fail(res, 404, 'Bill not found');
       const pdf = BILLS.billPdf(r, b); if (!pdf) return fail(res, 500, 'Could not make the PDF'); return send(res, 200, pdf, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="Bill-${b.no}.pdf"`, 'Cache-Control': 'private, no-store' }); }
     if (m === 'POST' && (mt = /^\/api\/admin\/bills\/([A-Za-z0-9]+)\/email$/.exec(p))) { const b = db.bills.find(x => x.id === mt[1] && x.rid === r.id); if (!b) return fail(res, 404, 'Bill not found');
+      if (b.void) return fail(res, 409, 'This bill was cancelled when the table was opened again');
       const to = normLogin(body.to); if (!to || to.type !== 'email') return fail(res, 400, 'Enter the customer\'s email address');
       const cfg = smtpCfg(); if (!cfg) return fail(res, 409, 'Email is not set up on this server yet');
       const k = 'billmail|' + r.id; if (tooMany(k)) return fail(res, 429, 'Too many bill emails just now. Please wait a few minutes.'); failCount(k);
@@ -2414,12 +2442,42 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
         list: all.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 1000).map(publicOrder),
       });
     }
+    // 1.0.21: fix a sent order: lower the quantity or remove a dish taken by mistake (the bill follows)
+    if (m === 'POST' && (mt = /^\/api\/admin\/orders\/([A-Za-z0-9]+)\/lines$/.exec(p))) {
+      const o = db.orders.find(x => x.id === mt[1] && x.restaurantId === r.id); if (!o) return fail(res, 404, 'Order not found');
+      if (o.settled) return fail(res, 409, 'This table is already cleared. Undo "clear table" first, or fix it on a new bill.');
+      if (o.status === 'cancelled') return fail(res, 409, 'This order is cancelled');
+      const q = Array.isArray(body.qty) ? body.qty : []; if (q.length !== o.items.length) return fail(res, 400, 'The order changed. Close and try again.');
+      const nq = o.items.map((l, i) => { const n = Math.floor(Number(q[i])); return Number.isFinite(n) ? Math.max(0, Math.min(l.qty, n)) : l.qty; });
+      if (nq.every((n, i) => n === o.items[i].qty)) return fail(res, 400, 'Nothing changed');
+      const removed = o.items.map((l, i) => l.qty - nq[i] > 0 ? `${l.qty - nq[i]}× ${l.name}` : '').filter(Boolean).join(', ');
+      if (nq.every(n => n === 0)) { setOrderStatus(r, o, 'cancelled'); (o.edits = o.edits || []).push({ at: now(), by: waiter ? waiter.name : 'Counter', removed }); save(); return send(res, 200, publicOrder(o)); }
+      const wasPts = !!o.pointsAt; if (wasPts) unearn(r, o);
+      const oldSub = o.subtotal || o.total; o.items = o.items.map((l, i) => Object.assign({}, l, { qty: nq[i] })).filter(l => l.qty > 0);
+      const sub = money(o.items.reduce((t, l) => t + l.price * l.qty, 0)); const disc = o.discount ? Math.round(Math.min(sub, o.discount * sub / Math.max(1, oldSub))) : 0;
+      o.subtotal = sub; o.discount = disc; o.total = money(sub - disc); o.updatedAt = now(); if (HUB) o.dirty = true;
+      (o.edits = o.edits || []).push({ at: now(), by: waiter ? waiter.name : 'Counter', removed });
+      if (wasPts) earnFor(r, o);
+      save(); { const t = db.tables.find(x => x.id === o.tableId); if (t) tableChanged(r, t, false); }
+      emit(r.id, 'order', adminOrder(o)); emitOrder(o); pushKitchen(r.id);
+      return send(res, 200, publicOrder(o));
+    }
     if (m === 'PATCH' && (mt = /^\/api\/admin\/orders\/([A-Za-z0-9]+)$/.exec(p))) {
       const o = db.orders.find(x => x.id === mt[1] && x.restaurantId === r.id);
       if (!o) return fail(res, 404, 'Order not found');
       if (!['new', 'preparing', 'ready', 'served', 'cancelled'].includes(body.status)) return fail(res, 400, 'Unknown status');
       setOrderStatus(r, o, body.status);
       return send(res, 200, publicOrder(o));
+    }
+    // 1.0.21: put back a dish, table, category or coupon deleted by mistake
+    if (m === 'POST' && p === '/api/admin/restore') {
+      const t = (db.trash || []).find(x => x.id === str(body.id, 20) && x.rid === r.id); if (!t) return fail(res, 404, 'It can no longer be put back');
+      const o = t.obj, list = { item: 'items', table: 'tables', category: 'categories', coupon: 'coupons' }[t.kind]; if (!list) return fail(res, 400, 'Unknown');
+      if (db[list].some(x => x.id === o.id)) return fail(res, 409, 'It is already back');
+      if (t.kind === 'item' && !db.categories.some(c => c.id === o.categoryId && c.restaurantId === r.id)) { const c0 = mine(db.categories).sort((a, b) => (a.sort || 0) - (b.sort || 0))[0]; if (!c0) return fail(res, 409, 'Add a category first'); o.categoryId = c0.id; }
+      if (t.kind === 'coupon' && db.coupons.some(c => c.restaurantId === r.id && c.code === o.code)) return fail(res, 409, `A coupon with the code ${o.code} already exists`);
+      db[list].push(o); db.trash = db.trash.filter(x => x !== t); save(); if (t.kind === 'table') pushBoard(r.id);
+      return send(res, 200, { ok: true, kind: t.kind, name: o.name || o.code || '' });
     }
     // service requests
     if (m === 'GET' && p === '/api/admin/requests') return send(res, 200, mine(db.requests).filter(q => !q.done).sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
@@ -2459,7 +2517,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
         const c = db.coupons.find(x => x.id === cid && x.restaurantId === r.id);
         if (!c) return fail(res, 404, 'Coupon not found');
         if (m === 'PUT') { fill(c, body); save(); return send(res, 200, view(c)); }
-        if (m === 'DELETE') { db.coupons = db.coupons.filter(x => x !== c); save(); return send(res, 200, { ok: true }); }
+        if (m === 'DELETE') { const undo = toTrash(r, 'coupon', c); db.coupons = db.coupons.filter(x => x !== c); save(); return send(res, 200, { ok: true, undo }); }
       } catch (e) { return fail(res, 400, e.message); }
     }
     // UPI QR for the printed bill
@@ -2508,14 +2566,39 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
         return send(res, 201, { table: { id: table.id, name: table.name }, ...billView(r, table) });
       }
     }
+    // 1.0.21: remove a payment entered wrong on a table bill (wrong amount, cash instead of UPI)
+    if (m === 'DELETE' && (mt = /^\/api\/admin\/tables\/([A-Za-z0-9]+)\/payments\/([A-Za-z0-9]+)$/.exec(p))) {
+      const table = db.tables.find(t => t.id === mt[1] && t.restaurantId === r.id); if (!table) return fail(res, 404, 'Table not found');
+      const q = db.requests.find(x => x.id === mt[2] && x.tableId === table.id && x.type === 'paid'); if (!q) return fail(res, 404, 'Payment not found');
+      if (q.settled) return fail(res, 409, 'This table is already cleared. Undo "clear table" first.');
+      db.requests = db.requests.filter(x => x !== q); save(); emit(r.id, 'request-done', { id: q.id }); tableChanged(r, table, false);
+      return send(res, 200, { table: { id: table.id, name: table.name }, ...billView(r, table) });
+    }
+    // 1.0.21: undo "Bill paid, clear table" for 15 minutes (wrong table)
+    if (m === 'POST' && (mt = /^\/api\/admin\/tables\/([A-Za-z0-9]+)\/unsettle$/.exec(p))) {
+      const table = db.tables.find(t => t.id === mt[1] && t.restaurantId === r.id); if (!table) return fail(res, 404, 'Table not found');
+      const u = settleUndo.get(table.id); if (!u || Date.now() - u.at > 15 * 60e3) return fail(res, 410, 'Too late to undo. A table can be put back for 15 minutes after clearing.');
+      if (db.orders.some(o => o.tableId === table.id && !o.settled && o.status !== 'cancelled' && Date.parse(o.createdAt) > u.at)) return fail(res, 409, 'New guests already ordered at this table, so it cannot be put back.');
+      for (const o of db.orders) if (u.orders.includes(o.id)) { o.settled = false; if (u.earned.includes(o.id)) unearn(r, o); }
+      for (const q of db.requests) { const w = u.reqs[q.id]; if (w) { q.done = w.done; q.settled = w.settled; } }
+      if (u.cart) tableCarts.set(table.id, u.cart); if (u.share) tableShares.set(table.id, u.share);
+      if (u.bill) { const b = db.bills.find(x => x.id === u.bill); if (b) { b.void = true; b.voidAt = now(); } }
+      settleUndo.delete(table.id); save(); pushBoard(r.id); pushKitchen(r.id); tableChanged(r, table, false);
+      return send(res, 200, { ok: true, table: { id: table.id, name: table.name }, ...billView(r, table) });
+    }
     if (m === 'POST' && (mt = /^\/api\/admin\/tables\/([A-Za-z0-9]+)\/settle$/.exec(p))) {
       const table = db.tables.find(t => t.id === mt[1] && t.restaurantId === r.id);
       if (!table) return fail(res, 404, 'Table not found');
       const bill = BILLS.make(r, table); // the final bill (PDF + email) is made from what the table had, before it is cleared
+      const snap = { at: Date.now(), orders: [], earned: [], reqs: {}, cart: tableCarts.get(table.id) || null, share: tableShares.get(table.id) || null, bill: bill ? bill.id : null };
+      for (const o of db.orders) if (o.tableId === table.id && !o.settled) { snap.orders.push(o.id); if (!o.pointsAt) snap.earned.push(o.id); }
+      for (const q of db.requests) if (q.tableId === table.id && (q.type === 'bill' || q.type === 'paid') && !q.settled) snap.reqs[q.id] = { done: !!q.done, settled: !!q.settled };
+      settleUndo.set(table.id, snap);
       tableCarts.delete(table.id); // the table is cleared for the next guests: no leftover dishes in the shared order
       for (const o of db.orders) if (o.tableId === table.id && !o.settled) { o.settled = true; earnFor(r, o); }
       for (const q of db.requests) if (q.tableId === table.id && (q.type === 'bill' || q.type === 'paid') && !q.done) { q.done = true; q.settled = true; emit(r.id, 'request-done', { id: q.id }); }
       for (const q of db.requests) if (q.tableId === table.id && q.type === 'paid') q.settled = true;
+      snap.earned = snap.earned.filter(oid => { const o = db.orders.find(x => x.id === oid); return o && o.pointsAt; });
       tableShares.delete(table.id); save(); pushBoard(r.id); pushKitchen(r.id);
       emitTable(table.id, 'settled', { at: now(), ...(bill ? { bill: { no: bill.no, total: bill.total, t: sign('bill|' + bill.id) } } : {}) }); tableChanged(r, table, false);
       return send(res, 200, { ok: true, ...(bill ? { bill: BILLS.billView(bill) } : {}) });
@@ -2545,7 +2628,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       if (m === 'PUT') { if (body.name != null) c.name = str(body.name, 60) || c.name; if (body.sort != null) c.sort = Number(body.sort) || 0; save(); return send(res, 200, c); }
       if (m === 'DELETE') {
         if (mine(db.items).some(i => i.categoryId === c.id)) return fail(res, 409, 'Move or delete the dishes in this category first');
-        db.categories = db.categories.filter(x => x !== c); save(); return send(res, 200, { ok: true });
+        const undo = toTrash(r, 'category', c); db.categories = db.categories.filter(x => x !== c); save(); return send(res, 200, { ok: true, undo });
       }
     }
     if (m === 'POST' && p === '/api/admin/categories/reorder') {
@@ -2605,7 +2688,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       const it = db.items.find(x => x.id === mt[1] && x.restaurantId === r.id);
       if (!it) return fail(res, 404, 'Dish not found');
       if (m === 'PUT') { try { itemFields(it, body); } catch (e) { return fail(res, 400, e.message); } save(); return send(res, 200, it); }
-      if (m === 'DELETE') { db.items = db.items.filter(x => x !== it); save(); return send(res, 200, { ok: true }); }
+      if (m === 'DELETE') { const undo = toTrash(r, 'item', it); db.items = db.items.filter(x => x !== it); save(); return send(res, 200, { ok: true, undo }); }
     }
 
     // tables
@@ -2637,7 +2720,7 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
         if (body.newCode) t.token = id(10);
         save(); return send(res, 200, t);
       }
-      if (m === 'DELETE') { db.tables = db.tables.filter(x => x !== t); save(); return send(res, 200, { ok: true }); }
+      if (m === 'DELETE') { const undo = toTrash(r, 'table', t); db.tables = db.tables.filter(x => x !== t); save(); return send(res, 200, { ok: true, undo }); }
     }
     if (m === 'GET' && (mt = /^\/api\/admin\/tables\/([A-Za-z0-9]+)\/qr\.png$/.exec(p))) {
       const t = db.tables.find(x => x.id === mt[1] && x.restaurantId === r.id);
@@ -2930,6 +3013,9 @@ google.accounts.id.renderButton(document.getElementById('g'),{theme:'outline',si
       if (r.suspended) r.suspended = false;
       applyPayment(pay, { paymentId: str(body.reference, 80), method, via: 'manual' });
       return send(res, 200, { ok: true, payment: payView(pay), access: access(r), emailed: !!(smtpCfg() && r.email) });
+    }
+    if (m === 'POST' && (mt = /^\/api\/platform\/payments\/([A-Za-z0-9]+)\/undo$/.exec(p))) { // undo a "Mark as paid" made by mistake
+      try { const r = undoManualPayment((db.payments || []).find(x => x.id === mt[1])); return send(res, 200, { ok: true, access: access(r) }); } catch (e) { return fail(res, e.status || 400, e.message); }
     }
     if (m === 'POST' && p === '/api/platform/razorpay/test') { // "Try a ₹1 payment": checks the live keys end to end, then refunds the ₹1
       const cfg = rzpCfg(); if (!cfg) return fail(res, 400, 'Save the Razorpay keys first');

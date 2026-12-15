@@ -189,12 +189,36 @@
       <div class="w-oa"><span>${cur(o.total)}</span>
         ${o.status === 'new' ? `<button class="btn btn-dark" data-st="preparing" data-o="${o.id}">${icon('check', 18)} Accept</button>` : ''}
         ${o.status === 'ready' ? `<button class="btn btn-primary" data-st="served" data-o="${o.id}">${icon('check', 18)} Served</button>` : ''}
-      </div></div>`;
+      </div><div class="w-fix"><button class="btn btn-sm btn-ghost" data-wfix="${o.id}">${icon('edit', 14)} Fix order</button><button class="btn btn-sm btn-ghost w-cancel" data-wcan="${o.id}">Cancel</button></div></div>`;
+  }
+  // 1.0.21: undo a wrong tap, fix a wrong dish, cancel a wrong order
+  function toastUndo(html, fn) {
+    const t = document.createElement('div'); t.className = 'toast ok toast-undo'; t.innerHTML = `<span>${html}</span><button type="button" class="btn btn-sm">Undo</button>`; t.style.pointerEvents = 'auto';
+    document.getElementById('toasts').appendChild(t); const k = setTimeout(() => t.remove(), 10000);
+    t.querySelector('button').onclick = async () => { clearTimeout(k); t.remove(); try { await fn(); } catch (e) { toast(esc(e.message), 'error'); } };
+  }
+  async function setSt(oid, st) { const o = await api('/api/admin/orders/' + oid, { method: 'PATCH', body: { status: st } }); const x = S.orders.find(y => y.id === oid); if (x) { Object.assign(x, o); upsert(x); } else upsert(o); render(); return o; }
+  function fixOrder(oid) {
+    const o = S.orders.find(x => x.id === oid); if (!o) return; const q = o.items.map(l => l.qty);
+    const draw = () => `<div class="sheet-head"><h3>Fix #${o.number} · ${esc(o.tableName)}</h3><button class="icon-btn" data-close>${icon('x', 20)}</button></div>
+      <div class="sheet-body"><p class="muted" style="margin:0 0 10px">Took a wrong dish or too many? Lower it here. The kitchen and the bill update at once.</p>
+      <div class="fix-list">${o.items.map((l, i) => `<div class="fix-row ${q[i] ? '' : 'gone'}"><span class="nm">${esc(l.name)}</span><span class="qty"><button class="btn btn-sm btn-ghost" data-fq="${i}" data-d="-1" ${q[i] ? '' : 'disabled'} aria-label="One less">−</button><b>${q[i]}</b><button class="btn btn-sm btn-ghost" data-fq="${i}" data-d="1" ${q[i] < l.qty ? '' : 'disabled'} aria-label="One more">+</button></span></div>`).join('')}</div>
+      <button class="btn btn-primary btn-block" id="fixSave" style="margin-top:14px">${q.every(n => !n) ? 'Cancel the whole order' : 'Save'}</button></div>`;
+    const ov = sheet(draw()); const sh = ov.querySelector('.sheet');
+    const bind = () => { sh.querySelectorAll('[data-fq]').forEach(b => b.onclick = () => { const i = +b.dataset.fq; q[i] = Math.max(0, Math.min(o.items[i].qty, q[i] + +b.dataset.d)); sh.innerHTML = draw(); bind(); });
+      sh.querySelector('#fixSave').onclick = async () => { try { const n = await api('/api/admin/orders/' + oid + '/lines', { method: 'POST', body: { qty: q } }); ov.remove(); Object.assign(o, n); upsert(o); render(); toast(n.status === 'cancelled' ? 'Order cancelled' : 'Order fixed', 'ok'); } catch (e) { toast(esc(e.message), 'error'); } }; };
+    bind();
   }
   function bindOrderBtns(root) {
+    root.querySelectorAll('[data-wfix]').forEach(b => b.onclick = () => fixOrder(b.dataset.wfix));
+    root.querySelectorAll('[data-wcan]').forEach(b => b.onclick = async () => {
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Tap again to cancel'; setTimeout(() => { if (b.isConnected) { b.textContent = 'Cancel'; b.classList.remove('armed'); delete b.dataset.armed; } }, 3500); return; }
+      const prev = (S.orders.find(x => x.id === b.dataset.wcan) || {}).status; const oid = b.dataset.wcan;
+      try { await setSt(oid, 'cancelled'); toastUndo('Order cancelled', () => setSt(oid, prev)); } catch (e) { toast(esc(e.message), 'error'); }
+    });
     root.querySelectorAll('[data-st]').forEach(b => b.onclick = async () => {
-      b.disabled = true;
-      try { await api('/api/admin/orders/' + b.dataset.o, { method: 'PATCH', body: { status: b.dataset.st } }); const o = S.orders.find(x => x.id === b.dataset.o); if (o) { o.status = b.dataset.st; upsert(o); } toast(`${icon('check', 18)} ${b.dataset.st === 'served' ? 'Marked served' : 'Sent to the kitchen'}`, 'ok'); render(); const ov = document.querySelector('.overlay'); if (ov && ov.dataset.t) { ov.remove(); openTable(S.me.tables.find(t => t.id === ov.dataset.t)); } }
+      b.disabled = true; const prevSt = (S.orders.find(x => x.id === b.dataset.o) || {}).status, oid0 = b.dataset.o;
+      try { await api('/api/admin/orders/' + b.dataset.o, { method: 'PATCH', body: { status: b.dataset.st } }); const o = S.orders.find(x => x.id === b.dataset.o); if (o) { o.status = b.dataset.st; upsert(o); } if (b.dataset.st === 'served') toastUndo(`${icon('check', 18)} Marked served`, () => setSt(oid0, prevSt)); else toast(`${icon('check', 18)} Sent to the kitchen`, 'ok'); render(); const ov = document.querySelector('.overlay'); if (ov && ov.dataset.t) { ov.remove(); openTable(S.me.tables.find(t => t.id === ov.dataset.t)); } }
       catch (e) { b.disabled = false; toast(esc(e.message), 'error'); }
     });
   }

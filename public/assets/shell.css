@@ -132,3 +132,11 @@ html, body { overflow-x: hidden; }
 .ap-cta:hover { border-style: solid; }
 .ap-cta svg { color: var(--brand); flex: none; }
 .ap-cta span { display: grid; gap: 2px; } .ap-cta small { color: var(--ink-2); font-size: 13px; }
+/* phone: the trial bar is one short line, not a fifth of the screen */
+@media (max-width: 600px) {
+  .trial-bar { flex-wrap: wrap; gap: 6px 8px; padding: 6px 12px; font-size: 13px; line-height: 1.3; }
+  .trial-bar > svg { display: none; }
+  .trial-bar .tb-more { display: none; }
+  .trial-bar .btn { min-height: 30px; padding: 4px 10px; font-size: 12.5px; }
+  .trial-bar .days { padding: 1px 8px; }
+}

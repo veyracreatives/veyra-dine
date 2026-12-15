@@ -470,3 +470,6 @@ body.has-gnav .cartbar { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); 
 .gbill-ic{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:color-mix(in srgb,var(--brand,#E4572E) 12%,#fff);color:var(--brand,#E4572E)}
 .gbill .btn-block{width:100%}
 .gbill-mail{display:flex;gap:8px;width:100%}.gbill-mail .input{flex:1;min-width:0}
+/* Game Zone tab: sticks out less, so it doesn't cover the search box or dishes while scrolling */
+.gnav a.gz .ic { margin-top: -4px; width: 26px; height: 26px; padding: 6px; border-width: 2px; border-radius: 12px; }
+.search input, .cats { scroll-margin-bottom: 110px; }

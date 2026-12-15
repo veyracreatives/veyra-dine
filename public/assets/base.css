@@ -140,3 +140,16 @@ a { color: inherit; }
 .vd-help p { margin: 2px 0 6px; color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
 .vd-help .btn { padding-left: 0; padding-right: 0; justify-content: flex-start; color: var(--brand, #E4572E); font-weight: 700; word-break: break-all; }
 .vd-help .btn.vh-go { padding: 0 16px; justify-content: center; color: var(--on-brand, #fff); word-break: normal; margin-top: 2px; }
+/* undo toast + fix an order (admin and waiter) */
+.toast-undo { justify-content: space-between; }
+.toast-undo > span { flex: 1; min-width: 0; }
+.toast-undo .btn { flex: none; background: #fff; color: var(--ink); border-color: #fff; min-height: 34px; }
+.fix-list { display: grid; gap: 8px; }
+.fix-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.fix-row .nm { flex: 1; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.fix-row .nm small { display: block; font-weight: 500; color: var(--ink-3); font-size: 12.5px; }
+.fix-row .qty { display: flex; align-items: center; gap: 4px; flex: none; }
+.fix-row .qty b { min-width: 22px; text-align: center; }
+.fix-row .qty .btn { min-width: 36px; padding: 0 8px; justify-content: center; }
+.fix-row.gone { background: var(--bg, #f6f6f6); }
+.fix-row.gone .nm { text-decoration: line-through; color: var(--ink-3); }

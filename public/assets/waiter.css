@@ -116,3 +116,6 @@ body { background: var(--bg); }
 .w-v span { min-width: 0; font-weight: 700; font-size: 14px; overflow-wrap: anywhere; } .w-v small { display: block; color: var(--ink-3); font-weight: 600; font-size: 12px; }
 .w-brand .login-lang { margin-left: auto; }
 .w-geo { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #FEF3C7; color: #78350F; font-size: 13px; display: flex; gap: 6px; align-items: flex-start; }
+.w-fix { display: flex; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.w-fix .w-cancel { color: var(--red); margin-left: auto; }
+.w-fix .w-cancel.armed { background: var(--red); color: #fff; }

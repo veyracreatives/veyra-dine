@@ -10,6 +10,7 @@
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
   const day = t => T.full(T.date(t));
   const appUrl = DESK ? window.hqBridge.server() + '/' : LIVE ? '/' : './';
+  const siteLink = cls => DESK ? `<button class="${cls}" type="button" data-act="openSite">${ic('swap')}<span>Academy website</span></button>` : `<a class="${cls}" href="${appUrl}">${ic('swap')}<span>Academy apps</span></a>`;
 
   /* ---------- data: live server or preview ---------- */
   const Live = {
@@ -683,7 +684,7 @@
     if (m.t === 'prVer') [title, h, foot] = prVerModal(m);
     if (window.HQX && HQX.modal) { const r = HQX.modal(m); if (r) [title, h, foot] = r; }
     if (m.t === 'more') { title = 'More';
-      h = `<nav class="more-list">${TABS.filter(t => !PHONE_TABS.includes(t[0])).map(([id, l, i]) => `<a data-act="tab" data-v="${id}">${ic(i)}${l}</a>`).join('')}<a href="${appUrl}">${ic('swap')}Academy apps</a><a data-act="lock">${ic('logout')}Lock HQ</a></nav>`; }
+      h = `<nav class="more-list">${TABS.filter(t => !PHONE_TABS.includes(t[0])).map(([id, l, i]) => `<a data-act="tab" data-v="${id}">${ic(i)}${l}</a>`).join('')}${siteLink('')}<a data-act="lock">${ic('logout')}Lock HQ</a></nav>`; }
     return `<div class="scrim" data-act="scrim"><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="card-h"><h3>${esc(title)}</h3><button class="icon-btn" type="button" data-act="close" aria-label="Close">${ic('x')}</button></div><div class="card-b">${h}</div>${foot ? `<div class="card-f" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:16px 20px;border-top:1px solid var(--line)">${foot}</div>` : ''}</div></div>`;
   }
 
@@ -723,8 +724,8 @@
     const body = V[cur[0]](); const sig = cur[0] + (/Loading/.test(body) ? ':l' : ':r'); const enter = sig !== S.sig; S.sig = sig;
     $('#app').innerHTML = `${DEFS}${LIVE ? '' : `<div class="demo-strip">${ic('eye')}<span>Preview HQ. Shares data with the demo apps.</span></div>`}<div class="shell"><aside class="side"><div class="brand">${logo()}<div><b>Veyra Academy</b><small>HQ · Veyra only</small></div></div>
       <nav class="nav" aria-label="HQ"><span class="nav-ind" aria-hidden="true"></span>${TABS.map(([id, l, i]) => `${NAV_G[id] ? `<div class="nav-g">${NAV_G[id]}</div>` : ''}<a data-act="tab" data-v="${id}" href="#${id}" ${id === S.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}</nav>
-      <div class="side-foot"><a class="side-link" href="${appUrl}">${ic('swap')}<span>Academy apps</span></a><button class="side-link" type="button" data-act="lock">${ic('logout')}<span>Lock HQ</span></button></div></aside>
-    <div class="main"><header class="top">${S.tab !== 'home' ? `<button class="icon-btn m-back" type="button" data-act="tab" data-v="home" aria-label="Back to overview" style="transform:scaleX(-1)">${ic('arrow')}</button>` : logo('m-brand')}<h1>${cur[1]}</h1><span class="tsp"></span>${S.tab !== 'academies' ? `<label class="top-search" for="gq">${ic('search')}<input id="gq" type="search" placeholder="Search academies, owners, emails" autocomplete="off" aria-label="Search academies"></label>` : ''}<div class="top-actions"><a class="btn btn-ghost btn-sm" href="${appUrl}" aria-label="Academy apps">${ic('swap')}<span class="hide-sm">Academy apps</span></a><button class="icon-btn" type="button" data-act="lock" aria-label="Lock HQ">${ic('logout')}</button></div></header>
+      <div class="side-foot">${siteLink('side-link')}<button class="side-link" type="button" data-act="lock">${ic('logout')}<span>Lock HQ</span></button></div></aside>
+    <div class="main"><header class="top">${S.tab !== 'home' ? `<button class="icon-btn m-back" type="button" data-act="tab" data-v="home" aria-label="Back to overview" style="transform:scaleX(-1)">${ic('arrow')}</button>` : logo('m-brand')}<h1>${cur[1]}</h1><span class="tsp"></span>${S.tab !== 'academies' ? `<label class="top-search" for="gq">${ic('search')}<input id="gq" type="search" placeholder="Search academies, owners, emails" autocomplete="off" aria-label="Search academies"></label>` : ''}<div class="top-actions"><button class="icon-btn" type="button" data-act="lock" aria-label="Lock HQ">${ic('logout')}</button></div></header>
     <main class="content${enter ? ' enter' : ''}">${body}</main></div>
     <nav class="tabbar" aria-label="HQ tabs">${PHONE_TABS.map(id => TABS.find(t => t[0] === id)).map(([id, l, i]) => `<a data-act="tab" data-v="${id}" ${id === S.tab ? 'aria-current="page"' : ''}>${ic(i)}<span>${l.split(' ')[0]}</span></a>`).join('')}<a data-act="more" ${PHONE_TABS.includes(S.tab) ? '' : 'aria-current="page"'}>${ic('menu')}<span>More</span></a></nav></div>${modal()}`;
     const sd = $('.side'); if (sd && sideY) sd.scrollTop = sideY;
@@ -749,7 +750,7 @@
     const a = e.target.closest('[data-act]'); if (!a) return; const d = a.dataset;
     if (d.act === 'scrim' && e.target !== a) return;
     const H = {
-      tab: () => { e.preventDefault(); go(d.v); }, ovF: () => { S.ovF = d.v; S.ovAnim = true; render(); }, insCsv: () => insCsv(d.v), insReload: () => { S.ins = null; render(); insLoad(); }, more: () => { S.modal = { t: 'more' }; render(); }, close: () => { S.modal = null; render(); }, scrim: () => { S.modal = null; render(); },
+      tab: () => { e.preventDefault(); go(d.v); }, openSite: () => { S.modal = null; window.open(appUrl, '_blank'); render(); toast('Opening the academy website in your browser'); }, ovF: () => { S.ovF = d.v; S.ovAnim = true; render(); }, insCsv: () => insCsv(d.v), insReload: () => { S.ins = null; render(); insLoad(); }, more: () => { S.modal = { t: 'more' }; render(); }, close: () => { S.modal = null; render(); }, scrim: () => { S.modal = null; render(); },
       lock: async () => { try { await API.logout(); } catch (_) {} S.locked = true; S.st = null; S.va = null; S.users = null; S.seo = null; S.seoG = null; S.seoB = null; S.err = ''; S.modal = null; render(); },
       filter: () => { S.filter = d.v; render(); },
       open: () => { S.modal = { t: 'ac', id: d.id }; render(); },

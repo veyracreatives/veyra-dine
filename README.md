@@ -146,4 +146,5 @@ Over HTTP/3 the Windows app download took 10 minutes on an Airtel connection, an
 - Top bar search jumps to Academies. The menu is grouped (Growth, Business, System) and the highlight slides between items.
 - Smooth: the background is a pre-blurred picture on its own layer, live blur only on the top bar and pop-ups, motion only when a page opens, numbers count up once. "Reduce motion" turns it off.
 - The server no longer serves `hq.css` or `hq-assets/` (HQ is never on the website). Nothing else on the server changed.
+- HQ 2.0.1: one website button (side panel, or More on a narrow window). In the Windows app it opens the academy website in the browser and says so. The top bar keeps only the lock button on narrow windows.
 - New HQ installer: `cd hq-windows && npm i && npm run dist:win` (appId `in.veyralab.academyhq`, installs over HQ 1.9.0 and keeps the server address and backups).

@@ -19,6 +19,12 @@
     const el = document.createElement('div'); el.className = 'toast ' + type; el.innerHTML = msg;
     document.getElementById('toasts').appendChild(el); setTimeout(() => el.remove(), 3500);
   }
+  // 1.0.21: a toast with an Undo button, for taps that are easy to get wrong
+  function toastUndo(msg, fn, label = 'Undo') {
+    const el = document.createElement('div'); el.className = 'toast ok toast-undo'; el.innerHTML = `<span>${msg}</span><button type="button" class="btn btn-sm">${label}</button>`;
+    el.style.pointerEvents = 'auto'; document.getElementById('toasts').appendChild(el); const t = setTimeout(() => el.remove(), 10000);
+    el.querySelector('button').onclick = async () => { clearTimeout(t); el.remove(); try { await fn(); } catch (err) { toast(esc(err.message), 'error'); } };
+  }
   const cur = v => fmtMoney(v, S.me ? S.me.restaurant.currency : '₹');
   function ago(iso) {
     const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
@@ -414,7 +420,7 @@
     const a = S.me.restaurant.access;
     if (a && a.plan === 'trial' && apOn()) { const ap = S.me.restaurant.autopay; return `<div class="trial-bar">${icon('clock', 18)} Free trial <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left</span> Auto-debit is on${ap.chargeAt || a.until ? `: the first ${inr(ap.amount)} is taken on ${fmtD(ap.chargeAt || a.until)}` : ''}.</div>`; }
     if (!a || a.plan === 'lifetime' || !endingSoon(a)) return '';
-    const label = a.plan === 'trial' ? `Free trial <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left</span> Everything you set up stays when you buy.` : `Your ${a.plan === 'monthly' ? 'monthly' : a.plan === 'halfyearly' ? '6-month' : 'yearly'} plan ends in <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}</span>`;
+    const label = a.plan === 'trial' ? `Free trial <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'} left</span> <span class="tb-more">Everything you set up stays when you buy.</span>` : `Your ${a.plan === 'monthly' ? 'monthly' : a.plan === 'halfyearly' ? '6-month' : 'yearly'} plan ends in <span class="days">${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}</span>`;
     return payOn() ? `<div class="trial-bar">${icon('clock', 18)} ${label}<button class="btn btn-sm btn-primary" data-license>${a.plan === 'trial' ? 'Buy a plan' : 'Renew now'}</button></div>`
       : `<div class="trial-bar">${icon('clock', 18)} ${label}<a class="btn btn-sm btn-primary" href="${esc(buyLink('yearly'))}" target="_blank">Buy yearly ${inr(S.me.plans.yearly)}</a><button class="btn btn-sm" data-license>Enter license key</button></div>`;
   }
@@ -975,6 +981,7 @@
     c.querySelectorAll('[data-oadd]').forEach(b => b.onclick = () => newOrder(b.dataset.oadd));
     c.querySelectorAll('[data-req]').forEach(b => b.onclick = async () => { await api('/api/admin/requests/' + b.dataset.req, { method: 'PATCH', body: {} }); S.requests = S.requests.filter(q => q.id !== b.dataset.req); renderOrders(c); refreshBadges(); });
     c.querySelectorAll('[data-status]').forEach(b => b.onclick = () => setStatus(b.dataset.id, b.dataset.status));
+    c.querySelectorAll('[data-ofix]').forEach(b => b.onclick = () => fixOrder(b.dataset.ofix));
     c.querySelectorAll('[data-kot]').forEach(b => b.onclick = () => { const o = S.orders.find(x => x.id === b.dataset.kot); if (o) printKot(o); });
   }
   // Promised time: guests see "ready in about X min". Late orders turn red here.
@@ -997,18 +1004,38 @@
       ${o.note ? `<div class="o-note">${icon('edit', 16)} ${esc(o.note)}</div>` : ''}
       <div class="o-foot"><span class="total">${cur(o.total)}${o.coupon ? `<small class="cpn">${esc(o.coupon)} −${cur(o.discount)}</small>` : ''}</span>
 <button class="btn btn-sm btn-ghost" data-kot="${o.id}" title="Print kitchen ticket (KOT)">${icon('printer', 16)} KOT</button>${o.tableId ? `<button class="btn btn-sm btn-ghost" data-oadd="${o.tableId}" title="Add more dishes for this table">${icon('plus', 16)} Add</button><button class="btn btn-sm btn-ghost" data-obill="${o.tableId}" title="See, split and print the bill for this table">${icon('receipt', 16)} Bill</button>` : ''}
-                ${o.status === 'new' ? `<button class="btn btn-sm btn-ghost btn-danger" data-id="${o.id}" data-status="cancelled">Cancel</button>` : ''}
+                ${!String(o.id).startsWith('off-') ? `<button class="btn btn-sm btn-ghost" data-ofix="${o.id}" title="Remove a dish or lower the quantity">${icon('edit', 16)} Fix</button>` : ''}<button class="btn btn-sm btn-ghost btn-danger" data-id="${o.id}" data-status="cancelled">Cancel</button>
         <button class="btn btn-primary" data-id="${o.id}" data-status="${next[0]}">${next[1]}</button></div>
     </article>`;
   }
   async function setStatus(oid, status) {
-    if (status === 'cancelled' && !(await confirmBox('Cancel this order?', 'The customer will see that the order was cancelled.', 'Cancel order'))) return;
+    if (status === 'cancelled' && !(await confirmBox('Cancel this order?', 'The customer will see that the order was cancelled. Only one dish wrong? Use Fix instead to remove just that dish.', 'Cancel order'))) return;
     if (S.offline || String(oid).startsWith('off-')) return offlineStatus(oid, status);
+    const prev = (S.orders.find(x => x.id === oid) || {}).status;
     try {
       const o = await api('/api/admin/orders/' + oid, { method: 'PATCH', body: { status } });
       S.newIds.delete(oid); upsertOrder(o);
-      if (status === 'served') toast(`${icon('check', 18)} ${esc(o.tableName)} ${o.channel ? 'picked up by the rider' : 'served'}`, 'ok');
+      const back = async () => { const b = await api('/api/admin/orders/' + oid, { method: 'PATCH', body: { status: prev } }); upsertOrder(b); toast('Order put back', 'ok'); };
+      if (status === 'served') toastUndo(`${icon('check', 18)} ${esc(o.tableName)} ${o.channel ? 'picked up by the rider' : 'served'}`, back);
+      else if (status === 'cancelled' && prev) toastUndo(`Order #${esc(o.number)} cancelled`, back);
     } catch (err) { if (err.offline) return offlineStatus(oid, status); toast(esc(err.message), 'error'); }
+  }
+  // 1.0.21: fix a sent order (wrong dish or too many): lower quantities or remove dishes; the bill follows
+  function fixOrder(oid) {
+    const o = S.orders.find(x => x.id === oid); if (!o) return; const q = o.items.map(l => l.qty);
+    const draw = () => `<div class="sheet-head"><h3>Fix order #${esc(o.number)}</h3><button type="button" class="icon-btn" data-close>${icon('x', 20)}</button></div><div class="sheet-body">
+      <p class="muted" style="margin:0 0 12px">${esc(o.tableName || '')}. Lower the number or remove a dish taken by mistake. The kitchen and the bill update at once.</p>
+      <div class="fix-list">${o.items.map((l, i) => `<div class="fix-row ${q[i] ? '' : 'gone'}"><span class="nm">${esc(l.name)}<small>${cur(l.price)} each</small></span><span class="qty"><button type="button" class="btn btn-sm btn-ghost" data-fq="${i}" data-d="-1" ${q[i] ? '' : 'disabled'} aria-label="One less">−</button><b>${q[i]}</b><button type="button" class="btn btn-sm btn-ghost" data-fq="${i}" data-d="1" ${q[i] < l.qty ? '' : 'disabled'} aria-label="One more">+</button></span><button type="button" class="btn btn-sm btn-ghost btn-danger" data-fx="${i}">${q[i] ? 'Remove' : 'Put back'}</button></div>`).join('')}</div>
+      <p class="muted" style="margin:12px 0 0;font-size:13px">New total: <b>${cur(o.items.reduce((t, l, i) => t + l.price * q[i], 0) - (o.discount ? Math.round(Math.min(o.items.reduce((t, l, i) => t + l.price * q[i], 0), o.discount * o.items.reduce((t, l, i) => t + l.price * q[i], 0) / Math.max(1, o.subtotal || o.total))) : 0))}</b>${q.every(n => !n) ? ' · the whole order will be cancelled' : ''}</p></div>
+      <div class="sheet-foot"><button type="button" class="btn btn-ghost" data-close>Close</button><button type="button" class="btn btn-primary" id="fixSave">Save</button></div>`;
+    const ov = modal(draw()); const sh = ov.querySelector('.sheet');
+    const bind = () => {
+      sh.querySelectorAll('[data-fq]').forEach(b => b.onclick = () => { const i = +b.dataset.fq; q[i] = Math.max(0, Math.min(o.items[i].qty, q[i] + +b.dataset.d)); sh.innerHTML = draw(); bind(); });
+      sh.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { const i = +b.dataset.fx; q[i] = q[i] ? 0 : o.items[i].qty; sh.innerHTML = draw(); bind(); });
+      sh.querySelectorAll('[data-close]').forEach(b => b.onclick = () => ov.remove());
+      sh.querySelector('#fixSave').onclick = async () => { try { const n = await api('/api/admin/orders/' + oid + '/lines', { method: 'POST', body: { qty: q } }); ov.remove(); upsertOrder(n); toast(n.status === 'cancelled' ? 'Order cancelled' : `Order #${esc(n.number)} fixed. New total ${cur(n.total)}`, 'ok'); } catch (err) { toast(esc(err.message), 'error'); } };
+    };
+    bind();
   }
   function upsertOrder(o) {
     const i = S.orders.findIndex(x => x.id === o.id);
@@ -1227,10 +1254,12 @@
       } catch (err) { toast(esc(err.message), 'error'); }
     };
   }
+  // 1.0.21: put back something deleted by mistake
+  function undoDelete(r, what, after) { if (r && r.undo) toastUndo(`${esc(what)} deleted`, async () => { await api('/api/admin/restore', { method: 'POST', body: { id: r.undo } }); toast(`${esc(what)} is back`, 'ok'); await after(); }); }
   async function deleteCat(cid) {
     const x = S.menu.categories.find(k => k.id === cid);
     if (!(await confirmBox(`Delete “${esc(x.name)}”?`, 'Only empty categories can be deleted.'))) return;
-    try { await api('/api/admin/categories/' + cid, { method: 'DELETE' }); S.menu.categories = S.menu.categories.filter(k => k.id !== cid); renderMenu(document.getElementById('content')); }
+    try { const r = await api('/api/admin/categories/' + cid, { method: 'DELETE' }); S.menu.categories = S.menu.categories.filter(k => k.id !== cid); renderMenu(document.getElementById('content')); undoDelete(r, x.name, async () => { S.menu = null; await renderMenu(document.getElementById('content')); }); }
     catch (err) { toast(esc(err.message), 'error'); }
   }
   function editItem(iid) {
@@ -1342,7 +1371,7 @@
     const del = o.querySelector('#del');
     if (del) del.onclick = async () => {
       if (!(await confirmBox(`Delete ${esc(it.name)}?`, 'It will be removed from your menu. Tip: use “Sold out” instead if it is only out for today.'))) return;
-      await api('/api/admin/items/' + iid, { method: 'DELETE' }); S.menu.items = S.menu.items.filter(x => x.id !== iid); o.close(); renderMenu(document.getElementById('content'));
+      const dr = await api('/api/admin/items/' + iid, { method: 'DELETE' }); S.menu.items = S.menu.items.filter(x => x.id !== iid); o.close(); renderMenu(document.getElementById('content')); undoDelete(dr, it.name, async () => { S.menu = null; await renderMenu(document.getElementById('content')); });
     };
   }
 
@@ -1401,7 +1430,7 @@
     const done = () => { o.close(); renderTables(document.getElementById('content')); };
     o.querySelector('form').onsubmit = async e => { e.preventDefault(); const f = new FormData(e.target); await api('/api/admin/tables/' + t.id, { method: 'PUT', body: { name: f.get('name'), active: !!f.get('active') } }); done(); };
     o.querySelector('#regen').onclick = async () => { if (!(await confirmBox('Make a new QR code?', 'The printed QR for this table will stop working.', 'Make new code'))) return; await api('/api/admin/tables/' + t.id, { method: 'PUT', body: { newCode: true } }); toast('New QR code made. Print it again.'); done(); };
-    o.querySelector('#tdel').onclick = async () => { if (!(await confirmBox(`Delete ${esc(t.name)}?`, 'Its QR code will stop working.'))) return; await api('/api/admin/tables/' + t.id, { method: 'DELETE' }); done(); };
+    o.querySelector('#tdel').onclick = async () => { if (!(await confirmBox(`Delete ${esc(t.name)}?`, 'Its QR code will stop working.'))) return; const dr = await api('/api/admin/tables/' + t.id, { method: 'DELETE' }); done(); undoDelete(dr, t.name, async () => renderTables(document.getElementById('content'))); };
   }
 
   // ---------- branding ----------
@@ -1728,8 +1757,8 @@
     setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch {} setTimeout(() => f.remove(), 60000); }, 350);
   }
   // ---------- bills as PDF + email (1.0.19): made when a table is cleared ----------
-  const billRow = b => `<div class="bl-row" data-bid="${esc(b.id)}"><div class="bl-main"><b>${esc(b.table)} · ${cur(b.total)}</b><small>${esc(b.no)} · ${stamp(b.at)}${b.left ? ' · ' + cur(b.left) + ' not paid' : ''}${b.sent ? ` · emailed${b.sent > 1 ? ' ×' + b.sent : ''}` : ''}</small></div>
-    <div class="bl-act"><a class="btn btn-sm" href="/api/admin/bills/${esc(b.id)}.pdf" download>${icon('download', 16)} PDF</a><button class="btn btn-sm" data-mail="${esc(b.id)}">${icon('mail', 16)} Email</button></div>
+  const billRow = b => `<div class="bl-row" data-bid="${esc(b.id)}"><div class="bl-main"><b>${esc(b.table)} · ${b.void ? `<s>${cur(b.total)}</s> <span class="bl-void">Cancelled</span>` : cur(b.total)}</b><small>${esc(b.no)} · ${stamp(b.at)}${b.void ? ' · table opened again, a new bill is made when you clear it' : ''}${b.left ? ' · ' + cur(b.left) + ' not paid' : ''}${b.sent ? ` · emailed${b.sent > 1 ? ' ×' + b.sent : ''}` : ''}</small></div>
+    <div class="bl-act"><a class="btn btn-sm" href="/api/admin/bills/${esc(b.id)}.pdf" download>${icon('download', 16)} PDF</a>${b.void ? '' : `<button class="btn btn-sm" data-mail="${esc(b.id)}">${icon('mail', 16)} Email</button>`}</div>
     <div class="bl-mail" hidden><input class="input" type="email" inputmode="email" autocomplete="off" placeholder="Customer's email address"><button class="btn btn-sm btn-primary" data-send="${esc(b.id)}">Send</button></div></div>`;
   function bindBills(o) {
     o.querySelectorAll('[data-mail]').forEach(b => b.onclick = () => { const row = b.closest('.bl-row'), box = row.querySelector('.bl-mail'); box.hidden = !box.hidden; if (!box.hidden) box.querySelector('input').focus(); });
@@ -1826,6 +1855,7 @@
             <div class="cb-amt">${cur(r.amount)}</div>
             ${r.due ? `<div class="cb-pay">${Object.entries(M).map(([k, l]) => `<button class="btn btn-sm" data-pay="${k}" data-gid="${esc(r.gid)}" data-name="${esc(r.name)}" data-amt="${r.due}">${l}${r.due !== r.amount ? ' ' + cur(r.due) : ''}</button>`).join('')}</div>` : `<span class="badge badge-green">${icon('check', 13)} Paid</span>`}</div>`).join('')}
         ${DISP() && !off && mode === 'person' && rows.filter(r => r.due).length > 1 ? `<p class="muted" style="font-size:13px;margin:4px 0 0">${icon('mobile', 14)} The customer screen shows the whole amount. Tap a name to show only that person's share${sel ? ', tap it again for the whole table' : ''}.</p>` : ''}
+        ${!off && B.paid.length ? `<div class="cb-paid"><b>Payments taken</b>${B.paid.map(p => `<div class="cb-prow"><span>${cur(p.amount)} ${ML[p.method] || 'UPI'}${p.name ? ' · ' + esc(p.name) : ''}${p.counter ? '' : ' <span class="muted">(guest says paid)</span>'}</span>${p.id ? `<button type="button" class="unpay" data-unpay="${esc(p.id)}" title="Entered wrong? Remove this payment" aria-label="Remove this payment">${icon('x', 12)}</button>` : ''}</div>`).join('')}<small class="muted">Entered a wrong amount? Tap × twice to remove it, then enter the right one.</small></div>` : ''}
         ${mode === 'person' && B.lines.some(l => l.shared) ? `<p class="muted" style="font-size:13px">Shared by the table, split equally: ${B.lines.filter(l => l.shared).map(l => `${l.qty}× ${esc(l.name)}`).join(', ')}</p>` : ''}
         `}
       </div>
@@ -1847,6 +1877,10 @@
         try { const x = await api(`/api/admin/tables/${tableId}/payment`, { method: 'POST', body: { gid: b.dataset.gid, name: b.dataset.name, amount: b.dataset.amt, method: b.dataset.pay } }); B = x; toast(`${icon('check', 18)} ${esc(b.dataset.name)} paid ${cur(b.dataset.amt)} by ${M[b.dataset.pay]}`, 'ok'); draw(); }
         catch (err) { b.disabled = false; toast(esc(err.message), 'error'); }
       });
+      o.querySelectorAll('[data-unpay]').forEach(b => b.onclick = async () => {
+        if (!b.dataset.armed) { b.dataset.armed = '1'; b.classList.add('armed'); b.innerHTML = 'Remove?'; setTimeout(() => { if (b.isConnected) { b.innerHTML = icon('x', 12); b.classList.remove('armed'); delete b.dataset.armed; } }, 3500); return; }
+        try { B = await api(`/api/admin/tables/${tableId}/payments/${b.dataset.unpay}`, { method: 'DELETE' }); toast('Payment removed. Enter the right one.', 'ok'); draw(); } catch (err) { toast(esc(err.message), 'error'); }
+      });
       const cba = o.querySelector('#cbAdd'); if (cba) cba.onclick = () => { o.close(); newOrder(tableId); };
       const pb = o.querySelector('#pbill'); if (pb) pb.onclick = () => printBill(B);
       const st = o.querySelector('#settle'); if (st) st.onclick = async () => {
@@ -1855,7 +1889,8 @@
         let done = null; if (!off) done = await api(`/api/admin/tables/${tableId}/settle`, { method: 'POST' });
         if (!left) lastLeft = 0; o.close(); if (done && done.bill) billDone(done.bill);
         S.requests = S.requests.filter(q => !(q.tableId === tableId && (q.type === 'bill' || q.type === 'paid'))); if (S.tab === 'orders') renderOrders(document.getElementById('content')); refreshBadges();
-        toast(`${icon('check', 18)} ${esc(B.table.name)} is cleared for the next guests`, 'ok');
+        if (off) toast(`${icon('check', 18)} ${esc(B.table.name)} is cleared for the next guests`, 'ok');
+        else toastUndo(`${icon('check', 18)} ${esc(B.table.name)} is cleared for the next guests`, async () => { await api(`/api/admin/tables/${tableId}/unsettle`, { method: 'POST' }); await loadLive(); if (S.tab === 'orders') renderOrders(document.getElementById('content')); refreshBadges(); toast(`${esc(B.table.name)} is back as it was`, 'ok'); });
       };
     }
     try { await load(); } catch (err) { o.close(); toast(esc(err.message), 'error'); }
@@ -1934,7 +1969,7 @@
       }
       catch (err) { toast(esc(err.message), 'error'); }
     };
-    const del = o.querySelector('#cdel'); if (del) del.onclick = async () => { if (!(await confirmBox('Delete this coupon?', 'Guests will not be able to use it any more.', 'Delete'))) return; await api('/api/admin/coupons/' + x.id, { method: 'DELETE' }); o.close(); done(); };
+    const del = o.querySelector('#cdel'); if (del) del.onclick = async () => { if (!(await confirmBox('Delete this coupon?', 'Guests will not be able to use it any more.', 'Delete'))) return; const dr = await api('/api/admin/coupons/' + x.id, { method: 'DELETE' }); o.close(); done(); undoDelete(dr, 'Coupon ' + x.code, async () => renderOffers(document.getElementById('content'))); };
   }
 
   // ---------- quick guide (first open) + setup checklist ----------

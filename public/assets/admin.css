@@ -619,3 +619,26 @@ button.buy small { margin-bottom: 14px; }
 .bl-act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .bl-mail{grid-column:1/-1;display:flex;gap:8px}.bl-mail[hidden]{display:none}.bl-mail .input{flex:1;min-width:0}
 @media (max-width:520px){.bl-row{grid-template-columns:1fr}.bl-act{justify-content:flex-start}}
+/* undo a wrong payment on a table bill */
+.cb-paid .unpay { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-left: 4px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--red); cursor: pointer; vertical-align: middle; }
+.cb-paid .unpay.armed { background: var(--red); color: #fff; border-color: var(--red); width: auto; padding: 0 8px; font-size: 12px; font-weight: 700; }
+.bl-void { display: inline-block; font-size: 12px; font-weight: 700; color: var(--red); background: var(--red-soft); border-radius: 99px; padding: 1px 8px; }
+/* phone: the page title gets its own line so it is never cut */
+@media (max-width: 600px) {
+  .topbar { flex-wrap: wrap; row-gap: 6px; }
+  .topbar h1 { flex: 1 0 100%; white-space: normal; overflow: visible; text-overflow: clip; font-size: 20px; line-height: 1.2; }
+  .topbar .top-take { margin-right: auto; }
+}
+@media (max-width: 380px) { .topbar .top-take span { display: none; } }
+.range-bar .pick label { min-width: 0; }
+@media (max-width: 600px) { .range-bar .pick { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 36px; } .range-bar .pick .input { max-width: 100%; } }
+/* phone: order list in Sales by date fits the screen (print button was cut) */
+@media (max-width: 480px) {
+  .sales .tbl th, .sales .tbl td { padding: 10px 6px; }
+  .sales .tbl td:first-child, .sales .tbl th:first-child { padding-left: 12px; }
+  .sales .tbl td:last-child, .sales .tbl th:last-child { padding-right: 10px; }
+  .sales .tbl .btn-sm { padding: 0 8px; min-width: 34px; }
+  .sales .tbl .badge { font-size: 11px; padding: 2px 6px; }
+}
+.cb-paid { display: grid; gap: 6px; margin-top: 12px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
+.cb-prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

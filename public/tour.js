@@ -149,6 +149,7 @@
     addEventListener('resize', place); addEventListener('scroll', st.onScroll, true);
     // the page redraws itself (live orders, timers): keep following the button
     st.tick = setInterval(() => {
+      if (st && st.opts.stopIf) { let stop = false; try { stop = st.opts.stopIf(); } catch (e) {} if (stop) { end(false); return; } } // a pop-up opened under the guide: get out of the way, never block it
       if (!st || !st.steps[st.i].el || st.card.style.visibility === 'hidden') return;
       place();
       // the page may still be loading parts above the button: keep it in view for the first seconds

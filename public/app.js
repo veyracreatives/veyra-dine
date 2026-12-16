@@ -1129,10 +1129,10 @@ function startGuide() {
   if (!window.VTour || !B) return;
   U.menu = false; if (U.modal) { U.modal = null; rerender(); }
   const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#0B5EAA';
-  VTour.start(guideSteps(B.me.role), { key: gKey(), accent: brand });
+  VTour.start(guideSteps(B.me.role), { key: gKey(), accent: brand, stopIf: () => !!U.modal || !!document.querySelector('.scrim .modal') });
 }
 function maybeGuide() {
-  if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || route().view !== 'app') return;
+  if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || document.querySelector('.scrim') || route().view !== 'app') return;
   if (B.me.role === 'admin' && LIVE && setupDone()) { VTour.mark(gKey()); return; } // set-up academies are not interrupted
   startGuide();
 }
@@ -1282,7 +1282,7 @@ function modal() {
     foot = owe.length ? btns('Cancel', 'Save and send receipt', 'saveCash', 'ok') : ''; }
   if (m.t === 'receipt') { const p = player(m.p); const x = (B.payments || []).find(y => m.id ? y.id === m.id : y.pid === m.p && y.m === m.m) || {}; const b = (p.bills || []).find(y => y.m === m.m) || {}; title = 'Receipt';
     h = `<div class="printable" style="display:grid;gap:14px"><div class="between"><span class="brand" style="padding:0">${brandMark()}<div><b>${esc(B.academy.name)}</b><small>${esc(B.academy.place)}</small></div></span></div><dl class="kv"><dt>Receipt</dt><dd class="mono">${esc(x.receipt || b.receipt || '')}</dd><dt>Player</dt><dd>${esc(p.name)}</dd><dt>Parent</dt><dd>${esc(p.parentName)}</dd><dt>For</dt><dd>${x.old || b.old ? 'Previous dues' : T.monthName(m.m) + ' fee'}</dd><dt>Paid on</dt><dd>${x.at || b.at ? T.full(T.date(x.at || b.at)) : ''}</dd><dt>Paid by</dt><dd>${esc(x.via || b.via || '')}${x.utr ? ' · ' + esc(x.utr) : ''}</dd><dt>Amount</dt><dd><b>${inr(x.amt || b.amt)}</b></dd></dl><p class="faint" style="font-size:12.5px">No GST charged. Made with Veyra Academy.</p></div>`;
-    foot = `<button class="btn btn-ghost" type="button" data-act="close">Close</button>${B.me.role !== 'parent' ? waBtn(p.parentPhone, `Hi ${first(p.parentName) || 'there'}, we received ${inr(x.amt || b.amt)} for ${first(p.name)}'s ${x.old || b.old ? 'previous dues' : T.monthName(m.m) + ' fee'}. Receipt ${x.receipt || b.receipt || ''}. Thank you! ${B.academy.name}`, 'Send on WhatsApp') : ''}<button class="btn btn-ghost" type="button" data-act="print">Print</button>${x.id ? `<button class="btn btn-primary" type="button" data-act="rcptPdf" data-id="${esc(x.id)}">${ic('down')}Download PDF</button>` : ''}`;
+    foot = `<button class="btn btn-ghost" type="button" data-act="close">Close</button>${B.me.role !== 'parent' ? waBtn(p.parentPhone, `Hi ${first(p.parentName) || 'there'}, we received ${inr(x.amt || b.amt)} for ${first(p.name)}'s ${x.old || b.old ? 'previous dues' : T.monthName(m.m) + ' fee'}. Receipt ${x.receipt || b.receipt || ''}. Thank you! ${B.academy.name}`, 'Send on WhatsApp') : ''}<button class="btn btn-ghost" type="button" data-act="print"${x.id ? ` data-id="${esc(x.id)}"` : ''}>Print</button>${x.id ? `<button class="btn btn-primary" type="button" data-act="rcptPdf" data-id="${esc(x.id)}">${ic('down')}Download PDF</button>` : ''}`;
     if (x.id && B.me.role === 'admin') h += `<div class="undo-pay"><div><b>Marked paid by mistake?</b><small>Removes this payment and cancels receipt ${esc(x.receipt)}. The fee is due again and the parent sees it in their app.</small></div><button class="btn btn-danger-ghost btn-sm" type="button" data-act="undoPay" data-id="${esc(x.id)}">Undo this payment</button></div>`; }
   if (m.t === 'squad') { const t = B.tournaments.find(x => x.id === U.tourn); title = 'Pick squad · ' + t.name; const pool = B.players.filter(p => !t.batch || p.batch === t.batch);
     h = `<p class="muted" style="font-size:14px">${t.batch ? esc(batch(t.batch).name) + ' players.' : 'All players.'} Injured players are marked.</p><div class="sq-grid">${pool.map(p => { const on = U.sq.includes(p.id); const inj = B.injuries.find(i => i.pid === p.id && i.status === 'out'); return `<button type="button" class="sq ${on ? 'on' : ''}" data-act="sq" data-p="${p.id}" aria-pressed="${on}">${jersey(p)}<span><b>${esc(p.name)}</b><small>${p.att == null ? 'New' : p.att + '% attendance'}${inj ? ' · <span style="color:var(--bad)">injured</span>' : ''}</small></span>${on ? ic('ok') : ''}</button>`; }).join('')}</div>`;
@@ -1449,7 +1449,9 @@ document.addEventListener('click', async e => {
     saveCash: () => act('fee.record', { pid: val('c-p'), m: val('c-m'), via: val('c-how'), amt: val('c-amt') }),
     waive: () => act('fee.waive', { pid: d.p, m: d.m }),
     receipt: () => openModal({ t: 'receipt', p: d.p, m: d.m, id: d.id }),
-    print: () => window.print(),
+    print: () => { // 1.30.1: a receipt opens as a PDF in its own tab, printed from there. The browser's print window over a pop-up could leave the screen dimmed and stuck.
+      if (LIVE && d.id) { const w = window.open('/api/receipt/' + encodeURIComponent(d.id) + '.pdf?view=1', '_blank'); if (!w) location.href = '/api/receipt/' + encodeURIComponent(d.id) + '.pdf'; return; }
+      window.print(); },
     spAddCancel: () => { const sel = $('#b-sp'); if (!sel) return; sel.selectedIndex = 0; sel.dispatchEvent(new Event('change', { bubbles: true })); },
     saveColor: () => act('brand.color', { color: val('s-color') }),
     colorAuto: async () => { const color = B.academy.logo ? await imgColor(B.academy.logo) : ''; act('brand.color', { auto: true, color }); },

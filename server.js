@@ -758,7 +758,7 @@ const server = http.createServer(async (req, res) => {
         const s = session(req); if (!s) return bad(res, 'Log in', 401); const ac = db.academies[s.aid]; const r = C.receiptData(ac, p.slice(13, -4)); const x = r && ac.payments.find(y => y.id === r.id); const pl = x && ac.players.find(y => y.id === x.pid);
         if (!r || !(s.role === 'admin' || s.role === 'manager' || (s.role === 'parent' && pl && pl.parentUid === s.uid))) return bad(res, 'Not found', 404);
         const pdf = receiptPdf(ac, r); if (!pdf) return bad(res, 'Could not make the PDF', 500);
-        res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': pdf.length, 'content-disposition': `attachment; filename="Receipt-${r.no}.pdf"`, 'cache-control': 'private, no-store' }); return res.end(pdf); }
+        res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': pdf.length, 'content-disposition': `${/[?&]view=1/.test(req.url) ? 'inline' : 'attachment'}; filename="Receipt-${r.no}.pdf"`, 'cache-control': 'private, no-store' }); return res.end(pdf); }
       if (p === '/api/export' && M === 'GET') { const s = session(req); if (!s || s.role !== 'admin') return bad(res, 'Only the academy admin can download all data', 403); const ac = db.academies[s.aid]; return send(res, 200, JSON.stringify(ac, null, 2), 'application/json', { 'content-disposition': `attachment; filename="veyra-academy-${C.T.date()}.json"` }); }
       if (p === '/api/razorpay/webhook' && M === 'POST') {
         await body(req, 2e5); const sec = db.hq.settings.razorpay.webhookSecret; const sig = req.headers['x-razorpay-signature'];

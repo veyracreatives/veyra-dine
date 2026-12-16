@@ -94,7 +94,7 @@ function faqs(P) {
 function ld(cfg, base) {
   const P = cfg.plans || { monthly: 1450, yearly: 8500, trial: 10 };
   const area = [{ '@type': 'City', name: 'Navi Mumbai' }, { '@type': 'City', name: 'Thane' }, { '@type': 'City', name: 'Mumbai' }, { '@type': 'Country', name: 'India' }];
-  const org = { '@type': 'Organization', '@id': 'https://veyracreatives.com/#org', name: 'Veyra Creatives', url: 'https://veyracreatives.com', email: 'marketing@veyracreatives.com', logo: base + '/icon-512.png?v=2', sameAs: ['https://www.instagram.com/veyralab.in/'], areaServed: area };
+  const org = { '@type': 'Organization', '@id': 'https://veyracreatives.com/#org', name: 'Veyra Creatives', url: 'https://veyracreatives.com', email: 'marketing@veyracreatives.com', logo: base + '/icon-512.png?v=2', sameAs: ['https://www.instagram.com/veyralab.in/'], areaServed: area, alternateName: 'Veyra Creatives Digital Lab', founder: [{ '@type': 'Person', name: 'Rutvi' }, { '@type': 'Person', name: 'Dibesh' }] };
   const app = { '@type': 'SoftwareApplication', '@id': base + '/#app', name: 'Veyra Academy', alternateName: 'Veyra Academy sports academy app', applicationCategory: 'BusinessApplication', applicationSubCategory: 'Sports academy management', operatingSystem: 'Android, iOS, Windows, macOS, Web', url: base + '/', image: base + '/og.png', inLanguage: 'en-IN', description: 'Sports academy app for football academies, cricket academies, badminton and swimming: attendance, UPI fees, reminders and a parent app. Made in Navi Mumbai.', featureList: 'Player attendance, Coach attendance, UPI fee collection, Fee reminders, Receipts and late fees, Admissions board, Tournaments, Training planner, Parent app, Reports', areaServed: area, publisher: { '@id': 'https://veyracreatives.com/#org' },
     offers: [{ '@type': 'Offer', name: 'Monthly', price: String(P.monthly), priceCurrency: 'INR', url: base + '/#pricing' }, { '@type': 'Offer', name: 'Yearly', price: String(P.yearly), priceCurrency: 'INR', url: base + '/#pricing' }] };
   const site = { '@type': 'WebSite', '@id': base + '/#site', name: 'Veyra Academy', url: base + '/', inLanguage: 'en-IN', publisher: { '@id': 'https://veyracreatives.com/#org' } };
@@ -161,6 +161,10 @@ function render(cfg, IC) {
     <div class="it">${ic('bell')}<b>Auto reminders</b><small>Before, on and after due date</small></div>
     <div class="it">${ic('trophy')}<b>Tournaments</b><small>Squads, scores and certificates</small></div>
   </div></section>
+  <section class="trusted" aria-label="Academies that use Veyra Academy"><div class="wrap">
+    <span class="label">Trusted by</span>
+    <div class="trusted-logos"><figure class="trusted-logo"><img src="/clients/ace-fc.png" width="120" height="120" alt="Ace FC Kharghar logo" loading="lazy" decoding="async"><figcaption><b>Ace FC</b><small>Football · Kharghar</small></figcaption></figure></div>
+  </div></section>
   <section class="sec" id="apps"><div class="wrap">
     <div class="sec-head"><span class="eyebrow" style="justify-self:start">Four apps, one academy</span><h2 class="disp">Everyone gets <em>their own app</em></h2><p>Each person logs in and sees only what they need. The admin can do everything.</p></div>
     <div class="roles rv">
@@ -219,6 +223,16 @@ function render(cfg, IC) {
     </div>
     <div class="rzp-strip rv">${ic('shield')}<div><b>Pay for your plan with Razorpay</b><small>UPI, debit and credit cards, net banking and wallets. Your plan turns on the moment the payment goes through. No GST added.</small></div><div class="hstack rzp-tags"><span class="pill p-mute plain">UPI</span><span class="pill p-mute plain">Cards</span><span class="pill p-mute plain">Net banking</span><span class="pill p-mute plain">Wallets</span></div></div>
   </div></section>
+  <section class="sec" id="about"><div class="wrap">
+    <div class="about rv">
+      <div class="sec-head" style="margin-bottom:0"><span class="eyebrow" style="justify-self:start">Who we are</span><h2 class="disp">Made by <em>Veyra</em></h2></div>
+      <div class="about-body">
+        <p>Veyra Academy is made by Veyra Creatives Digital Lab, a digital studio in Navi Mumbai and Thane. We also do social media, websites, branding, content and influencer marketing for local businesses.</p>
+        <p>Veyra was founded by two partners, Rutvi and Dibesh. We build Veyra Academy together with the academies that use it.</p>
+        <div class="about-links"><a class="btn btn-ghost" href="mailto:marketing@veyracreatives.com">${ic('mail')}<span>marketing@veyracreatives.com</span></a><a class="btn btn-quiet" href="https://veyracreatives.com" target="_blank" rel="noopener">veyracreatives.com ${ic('arrow')}</a></div>
+      </div>
+    </div>
+  </div></section>
   <section class="sec" id="faq"><div class="wrap">
     <div class="sec-head"><h2 class="disp">Questions</h2></div>
     <div class="faq rv">
@@ -228,7 +242,7 @@ function render(cfg, IC) {
   <section class="sec" style="padding-top:0"><div class="wrap"><div class="final rv"><h2 class="disp">Your academy, <em>sorted by Monday</em></h2><p class="muted" style="max-width:520px">Set up batches, invite coaches and send the parent link in one afternoon.</p><div class="hstack" style="justify-content:center"><a class="btn btn-primary btn-lg" href="#signup">Start free trial</a><a class="btn btn-ghost btn-lg" href="#login">Log in</a></div>
   <form id="enqForm" class="enq" novalidate><p class="enq-h"><b>Want a walkthrough first?</b> Leave your details and we will reply within a day.</p><div class="enq-g"><input class="input" id="eq-n" placeholder="Your name" autocomplete="name" aria-label="Your name"><input class="input" id="eq-a" placeholder="Academy name" autocomplete="organization" aria-label="Academy name"><input class="input" id="eq-p" placeholder="Phone or WhatsApp" inputmode="tel" autocomplete="tel" aria-label="Phone or WhatsApp"><input class="input" id="eq-e" placeholder="Email" type="email" autocomplete="email" aria-label="Email"><input id="eq-w" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px"></div><button class="btn btn-ghost" type="submit">Request a walkthrough</button><small id="eq-msg" role="status"></small></form></div></div></section>
   </main>
-  <footer class="lp-foot"><div class="wrap"><a class="brand" href="#">${logo()}<div><b>VEYRA ACADEMY</b><small>by Veyra Creatives</small></div></a><span>Questions? <a href="mailto:marketing@veyracreatives.com" style="color:inherit">marketing@veyracreatives.com</a> · same-day reply</span><span><a href="/guide" style="color:inherit">Help guide</a> · <a href="/privacy" style="color:inherit">Privacy policy</a> · <a href="/terms" style="color:inherit">Terms</a> · <a href="/tournaments/list" style="color:inherit">List a tournament</a> · <a href="/advertise" style="color:inherit">Advertise</a> · <a href="/jobs" style="color:inherit">Coach jobs</a> · <a href="/verify" style="color:inherit">Get verified</a></span><span>© ${new Date().getFullYear()} Veyra Creatives</span></div></footer>
+  <footer class="lp-foot"><div class="wrap"><a class="brand" href="#">${logo()}<div><b>VEYRA ACADEMY</b><small>by Veyra Creatives</small></div></a><span>Questions? <a href="mailto:marketing@veyracreatives.com" style="color:inherit">marketing@veyracreatives.com</a> · same-day reply</span><span><a href="#about" style="color:inherit">Who we are</a> · <a href="/guide" style="color:inherit">Help guide</a> · <a href="/privacy" style="color:inherit">Privacy policy</a> · <a href="/terms" style="color:inherit">Terms</a> · <a href="/tournaments/list" style="color:inherit">List a tournament</a> · <a href="/advertise" style="color:inherit">Advertise</a> · <a href="/jobs" style="color:inherit">Coach jobs</a> · <a href="/verify" style="color:inherit">Get verified</a></span><span>© ${new Date().getFullYear()} Veyra Creatives</span></div></footer>
   </div>`;
 }
 const L = { render, ld, faqs, SPORT_INTRO };

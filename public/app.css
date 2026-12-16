@@ -675,3 +675,22 @@ html.is-win .hero-win{display:flex !important}
 .send-steps{margin:10px 0 6px;padding:0;list-style:none;counter-reset:ss;display:grid;gap:6px}
 .send-steps li{counter-increment:ss;position:relative;padding-left:30px;font-size:13.5px;line-height:1.45;color:var(--ink2,#3B4A5C)}
 .send-steps li:before{content:counter(ss);position:absolute;left:0;top:0;width:21px;height:21px;border-radius:7px;background:var(--brand,#0B5EAA);color:#fff;font:700 12px/21px Inter,system-ui,sans-serif;text-align:center}
+/* Trusted by + Who we are (1.31.0) */
+.trusted{background:var(--bg)}
+.trusted .wrap{display:flex;align-items:center;justify-content:center;gap:28px;flex-wrap:wrap;padding-block:32px}
+.trusted .label{color:var(--ink-3)}
+.trusted-logos{display:flex;align-items:center;justify-content:center;gap:28px;flex-wrap:wrap}
+.trusted-logo{display:flex;align-items:center;gap:14px;margin:0;padding:10px 20px 10px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}
+.trusted-logo img{width:64px;height:64px;border-radius:50%;display:block;filter:grayscale(1);opacity:.9;transition:filter .3s,opacity .3s}
+.trusted-logo:hover img{opacity:1}
+.trusted-logo figcaption{display:grid;gap:2px}
+.trusted-logo b{font:800 16px/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.02em}
+.trusted-logo small{font-size:12.5px;color:var(--ink-3)}
+.about{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:start;padding:40px;border:1px solid var(--line);border-radius:24px;background:var(--surface)}
+.about-body{display:grid;gap:14px}
+.about-body p{font-size:17px;color:var(--ink-2);margin:0}
+.about-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.about-links .btn{max-width:100%}
+.about-links .btn span{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){.about{grid-template-columns:minmax(0,1fr);gap:20px;padding:28px}}
+@media (max-width:640px){.trusted .wrap{flex-direction:column;gap:14px;padding-block:24px}.about{padding:22px;border-radius:18px}.about-body p{font-size:16px}}

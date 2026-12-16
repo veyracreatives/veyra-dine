@@ -70,7 +70,9 @@ document.addEventListener('click', async e => {
     saveCash: () => act('fee.record', { pid: val('c-p'), m: val('c-m'), via: val('c-how'), amt: val('c-amt') }),
     waive: () => act('fee.waive', { pid: d.p, m: d.m }),
     receipt: () => openModal({ t: 'receipt', p: d.p, m: d.m, id: d.id }),
-    print: () => window.print(),
+    print: () => { // 1.30.1: a receipt opens as a PDF in its own tab, printed from there. The browser's print window over a pop-up could leave the screen dimmed and stuck.
+      if (LIVE && d.id) { const w = window.open('/api/receipt/' + encodeURIComponent(d.id) + '.pdf?view=1', '_blank'); if (!w) location.href = '/api/receipt/' + encodeURIComponent(d.id) + '.pdf'; return; }
+      window.print(); },
     spAddCancel: () => { const sel = $('#b-sp'); if (!sel) return; sel.selectedIndex = 0; sel.dispatchEvent(new Event('change', { bubbles: true })); },
     saveColor: () => act('brand.color', { color: val('s-color') }),
     colorAuto: async () => { const color = B.academy.logo ? await imgColor(B.academy.logo) : ''; act('brand.color', { auto: true, color }); },

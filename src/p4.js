@@ -175,10 +175,10 @@ function startGuide() {
   if (!window.VTour || !B) return;
   U.menu = false; if (U.modal) { U.modal = null; rerender(); }
   const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#0B5EAA';
-  VTour.start(guideSteps(B.me.role), { key: gKey(), accent: brand });
+  VTour.start(guideSteps(B.me.role), { key: gKey(), accent: brand, stopIf: () => !!U.modal || !!document.querySelector('.scrim .modal') });
 }
 function maybeGuide() {
-  if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || route().view !== 'app') return;
+  if (!window.VTour || !B || VTour.running || VTour.seen(gKey()) || U.modal || document.querySelector('.scrim') || route().view !== 'app') return;
   if (B.me.role === 'admin' && LIVE && setupDone()) { VTour.mark(gKey()); return; } // set-up academies are not interrupted
   startGuide();
 }
